@@ -872,14 +872,18 @@ export function init(RG) {
     if (!scene.fog) scene.fog = new T.Fog(tmpC.getHex(), 40, 160);
     scene.fog.color.copy(tmpC); scene.fog.near = wet || code === 45 || code === 48 ? 15 : 40; scene.fog.far = code === 45 || code === 48 ? 60 : wet ? 110 : 220;
     const fl = flashT > 0 ? Math.max(0, flashT) * 6 : 0;
-    if (hemi) hemi.intensity = base0.hemi * (0.15 + 0.85 * day) * (1 - 0.3 * cloud) + fl;
-    if (amb) amb.intensity = base0.amb * (0.45 + 0.55 * day) + 0.03;
+    const cpo = cam.position, inB = cpo.x > BLD.x0 && cpo.x < BLD.x1 && cpo.z > BLD.z0 && cpo.z < BLD.z1;
+    insideK += ((inB ? 1 : 0) - insideK) * Math.min(1, dt * 3);
+    const nIn = (1 - day) * insideK;   // nachts drinnen: Restlicht (Straßenlaternen, Flurlicht, Geräte-LEDs) – man erkennt alles
+    if (hemi) hemi.intensity = base0.hemi * (0.15 + 0.85 * day) * (1 - 0.3 * cloud) + fl + nIn * 0.38;
+    if (amb) amb.intensity = base0.amb * (0.45 + 0.55 * day) + 0.03 + nIn * 0.2;
     if (sunL) { const c = Math.cos(s.el * Math.PI / 180); sunL.position.set(Math.sin(s.az) * c * 40, Math.max(2, Math.sin(s.el * Math.PI / 180) * 40), -Math.cos(s.az) * c * 40);
       sunL.intensity = s.el > 0 ? (0.35 + 0.65 * Math.min(1, s.el / 25)) * (1 - 0.75 * cloud) : 0.06; sunL.color.set(s.el > 0 ? (s.el < 8 ? 0xffc28a : 0xfff2e0) : 0x9fb3ff); }
     // Räume: tagsüber alle Lampen an, abends nur belegte (Alex' Timer läuft -> Regie Alex)
     const nightRooms = day < 0.5;
     for (const rl of roomLights) { const on = !nightRooms || (LIVE.working && rl.room === 'EG-R1');
-      rl.L.visible = on; if (rl.panel) { rl.panel.material.color.copy(rl.pm0).multiplyScalar(on ? 1 : 0.25); if (rl.pe0) rl.panel.material.emissive.copy(rl.pe0).multiplyScalar(on ? 1 : 0); } }
+      rl.L.intensity = on ? 14 : 2.2;   // aus = gedimmtes Restlicht im Raum
+      if (rl.panel) { rl.panel.material.color.copy(rl.pm0).multiplyScalar(on ? 1 : 0.3); if (rl.pe0) rl.panel.material.emissive.copy(rl.pe0).multiplyScalar(on ? 1 : 0); } }
     // Gewitter
     if (storm && now > nextFlash) { flashT = 0.35; nextFlash = now + 6000 + Math.random() * 14000; setTimeout(() => { if (ok()) burst(2.2, 0.35, 'lowpass', 120, 0.8); }, 600 + Math.random() * 1500); }
     // Regen / Schnee rund um die Kamera
@@ -905,7 +909,7 @@ export function init(RG) {
     if (wxT > 1) { wxT = 0; const t = date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
       wxChip.hidden = !RG.active; wxChip.textContent = 'Hamburg ' + t + (WX.ok || WX.override ? ' · ' + (WX.temp != null ? Math.round(WX.temp) + ' °C · ' : '') + wxDesc(code) : ''); }
   }
-  let wxT = 9;
+  let wxT = 9, insideK = 0;
   // Live-Abfrage: alle 30 s
   const loadLive = () => fetch(BASE + '/live', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return; const was = LIVE.working; LIVE.working = !!j.working; LIVE.screen = j.screen || null; LIVE.ok = true;
