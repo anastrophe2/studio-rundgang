@@ -156,7 +156,7 @@ export function init(RG) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     ray.set(o, d); ray.far = REACH;
     const hits = ray.intersectObjects(things.concat(wins).filter(c => c.visible), false);
-    const wall = RG.octree.rayIntersect(new T.Ray(o, d));
+    const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
     if (!hits.length) { if (wall && wall.distance < REACH) sThud(); return; }
     const h = hits[0]; if (wall && wall.distance < h.distance - (cars.includes(h.object) ? 0.4 : 0.08)) { sThud(); return; }   // Auto: Kollision bleibt an der ursprünglichen Form, Dellen liegen bis 0,28 m dahinter
     impact(h, d, 1);
@@ -210,7 +210,7 @@ export function init(RG) {
   /* ---------- Gebäudefenster ---------- */
   function rebuildWinOct() {
     const g = new T.Group(); let n = 0;
-    for (const w of wins.concat(props)) if (w.visible) { const geo = w.geometry.clone(); geo.applyMatrix4(w.matrixWorld); g.add(new T.Mesh(geo)); n++; }
+    for (const w of wins.concat(props, RG.octW ? cars : [])) if (w.visible) { const geo = w.geometry.clone(); geo.applyMatrix4(w.matrixWorld); g.add(new T.Mesh(geo)); n++; }
     if (!n || !RG.Octree) { RG.winOct = null; return; }
     g.updateMatrixWorld(true); const o = new RG.Octree(); o.fromGraphNode(g); RG.winOct = o;
   }
@@ -242,7 +242,7 @@ export function init(RG) {
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
   const SW = 0.42;
-  function doSwing() { if (gHeld()) { doThrow(); return; } if (!has || !RG.active || RG.frozen || swing >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
+  function doSwing() { if (RG.drive) return; if (gHeld()) { doThrow(); return; } if (!has || !RG.active || RG.frozen || swing >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
@@ -366,7 +366,7 @@ export function init(RG) {
     burst(0.15, 0.3 * v, 'lowpass', 200, 1);
   };
   const GUITARS = [];
-  const floorAt = (x, y, z) => { const r = RG.octree.rayIntersect(new T.Ray(new T.Vector3(x, y, z), new T.Vector3(0, -1, 0))); return r ? y - r.distance : 0; };
+  const floorAt = (x, y, z) => { const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y, z), new T.Vector3(0, -1, 0))); return r ? y - r.distance : 0; };
   const restAt = (g, p, yaw) => { g.state = 'rest'; g.yaw = yaw; g.pos.copy(p); g.w.position.copy(p); g.w.rotation.set(-Math.PI / 2, 0, yaw); g.w.visible = true; };
   const home = g => { const c = g.cfg, p = RG.b2t(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); };
   function addGuitar(cfg) {
@@ -387,7 +387,7 @@ export function init(RG) {
     if (!play(YEAH) && ok()) [392, 494, 587].forEach((f, i) => tone(f, 0.16, 0.05, 'triangle', i * 0.06));
     if (g.first) { g.first = false; toast(g.cfg.name + ' aufgehoben! Werfen: ' + (RG.touch ? 'Knopf <b>Werfen</b>' : 'Klick oder <b>F</b>') + (RG.pad ? ' · Controller <b>B</b>/<b>RT</b>' : '') + ' – wo sie einschlägt, gibt es Schaden', 5000); }
   }
-  function doThrow() { if (!RG.active || RG.frozen || gThrowT >= 0 || !heldG()) return; gThrowT = 0; play(ATK); }
+  function doThrow() { if (RG.drive || !RG.active || RG.frozen || gThrowT >= 0 || !heldG()) return; gThrowT = 0; play(ATK); }
   function release(g) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     g.pos.copy(o).addScaledVector(d, 0.25); g.pos.y -= 0.12;
@@ -402,7 +402,7 @@ export function init(RG) {
     gRay.set(o, d); gRay.far = far;
     const mh = gRay.intersectObjects(things.concat(wins).filter(c => c.visible), false)[0];
     if (mh) best = { dist: mh.distance, n: mh.face ? mh.face.normal.clone().transformDirection(mh.object.matrixWorld) : d.clone().negate(), mesh: mh };
-    for (const oc of [RG.octree, RG.winOct]) {
+    for (const oc of [RG.octW || RG.octree, RG.winOct]) {
       if (!oc) continue; const r = oc.rayIntersect(new T.Ray(o, d));
       if (r && r.distance < far && (!best || r.distance < best.dist - 0.01))
         best = { dist: r.distance, n: r.triangle.getNormal(new T.Vector3()), mesh: best && best.mesh && best.mesh.distance - r.distance < 0.4 ? best.mesh : null };
@@ -455,7 +455,7 @@ export function init(RG) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
         const dy = g.pos.y - feet;
-        g.near = !H && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0;
+        g.near = !H && !RG.drive && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0;
         if (g.near) {   // nicht durch Wände hindurch aufheben
           const eye = RG.player.end, d = g.pos.clone().sub(eye), L = d.length(), r = RG.octree.rayIntersect(new T.Ray(eye.clone(), d.normalize()));
           if (r && r.distance < L - 0.25) g.near = false;
@@ -469,7 +469,7 @@ export function init(RG) {
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
     if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed), t = document.getElementById('rgTalk'); if (b && !padPick) { if (!t || t.hidden) pickUp(); else play('menu'); } padPick = b; }
     for (const g of GUITARS) g.h.visible = g.state === 'held';
-    hand2.visible = !!H && RG.active;
+    hand2.visible = !!H && RG.active && !RG.drive;
     if (gThrowT >= 0) {
       gThrowT += dt; const k = gThrowT;
       if (k < 0.16) { const a = k / 0.16; hand2.position.set(0.28 + 0.04 * a, -0.46 + 0.2 * a, -0.66 + 0.24 * a); hand2.rotation.set(-0.7 * a, 0, 0.2 * a); }
@@ -479,6 +479,239 @@ export function init(RG) {
   };
   RG.guitar = { list: GUITARS, get state() { return GUITARS.map(g => g.cfg.id + ':' + g.state).join(' '); }, pickUp(id) { const g = GUITARS.find(g => g.cfg.id === (id || 'akustik')); if (g && g.state === 'rest') { g.near = true; pickUp(); } }, throwNow: doThrow, home: () => GUITARS.forEach(home) };
 
+  /* ---------- Autofahren: „Einsteigen“ an der Fahrertür (links), Gas/Lenken, Handbremse zum Driften, Crash-Schaden, Game over ---------- */
+  // Braucht in der Seite: RG.drive-Hook in update()/controls(), RG.keys/inp/padIn, collide() mit RG.octW (Welt ohne Autos).
+  const V3 = T.Vector3;
+  const CARS = [];
+  {
+    const groups = {};
+    for (const o of cars) (groups[carOf(o)] = groups[carOf(o)] || []).push(o);
+    for (const name in groups) {
+      const ms = groups[name], box = new T.Box3(); for (const o of ms) box.expandByObject(o);
+      const c = box.getCenter(new V3()), sz = box.getSize(new V3());
+      const P0 = new T.Matrix4().makeTranslation(c.x, 0, c.z), inv = P0.clone().invert();
+      CARS.push({ name, ms, box0: box.clone(), x0: c.x, z0: c.z, x: c.x, z: c.z, th: 0, vel: new V3(), w: 0, steer: 0,
+        hx: Math.min(0.93, sz.x / 2), hz: sz.z / 2, h: sz.y, rel: ms.map(o => inv.clone().multiply(o.matrix)), lastCrash: 0 });
+    }
+  }
+  const fwdOf = c => new V3(-Math.sin(c.th), 0, -Math.cos(c.th)), rightOf = c => new V3(Math.cos(c.th), 0, -Math.sin(c.th));
+  const placeCar = c => {
+    const P = new T.Matrix4().makeRotationY(c.th).setPosition(c.x, 0, c.z);
+    c.ms.forEach((o, i) => { o.matrixAutoUpdate = false; o.matrix.multiplyMatrices(P, c.rel[i]); o.userData.base = o.matrix.clone(); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true); });
+  };
+  // Kollisions-Octree der Welt ohne Autos (einmalig beim ersten Einsteigen); Autos kommen in RG.winOct
+  function buildWorldOct() {
+    if (RG.octW) return;
+    const set = new Set(), boxes = CARS.map(c => c.box0.clone().expandByScalar(0.08));
+    (function walk(n) { for (const t of n.triangles) set.add(t); for (const s of n.subTrees) walk(s); })(RG.octree);
+    const o = new RG.Octree();
+    for (const t of set) if (!boxes.some(b => b.containsPoint(t.a) && b.containsPoint(t.b) && b.containsPoint(t.c))) o.addTriangle(t);
+    o.build(); RG.octW = o; rebuildWinOct();
+  }
+  const capC = RG.player.clone();
+  const carCap = (c, yc = 0.95) => { const f = fwdOf(c), r = c.hx * 0.95, L = Math.max(0.05, c.hz - r);
+    capC.radius = r; capC.start.set(c.x - f.x * L, yc, c.z - f.z * L); capC.end.set(c.x + f.x * L, yc, c.z + f.z * L); return capC; };
+  const ext = (c, n) => c.hx * Math.abs(n.dot(rightOf(c))) + c.hz * Math.abs(n.dot(fwdOf(c)));
+
+  /* Oberfläche */
+  const st3 = document.createElement('style');
+  st3.textContent = '#rgCar{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}' +
+    '#rgCar.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgCar.drv{left:auto;right:calc(110px + env(safe-area-inset-right));transform:none;background:rgba(20,19,18,.75)}' +
+    '#rgCar kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}' +
+    'html:not(.touch) #rgCar.drv{right:auto;left:50%;transform:translateX(-50%)}' +
+    '#rgDash{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:16;padding:8px 16px;border-radius:12px;background:rgba(20,19,18,.8);color:#ece8e2;font:700 16px system-ui;font-variant-numeric:tabular-nums;pointer-events:none;text-align:center}' +
+    '#rgDash small{display:block;font:500 11px system-ui;color:#b3aca2;margin-top:2px}#rgDash .hb{color:#ffc42e}' +
+    '#rgOver{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(10,0,0,.45);pointer-events:none}' +
+    '#rgOver div{font:900 min(16vw,120px)/1 system-ui;color:#ff3b1f;text-shadow:0 6px 40px rgba(0,0,0,.7);letter-spacing:.04em;text-align:center}#rgOver small{display:block;font:600 16px system-ui;color:#fff;letter-spacing:0;margin-top:14px}';
+  document.head.appendChild(st3);
+  const bCar = document.createElement('button'); bCar.id = 'rgCar'; bCar.hidden = true; document.body.appendChild(bCar);
+  const dash = document.createElement('div'); dash.id = 'rgDash'; dash.hidden = true; document.body.appendChild(dash);
+  const over = document.createElement('div'); over.id = 'rgOver'; over.hidden = true; over.innerHTML = '<div>GAME OVER<small>Neustart in 3 Sekunden …</small></div>'; document.body.appendChild(over);
+
+  /* Motor + Reifen */
+  let eng = null;
+  const engStart = () => { if (!ac || !sndOn() || eng) return; const o1 = ac.createOscillator(), o2 = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+    o1.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.value = 0.0001; o1.connect(lp); o2.connect(lp); lp.connect(g).connect(ac.destination); o1.start(); o2.start();
+    const ns = ac.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 3; const sg = ac.createGain(); sg.gain.value = 0; ns.connect(bp).connect(sg).connect(ac.destination); ns.start();
+    eng = { o1, o2, lp, g, ns, sg }; };
+  const engStop = () => { if (!eng) return; try { eng.o1.stop(); eng.o2.stop(); eng.ns.stop(); } catch (e) {} eng = null; };
+
+  let drv = null, near = null, overT = 0, offYaw = 0, offPitch = 0, lastYaw = 0, lastPitch = 0;
+  const camS = new V3();
+  function enter(c) {
+    if (drv || !RG.active) return;
+    buildWorldOct();
+    drv = c; c.vel.set(0, 0, 0); c.w = 0; offYaw = 0; offPitch = 0;
+    camS.copy(new V3(c.x, 0, c.z)).addScaledVector(fwdOf(c), -6).setY(2.6);
+    bCar.hidden = true; bPick.hidden = true; hand.visible = false; hand2.visible = false;
+    if (RG.onTp && !RG.onTp.__car) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (drv) leave(true); prev(v); }, { __car: true }); }
+    else if (!RG.onTp) RG.onTp = Object.assign(() => { if (drv) leave(true); }, { __car: true });
+    RG.drive = driveStep; engStart(); play('menu');
+    const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Handbremse';
+    toast('Fahren: ' + (RG.touch ? 'Stick = Gas/Lenken, <b>Handbremse</b> zum Driften' : '<b>W/S</b> Gas/Bremse, <b>A/D</b> lenken, <b>Leertaste</b> Handbremse, <b>E</b> aussteigen') + (RG.pad ? ' · Controller: RT/LT, Stick, A = Handbremse' : ''), 6000);
+  }
+  function leave(force) {
+    const c = drv; if (!c) return;
+    if (!force && Math.hypot(c.vel.x, c.vel.z) > 2.5) { toast('Erst langsamer werden …', 1200); return; }
+    drv = null; RG.drive = null; engStop(); dash.hidden = true;
+    const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen';
+    rebuildWinOct();
+    if (force) return;
+    const f = fwdOf(c), r = rightOf(c), test = RG.player.clone();
+    const cands = [r.clone().multiplyScalar(-(c.hx + 0.6)), r.clone().multiplyScalar(c.hx + 0.6), f.clone().multiplyScalar(-(c.hz + 0.6)), f.clone().multiplyScalar(c.hz + 0.6)];
+    let spot = null;
+    for (const d of cands) {
+      const p = new V3(c.x + d.x, 0, c.z + d.z); p.y = floorAt(p.x, 1.2, p.z);
+      test.start.set(p.x, p.y + RG.R + 0.06, p.z); test.end.set(p.x, p.y + RG.H - RG.R + 0.06, p.z);
+      if (!(RG.octW.capsuleIntersect(test)) && !(RG.winOct && RG.winOct.capsuleIntersect(test))) { spot = p; break; }
+    }
+    if (!spot) spot = new V3(c.x, c.h + 0.2, c.z);
+    RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z);
+    RG.vel.set(0, 0, 0); cam.rotation.set(0, c.th, 0);
+  }
+  function crash(c, sp, n, mult) {      // n zeigt in das Auto hinein; 1 Keulenschlag = 1 Treffer
+    const now = performance.now(); if (now - c.lastCrash < 260) return; c.lastCrash = now;
+    const s = st8(c.name); if (s.boom) return;
+    s.hits += 3 * Math.min(2, Math.max(0.5, sp / 7)) * mult;
+    const ctr = new V3(c.x, 0.75, c.z), pt = ctr.clone().addScaledVector(n, -ext(c, n));
+    dent(c.name, pt, n, 0.5, 0.1 * Math.min(1.6, sp / 7) * mult);
+    spray(pt, 0xffd36b, 22, 3.5, 0.03); spray(pt, /Bus/.test(c.name) ? 0xd9c7a0 : 0x2a2b2e, 20, 2.5, 0.03); sClang(); sThud();
+    if (sp > 9) for (const o of c.ms) if (kind(o) === 'glass' && Math.random() < 0.35) { prep(o); if (!o.userData.cracked) { o.userData.cracked = true; o.material.color.set(0xcfdbe3); o.material.transparent = true; o.material.opacity = 0.62; } }
+    const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
+    toast(label(c.name) + ': ' + pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : ''), 1500);
+    if (pct >= 100 && !s.boom) { s.boom = true; explode(c.name, n); if (c === drv) gameOver(); }
+  }
+  function gameOver() { if (overT) return; overT = performance.now(); over.hidden = false; engStop(); setTimeout(() => softReset(), 3000); }
+
+  const nW = new V3();
+  function worldCollide(c, damage) {
+    for (let k = 0; k < 3; k++) {
+      const r = RG.octW.capsuleIntersect(carCap(c)); if (!r) return;
+      nW.set(r.normal.x, 0, r.normal.z); if (nW.lengthSq() < 1e-6) return; nW.normalize();
+      c.x += nW.x * r.depth; c.z += nW.z * r.depth;
+      const vn = c.vel.dot(nW);
+      if (vn < 0) { const vt = c.vel.clone().addScaledVector(nW, -vn); c.vel.copy(vt.multiplyScalar(0.85)).addScaledVector(nW, -0.3 * vn); c.w *= 0.5;
+        if (damage && -vn > 2.5) crash(c, -vn, nW, 1); }
+    }
+  }
+  function carCar(a, b) {               // OBB gegen OBB (2D, Trennachsen)
+    const axes = [fwdOf(a), rightOf(a), fwdOf(b), rightOf(b)], d = new V3(a.x - b.x, 0, a.z - b.z);
+    let best = Infinity, bn = null;
+    for (const ax of axes) { const ov = ext(a, ax) + ext(b, ax) - Math.abs(d.dot(ax)); if (ov <= 0) return; if (ov < best) { best = ov; bn = ax.clone().multiplyScalar(d.dot(ax) >= 0 ? 1 : -1); } }
+    a.x += bn.x * best * 0.55; a.z += bn.z * best * 0.55; b.x -= bn.x * best * 0.45; b.z -= bn.z * best * 0.45;
+    const vr = a.vel.clone().sub(b.vel).dot(bn);
+    if (vr < 0) { const j = -1.3 * vr / 2; a.vel.addScaledVector(bn, j); b.vel.addScaledVector(bn, -j); b.w += (Math.random() - 0.5) * -vr * 0.3;
+      if (-vr > 2.5) { crash(a, -vr, bn, 1); crash(b, -vr, bn.clone().negate(), 1.3); } }
+    placeCar(b);
+  }
+  function driveStep(dt) {
+    const c = drv; if (!c) return;
+    const k = RG.keys || {}, ip = RG.inp || {}, pi = RG.padIn, live = RG.active && !RG.frozen && !overT;
+    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
+    let thr = 0, str = 0, hb = false;
+    if (live) {
+      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0) + bv(7) - bv(6);
+      str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
+      hb = !!(k.Space || ip.jump || (pi && pi.jump));
+      thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
+    }
+    c.steer += (str - c.steer) * (1 - Math.exp(-7 * dt));
+    let f = fwdOf(c), r = rightOf(c), vF = c.vel.dot(f), vR = c.vel.dot(r);
+    if (thr > 0) vF += thr * (vF < 0 ? 14 : 8) * dt;
+    else if (thr < 0) vF += thr * (vF > 0.3 ? 14 : 5) * dt;
+    vF = Math.max(-6, Math.min(18, vF));
+    vF *= Math.exp(-(thr === 0 ? 0.55 : 0.12) * dt) ; if (thr === 0 && Math.abs(vF) < 0.15) vF = 0;
+    if (hb) vF *= Math.exp(-0.9 * dt);
+    const grip = hb ? 0.9 : Math.abs(vR) > 3 ? 3.5 : 10;
+    vR *= Math.exp(-grip * dt);
+    const delta = c.steer * 0.62 * (1 - Math.min(0.55, Math.abs(vF) / 36));
+    let yaw = vF / 2.7 * Math.tan(delta) * (hb ? 1.7 : 1);
+    c.w += (yaw - c.w) * (1 - Math.exp(-(hb ? 4 : 12) * dt));
+    c.th -= c.w * dt;
+    f = fwdOf(c); r = rightOf(c);
+    c.vel.copy(f).multiplyScalar(vF).addScaledVector(r, vR);
+    c.x += c.vel.x * dt; c.z += c.vel.z * dt;
+    worldCollide(c, true);
+    for (const o of CARS) if (o !== c) carCar(c, o);
+    placeCar(c);
+    // Spieler-Kapsel fährt mit (Coins einsammeln geht weiter)
+    RG.player.start.set(c.x, RG.R + 0.05, c.z); RG.player.end.set(c.x, RG.H - RG.R + 0.05, c.z); RG.vel.set(0, 0, 0);
+    // Verfolgerkamera (Umschauen mit Maus/Stick bleibt möglich, schwenkt zurück)
+    const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
+    offYaw = Math.max(-Math.PI, Math.min(Math.PI, offYaw + dY)); offPitch = Math.max(-0.35, Math.min(0.5, offPitch + dP));
+    if (Math.abs(vF) > 2) offYaw *= Math.exp(-1.2 * dt);
+    const yw = c.th + offYaw, back = new V3(Math.sin(yw), 0, Math.cos(yw));
+    const tgt = new V3(c.x, 1.3, c.z).addScaledVector(f, 1.2);
+    const want = new V3(c.x, 2.6 - offPitch * 3, c.z).addScaledVector(back, 6.2);
+    camS.lerp(want, 1 - Math.exp(-9 * dt));
+    const dir = camS.clone().sub(tgt), L = dir.length(); dir.normalize();
+    const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
+    cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.5, hit.distance - 0.3)) : camS);
+    cam.lookAt(tgt); lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
+    if (eng) { const sp = Math.abs(vF), g = sp % 6.5; eng.o1.frequency.value = 34 + g * 9 + sp * 1.5 + Math.max(0, thr) * 8; eng.o2.frequency.value = eng.o1.frequency.value * 0.5;
+      eng.g.gain.value = overT ? 0.0001 : 0.035 + Math.max(0, thr) * 0.025; eng.lp.frequency.value = 300 + sp * 25 + Math.max(0, thr) * 300;
+      eng.sg.gain.value = Math.min(0.12, Math.max(0, (Math.abs(vR) - 2.2) / 40 + (hb && Math.abs(vF) > 4 ? 0.05 : 0))); }
+    dashT += dt;
+    if (dashT > 0.1) { dashT = 0; const s = st8(c.name), pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
+      dash.hidden = false; dash.innerHTML = Math.round(Math.abs(vF) * 3.6) + ' km/h' + (hb ? ' <span class="hb">· Handbremse</span>' : '') + '<small>' + label(c.name) + ' · Schaden ' + pct + ' %</small>'; }
+  }
+  let dashT = 0;
+  // geschobenes Gegner-Auto rollt aus
+  function idleCars(dt) {
+    for (const c of CARS) {
+      if (c === drv || c.vel.lengthSq() < 1e-4) { if (c !== drv) c.vel.set(0, 0, 0); continue; }
+      c.vel.multiplyScalar(Math.exp(-2.8 * dt)); c.w *= Math.exp(-3 * dt); c.th -= c.w * dt;
+      c.x += c.vel.x * dt; c.z += c.vel.z * dt; if (RG.octW) worldCollide(c, false); placeCar(c);
+      if (c.vel.lengthSq() < 1e-3 && !drv) { c.vel.set(0, 0, 0); rebuildWinOct(); }
+    }
+  }
+  function enterKey() { if (drv) { leave(false); return true; } if (near) { enter(near); return true; } return false; }
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat) { const t = document.getElementById('rgTalk'); if ((!t || t.hidden) && bPick.hidden) enterKey(); } }, true);
+  bCar.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); enterKey(); });
+  bCar.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); enterKey(); }, { passive: false });
+  bCar.addEventListener('mousedown', e => e.stopPropagation());
+  let carChk = 0, padCar = false;
+  function carTick(dt) {
+    idleCars(dt);
+    if ((carChk += dt) > 0.12) {
+      carChk = 0; near = null;
+      if (!drv && RG.active && !RG.frozen && !overT) {
+        const p = RG.player.start, feet = p.y - RG.R;
+        for (const c of CARS) {
+          if (st8(c.name).boom) continue;
+          const door = new V3(c.x, 0, c.z).addScaledVector(rightOf(c), -(c.hx + 0.25)).addScaledVector(fwdOf(c), 0.25);
+          if (Math.hypot(p.x - door.x, p.z - door.z) < 1.25 && feet < 0.8 && feet > -0.5) { near = c; break; }
+        }
+      }
+      const talk = document.getElementById('rgTalk'), up = (talk && !talk.hidden) || !bPick.hidden;
+      bCar.hidden = !(near || (drv && !overT)); bCar.classList.toggle('up', !!up && !drv); bCar.classList.toggle('drv', !!drv);
+      bCar.innerHTML = (drv ? 'Aussteigen' : 'Einsteigen') + (RG.touch ? '' : '<kbd>E</kbd>');
+    }
+    if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padCar && (drv || (near && bPick.hidden))) enterKey(); padCar = !!b; }
+  }
+  const gp_ = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+
+  /* ---------- Neustart nach Game over: alles auf Anfang ---------- */
+  const snap = things.concat(wins).map(o => ({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: o.visible, au: o.matrixAutoUpdate }));
+  function softReset() {
+    if (drv) { drv = null; RG.drive = null; } engStop(); dash.hidden = true;
+    const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen';
+    for (const s of snap) { const o = s.o; o.geometry = s.g; o.material = s.m; o.visible = s.v; o.matrix.copy(s.mx); o.matrixAutoUpdate = s.au; o.matrixWorldNeedsUpdate = true;
+      delete o.userData.rgPrep; delete o.userData.orig; delete o.userData.base; delete o.userData.cracked; o.updateMatrixWorld(true); }
+    for (const c of CARS) { c.x = c.x0; c.z = c.z0; c.th = 0; c.vel.set(0, 0, 0); c.w = 0; c.steer = 0; }
+    for (const k in state) delete state[k];
+    broken.length = 0; shakes.length = 0;
+    for (const q of parts) scene.remove(q.p); parts.length = 0;
+    for (const q of chunks) scene.remove(q.m); chunks.length = 0;
+    for (const f of fires) { scene.remove(f.flames, f.smoke, f.light); if (f.flash) scene.remove(f.flash); } fires.length = 0;
+    for (const g of GUITARS) home(g); gThrowT = -1;
+    has = false; swing = -1; setPose(REST, REST, 0); if (!pick.parent) scene.add(pick); if (!ring.parent) scene.add(ring);
+    rebuildWinOct();
+    over.hidden = true; overT = 0;
+    RG.teleport('start'); RG.vel.set(0, 0, 0);
+    toast('Neue Runde – alles wieder heil', 2200);
+  }
+  RG.car = { list: CARS, enter: i => enter(CARS[i || 0]), leave: () => leave(true), get driving() { return drv && drv.name; }, reset: softReset, crash };
   RG.bat = { strike, state, broken, props, get has() { return has; }, give() { has = true; scene.remove(pick); scene.remove(ring); } };
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
@@ -494,13 +727,14 @@ export function init(RG) {
         if (!play(YEAH) && ok()) [523, 659, 784].forEach((f, i) => tone(f, 0.18, 0.06, 'square', i * 0.08));
       }
     }
-    hand.visible = has && RG.active && !gHeld();
-    bHit.hidden = !((has || gHeld()) && RG.active && RG.touch); bHit.textContent = gHeld() ? 'Werfen' : 'Schlagen';
+    hand.visible = has && RG.active && !gHeld() && !RG.drive;
+    bHit.hidden = !((has || gHeld()) && RG.active && RG.touch && !RG.drive); bHit.textContent = gHeld() ? 'Werfen' : 'Schlagen';
     const ph = padHit(); if (ph && !padPrev) doSwing(); padPrev = ph;
     climbBoost(now);
     if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
     fireTick(dt, now);
     gTick(dt);
+    carTick(dt);
     if (swing >= 0) {
       swing += dt; const k = swing / SW;
       if (k < 0.3) setPose(REST, UP, k / 0.3);
