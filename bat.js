@@ -67,11 +67,11 @@ export function init(RG) {
   const sGlass = () => { if (!ok()) return; burst(0.7, 0.3, 'highpass', 3500, 0.7); for (let i = 0; i < 9; i++) tone(2500 + Math.random() * 4000, 0.12 + Math.random() * 0.2, 0.025, 'sine', Math.random() * 0.45); };
   const sThud = () => { if (!ok()) return; burst(0.16, 0.3, 'lowpass', 220, 1); };
   /* eigene Sounds von Alex (MP3 im Repo, über jsDelivr) */
-  const SND_BASE = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@accf900aac861f8834033a5fad0140df7a05d541/sounds/';
+  const SND_BASE = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@c5d290cdc9a6556ad3108343084978cf54ccac9d/sounds/';
   const SFX = {}, sRaw = {}, ATK = ['attack1', 'attack2', 'attack3', 'powerattack'], YEAH = ['powerup', 'ohyeah'];
   function decode(n) { if (!ac || !sRaw[n] || SFX[n]) return; const b = sRaw[n]; delete sRaw[n]; SFX[n] = 'pending'; ac.decodeAudioData(b).then(x => { SFX[n] = x; }, () => { delete SFX[n]; }); }
   function decodeAll() { for (const n in sRaw) decode(n); }
-  ['menu', 'jump', 'explosion', ...ATK, ...YEAH].forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
+  ['menu', 'jump', 'explosion', 'gameover', ...ATK, ...YEAH].forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
   const play = (names, vol = 0.85) => {
     if (!sndOn() || !ac) return false;
     const n = Array.isArray(names) ? names[Math.random() * names.length | 0] : names, b = SFX[n];
@@ -591,7 +591,7 @@ export function init(RG) {
     toast(label(c.name) + ': ' + pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : ''), 1500);
     if (pct >= 100 && !s.boom) { s.boom = true; explode(c.name, n); if (c === drv) gameOver(); }
   }
-  function gameOver() { if (overT) return; overT = performance.now(); over.hidden = false; engStop(); setTimeout(() => softReset(), 3000); }
+  function gameOver() { if (overT) return; overT = performance.now(); over.hidden = false; engStop(); setTimeout(() => play('gameover', 1), 650); setTimeout(() => softReset(), 3000); }
 
   const nW = new V3();
   function worldCollide(c, damage) {
