@@ -174,7 +174,7 @@ export function init(RG) {
     } else {
       if (k === 'light') { m.material.color.set(0x3a3a3a); m.material.emissive && m.material.emissive.set(0x000000); spray(h.point, 0xffffff, 25, 2.5, 0.03); sGlass(); }
       dent(car, h.point, d, 0.38 * Math.min(1.3, 0.75 + pw * 0.25), 0.11 * pw);
-      spray(h.point, /Bus/.test(car) ? 0xd9c7a0 : 0x2a2b2e, 18, 2.2, 0.03); spray(h.point, 0xffd36b, 12, 3, 0.025);
+      spray(h.point, /Bus/.test(car) ? 0xb4b8bd : 0x2a2b2e, 18, 2.2, 0.03); spray(h.point, 0xffd36b, 12, 3, 0.025);
       sClang();
     }
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
@@ -585,7 +585,7 @@ export function init(RG) {
     s.hits += 3 * Math.min(2, Math.max(0.5, sp / 7)) * mult;
     const ctr = new V3(c.x, 0.75, c.z), pt = ctr.clone().addScaledVector(n, -ext(c, n));
     dent(c.name, pt, n, 0.5, 0.1 * Math.min(1.6, sp / 7) * mult);
-    spray(pt, 0xffd36b, 22, 3.5, 0.03); spray(pt, /Bus/.test(c.name) ? 0xd9c7a0 : 0x2a2b2e, 20, 2.5, 0.03); sClang(); sThud();
+    spray(pt, 0xffd36b, 22, 3.5, 0.03); spray(pt, /Bus/.test(c.name) ? 0xb4b8bd : 0x2a2b2e, 20, 2.5, 0.03); sClang(); sThud();
     if (sp > 9) for (const o of c.ms) if (kind(o) === 'glass' && Math.random() < 0.35) { prep(o); if (!o.userData.cracked) { o.userData.cracked = true; o.material.color.set(0xcfdbe3); o.material.transparent = true; o.material.opacity = 0.62; } }
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
     toast(label(c.name) + ': ' + pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : ''), 1500);
