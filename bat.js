@@ -724,6 +724,207 @@ export function init(RG) {
     toast('Neue Runde – alles wieder heil', 2200);
   }
   RG.car = { list: CARS, enter: i => enter(CARS[i || 0]), leave: () => leave(true), get driving() { return drv && drv.name; }, reset: softReset, crash };
+  /* ---------- Live-Daten aus dem Hub: Alex am Schreibtisch, Bildschirm, Highscore-Fernseher, echte Uhrzeit + Wetter ---------- */
+  const BASE = location.pathname.startsWith('/rundgang/s/') ? location.pathname.replace(/\/+$/, '') : '/rundgang';
+  const LIVE = { working: false, screen: null, ok: false };
+  // Alex (3D-Scan): Timer läuft -> steht vor seinem Schreibtisch und schaut drauf
+  let alexObj = null; scene.traverse(o => { if (!alexObj && /^Alex/.test(o.name) && /Scan/i.test(o.name)) alexObj = o; });
+  const alexM0 = alexObj ? alexObj.matrix.clone() : null;   // Seite: matrixAutoUpdate aus, Matrix = Weltmatrix
+  const ALEX_DESK = { x: 10.6, y: 3.24, yaw: 2.57 };   // vor dem Schreibtisch (Rückkante x 11,85), Blick nach Osten
+  function setAlex(work) {
+    if (!alexObj) return;
+    alexObj.matrixAutoUpdate = false;
+    if (work) { const p0 = new V3().setFromMatrixPosition(alexM0), p = RG.b2t(ALEX_DESK.x, ALEX_DESK.y, 0);
+      alexObj.matrix.copy(new T.Matrix4().makeTranslation(p.x, p0.y, p.z).multiply(new T.Matrix4().makeRotationY(ALEX_DESK.yaw)).multiply(new T.Matrix4().makeTranslation(-p0.x, -p0.y, -p0.z)).multiply(alexM0)); }
+    else alexObj.matrix.copy(alexM0);
+    alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true);
+  }
+  // Bildschirm auf Alex' Schreibtisch
+  const mon = new T.Group(), monCv = document.createElement('canvas'); monCv.width = 640; monCv.height = 360;
+  const monTex = new T.CanvasTexture(monCv); monTex.colorSpace = T.SRGBColorSpace;
+  { const dark = mat(0x111214, 0.4, 0.3);
+    const scr = new T.Mesh(new T.PlaneGeometry(0.66, 0.37), new T.MeshBasicMaterial({ map: monTex, toneMapped: false })); scr.position.set(0, 0.33, 0); scr.rotation.y = -Math.PI / 2; mon.add(scr);
+    const bez = new T.Mesh(new T.BoxGeometry(0.03, 0.4, 0.69), dark); bez.position.set(0.017, 0.33, 0); mon.add(bez);
+    const neck = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.05), dark); neck.position.set(0.06, 0.1, 0); mon.add(neck);
+    const foot = new T.Mesh(new T.BoxGeometry(0.2, 0.012, 0.26), dark); foot.position.set(0.06, 0.006, 0); mon.add(foot);
+    mon.position.copy(RG.b2t(11.55, 3.24, 0.81)); scene.add(mon); }
+  const esc = s => String(s == null ? '' : s);
+  function drawMonitor() {
+    const c = monCv.getContext('2d'), W = 640, H = 360, sc = LIVE.screen;
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d1b19'); g.addColorStop(1, '#0d0c0b'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#c8371e'; c.fillRect(0, 0, W, 6);
+    c.textBaseline = 'top'; const fit = (t, w) => { t = esc(t); while (c.measureText(t).width > w && t.length > 3) t = t.slice(0, -2) + '…'; return t; };
+    if (sc && sc.kind === 'artist') {
+      c.fillStyle = '#ece8e2'; c.font = '700 26px system-ui'; c.fillText(fit('Hey ' + sc.artist + '!', 600), 22, 20);
+      let y = 62;
+      if (!sc.projects.length) { c.fillStyle = '#b3aca2'; c.font = '500 18px system-ui'; c.fillText('Gerade kein aktives Projekt.', 22, y); }
+      for (const p of sc.projects) {
+        c.fillStyle = '#ffc42e'; c.font = '700 18px system-ui'; c.fillText(fit(p.name, 600), 22, y); y += 28;
+        for (const s of p.songs) { if (y > H - 50) break;
+          c.fillStyle = '#ece8e2'; c.font = '600 16px system-ui'; c.fillText(fit(s.t, 250), 30, y);
+          c.fillStyle = /Feedback/.test(s.ph) ? '#ff8a5c' : '#b3aca2'; c.font = '500 15px system-ui';
+          c.fillText(fit(s.ph + (s.v ? ' · V' + s.v : '') + (s.todo ? ' · ' + s.todo + ' To-do' + (s.todo > 1 ? 's' : '') : '') + (s.dl ? ' · bis ' + s.dl.split('-').reverse().join('.') : ''), 330), 290, y + 1); y += 24; }
+        if (p.next) { c.fillStyle = '#7fd3a0'; c.font = '600 15px system-ui'; c.fillText(fit('Nächster Termin: ' + p.next.date.replace('T', ' ') + ' – ' + p.next.title, 600), 30, y + 2); y += 26; }
+        y += 10;
+      }
+    } else if (sc && sc.kind === 'alex') {
+      c.fillStyle = '#ece8e2'; c.font = '700 24px system-ui'; c.fillText('Aktive Projekte', 22, 20);
+      let y = 62; c.font = '500 17px system-ui';
+      for (const p of sc.projects) { if (y > H - 40) break; c.fillStyle = '#ece8e2'; c.fillText(fit(p.artist + ' – ' + p.name, 470), 22, y); c.fillStyle = '#b3aca2'; c.fillText(p.n + ' Songs', 520, y); y += 30; }
+    } else {
+      c.fillStyle = '#ece8e2'; c.font = '800 34px system-ui'; c.textAlign = 'center'; c.fillText('ALEXANDER LÜBBE', W / 2, 130);
+      c.fillStyle = '#c8371e'; c.font = '600 18px system-ui'; c.fillText('Mixing · Production', W / 2, 178); c.textAlign = 'left';
+    }
+    c.fillStyle = LIVE.working ? '#7fd3a0' : '#6d6760'; c.font = '600 13px system-ui'; c.fillText(LIVE.working ? '● Alex arbeitet gerade' : '○ Alex ist gerade nicht am Platz', 22, H - 28);
+    monTex.needsUpdate = true;
+  }
+  drawMonitor();
+
+  // Highscore-Fernseher in der Lounge (Retro-Look), „Einschalten“ davor
+  const tvObj = true, TVB = { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
+  const tvCv = document.createElement('canvas'); tvCv.width = 320; tvCv.height = 180;
+  const tvTex = new T.CanvasTexture(tvCv); tvTex.magFilter = T.NearestFilter; tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
+  let tvScr = null, tvOn = false, tvScores = null, tvLight = null, tvPos = null;
+  if (tvObj) {
+    const bb = TVB, sz = new V3().subVectors(bb.max, bb.min), w = sz.x - 0.05, scrH = sz.y, cy = (bb.min.y + bb.max.y) / 2;
+    tvScr = new T.Mesh(new T.PlaneGeometry(w, scrH - 0.04), new T.MeshBasicMaterial({ map: tvTex, toneMapped: false }));
+    tvScr.position.set((bb.min.x + bb.max.x) / 2, cy, bb.min.z - 0.004); tvScr.rotation.y = Math.PI; tvScr.visible = false; scene.add(tvScr);
+    tvLight = new T.PointLight(0x6aa8ff, 0, 5, 2); tvLight.position.set(tvScr.position.x, cy, bb.min.z - 0.6); scene.add(tvLight);
+    tvPos = tvScr.position.clone();
+  }
+  const fmtMs = ms => { const s = ms / 1000, m = Math.floor(s / 60); return (m ? m + ':' + String(Math.floor(s % 60)).padStart(2, '0') : Math.floor(s)) + '.' + String(Math.floor(ms % 1000 / 10)).padStart(2, '0'); };
+  function drawTV(now) {
+    const c = tvCv.getContext('2d'), W = 320, H = 180;
+    c.fillStyle = '#05030c'; c.fillRect(0, 0, W, H);
+    c.imageSmoothingEnabled = false; c.textBaseline = 'top'; c.textAlign = 'center';
+    const hue = (now / 20) % 360; c.font = 'bold 16px monospace'; c.fillStyle = `hsl(${hue},100%,60%)`; c.fillText('HIGH SCORES', W / 2, 8);
+    c.fillStyle = '#ffc42e'; c.font = 'bold 8px monospace'; c.fillText('COIN-JAGD · TOP 10', W / 2, 27);
+    c.font = 'bold 10px monospace'; c.textAlign = 'left';
+    const cols = ['#ffd700', '#e0e0e0', '#cd7f32'];
+    if (!tvScores) { c.fillStyle = '#8f8'; c.fillText('LADE ...', 130, 80); }
+    else if (!tvScores.length) { c.fillStyle = '#8f8'; c.fillText('NOCH KEINE EINTRÄGE', 100, 80); }
+    else tvScores.slice(0, 10).forEach((r, i) => {
+      const y = 42 + i * 12; c.fillStyle = cols[i] || '#7cf7ff';
+      c.fillText(String(i + 1).padStart(2, ' ') + '.', 40, y); c.fillText(String(r.name).toUpperCase().slice(0, 18), 66, y);
+      c.textAlign = 'right'; c.fillText(fmtMs(r.ms), 282, y); c.textAlign = 'left';
+    });
+    if (Math.floor(now / 600) % 2) { c.textAlign = 'center'; c.fillStyle = '#ff3b6b'; c.font = 'bold 8px monospace'; c.fillText('INSERT COIN', W / 2, 168); }
+    c.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < H; y += 2) c.fillRect(0, y, W, 1);   // Scanlines
+    tvTex.needsUpdate = true;
+  }
+  const loadScores = () => fetch(BASE + '/scores', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(j => { tvScores = j.top || []; }).catch(() => { tvScores = tvScores || []; });
+  function tvToggle() {
+    if (!tvScr) return; tvOn = !tvOn; tvScr.visible = tvOn; tvLight.intensity = tvOn ? 3 : 0;
+    if (tvOn) { tvScores = null; loadScores(); play('menu'); if (ok()) { tone(880, 0.06, 0.04, 'square'); tone(1320, 0.08, 0.04, 'square', 0.07); } }
+    else if (ok()) tone(220, 0.12, 0.04, 'square');
+  }
+  const bTv = document.createElement('button'); bTv.id = 'rgTv'; bTv.hidden = true; document.body.appendChild(bTv);
+  { const s = document.createElement('style'); s.textContent = '#rgTv{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}#rgTv kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}' +
+    '#rgWx{position:fixed;left:calc(14px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));z-index:15;padding:5px 10px;border-radius:9px;background:rgba(20,19,18,.6);color:#ece8e2;font:600 12px system-ui;pointer-events:none}'; document.head.appendChild(s); }
+  bTv.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); tvToggle(); });
+  bTv.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); tvToggle(); }, { passive: false });
+  bTv.addEventListener('mousedown', e => e.stopPropagation());
+  let tvNear = false;
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && tvNear) { const t = document.getElementById('rgTalk'); if ((!t || t.hidden) && bPick.hidden && bCar.hidden) tvToggle(); } });
+
+  // Echte Uhrzeit + Wetter in Hamburg (Open-Meteo, ohne Schlüssel)
+  let hemi = null, amb = null, sunL = null; const roomLights = [];
+  scene.traverse(o => { if (o.isHemisphereLight && !hemi) hemi = o; else if (o.isAmbientLight && !amb) amb = o; else if (o.isDirectionalLight && !sunL) sunL = o;
+    else if (o.isPointLight && Math.abs(o.intensity - 14) < 0.01) roomLights.push({ L: o, room: null, panel: null }); });
+  const rooms = (RG.DATA && RG.DATA.rooms) || [];
+  for (const rl of roomLights) { const x = rl.L.position.x, y = -rl.L.position.z, fl = rl.L.position.y > 4 ? 'OG' : 'EG'; const r = rooms.find(r => r.fl === fl && x >= r.x0 - 0.01 && x <= r.x1 + 0.01 && y >= r.y0 - 0.01 && y <= r.y1 + 0.01); rl.room = r ? r.id : ''; }
+  scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters && o.geometry.parameters.width === 0.6 && o.geometry.parameters.height === 0.02) {
+    const rl = roomLights.find(r => Math.abs(r.L.position.x - o.position.x) < 0.01 && Math.abs(r.L.position.z - o.position.z) < 0.01); if (rl) { rl.panel = o; o.material = o.material.clone(); rl.pm0 = o.material.color.clone(); rl.pe0 = o.material.emissive ? o.material.emissive.clone() : null; } } });
+  const base0 = { bg: scene.background ? scene.background.clone() : new T.Color(0xbfc9d1), hemi: hemi ? hemi.intensity : 0.8, amb: amb ? amb.intensity : 0.18, sun: sunL ? sunL.intensity : 0.35 };
+  const WX = { code: 0, cloud: 0, temp: null, isDay: 1, ok: false, override: null };
+  const wxDesc = c => c === 0 ? 'klar' : c <= 2 ? 'leicht bewölkt' : c === 3 ? 'bewölkt' : c <= 48 ? 'Nebel' : c <= 57 ? 'Nieselregen' : c <= 67 ? 'Regen' : c <= 77 ? 'Schnee' : c <= 82 ? 'Regenschauer' : c <= 86 ? 'Schneeschauer' : 'Gewitter';
+  const loadWx = () => fetch('https://api.open-meteo.com/v1/forecast?latitude=53.56&longitude=9.91&current=temperature_2m,weather_code,cloud_cover,is_day&timezone=Europe%2FBerlin', { cache: 'no-store' })
+    .then(r => r.json()).then(j => { const c = j.current || {}; WX.code = +c.weather_code || 0; WX.cloud = (+c.cloud_cover || 0) / 100; WX.temp = c.temperature_2m; WX.ok = true; }).catch(() => {});
+  loadWx(); setInterval(loadWx, 10 * 60e3);
+  function sunPos(date) {   // Sonnenhöhe/-azimut für Hamburg (vereinfachte NOAA-Formel)
+    const lat = 53.56 * Math.PI / 180, lon = 9.91, d = date.getTime() / 864e5 + 2440587.5 - 2451545;
+    const g = (357.529 + 0.98560028 * d) * Math.PI / 180, q = 280.459 + 0.98564736 * d, L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * Math.PI / 180;
+    const e = (23.439 - 0.00000036 * d) * Math.PI / 180, ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const gmst = (18.697374558 + 24.06570982441908 * d) % 24, ha = ((gmst * 15 + lon) * Math.PI / 180) - ra;
+    const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
+    const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(ha));   // von Norden, im Uhrzeigersinn
+    return { el: el * 180 / Math.PI, az };
+  }
+  const wxChip = document.createElement('div'); wxChip.id = 'rgWx'; wxChip.hidden = true; document.body.appendChild(wxChip);
+  // Niederschlag (nur außerhalb des Gebäudes sichtbar)
+  const BLD = { x0: -14.17, x1: 13.31, z0: -5.94, z1: 4.97 }, NR = 1400;
+  const rp = new Float32Array(NR * 6), rainGeo = new T.BufferGeometry(); rainGeo.setAttribute('position', new T.BufferAttribute(rp, 3));
+  const rain = new T.LineSegments(rainGeo, new T.LineBasicMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  const sp = new Float32Array(NR * 3), snowGeo = new T.BufferGeometry(); snowGeo.setAttribute('position', new T.BufferAttribute(sp, 3));
+  const snow = new T.Points(snowGeo, new T.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.9 })); snow.frustumCulled = false; snow.visible = false; scene.add(snow);
+  const drops = Array.from({ length: NR }, () => ({ x: (Math.random() - 0.5) * 60, y: Math.random() * 25, z: (Math.random() - 0.5) * 60, v: 9 + Math.random() * 4 }));
+  let rainNode = null, flashT = 0, nextFlash = 0;
+  const skyNight = new T.Color(0x0b1124), skyDusk = new T.Color(0x6b5a78), skyCloud = new T.Color(0x8d949b), tmpC = new T.Color();
+  function worldTick(dt, now) {
+    const date = WX.override && WX.override.date ? WX.override.date : new Date(), code = WX.override && WX.override.code != null ? WX.override.code : WX.code;
+    const cloud = WX.override && WX.override.cloud != null ? WX.override.cloud : (code >= 3 && code !== 0 ? Math.max(WX.cloud, 0.7) : WX.cloud);
+    const s = sunPos(date), day = Math.min(1, Math.max(0, (s.el + 6) / 14)), dusk = Math.max(0, 1 - Math.abs(s.el - 1) / 7) * (1 - cloud * 0.7);
+    const wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95, snowy = (code >= 71 && code <= 77) || code === 85 || code === 86, storm = code >= 95;
+    // Himmel
+    tmpC.copy(base0.bg).lerp(skyCloud, Math.min(1, cloud * 0.8 + (wet ? 0.3 : 0))); tmpC.lerp(skyNight, 1 - day); tmpC.lerp(skyDusk, dusk * 0.45);
+    if (flashT > 0) { flashT -= dt; tmpC.lerp(new T.Color(0xffffff), Math.max(0, flashT) * 3); }
+    if (scene.background && scene.background.isColor) scene.background.copy(tmpC);
+    if (!scene.fog) scene.fog = new T.Fog(tmpC.getHex(), 40, 160);
+    scene.fog.color.copy(tmpC); scene.fog.near = wet || code === 45 || code === 48 ? 15 : 40; scene.fog.far = code === 45 || code === 48 ? 60 : wet ? 110 : 220;
+    const fl = flashT > 0 ? Math.max(0, flashT) * 6 : 0;
+    if (hemi) hemi.intensity = base0.hemi * (0.15 + 0.85 * day) * (1 - 0.3 * cloud) + fl;
+    if (amb) amb.intensity = base0.amb * (0.45 + 0.55 * day) + 0.03;
+    if (sunL) { const c = Math.cos(s.el * Math.PI / 180); sunL.position.set(Math.sin(s.az) * c * 40, Math.max(2, Math.sin(s.el * Math.PI / 180) * 40), -Math.cos(s.az) * c * 40);
+      sunL.intensity = s.el > 0 ? (0.35 + 0.65 * Math.min(1, s.el / 25)) * (1 - 0.75 * cloud) : 0.06; sunL.color.set(s.el > 0 ? (s.el < 8 ? 0xffc28a : 0xfff2e0) : 0x9fb3ff); }
+    // Räume: tagsüber alle Lampen an, abends nur belegte (Alex' Timer läuft -> Regie Alex)
+    const nightRooms = day < 0.5;
+    for (const rl of roomLights) { const on = !nightRooms || (LIVE.working && rl.room === 'EG-R1');
+      rl.L.visible = on; if (rl.panel) { rl.panel.material.color.copy(rl.pm0).multiplyScalar(on ? 1 : 0.25); if (rl.pe0) rl.panel.material.emissive.copy(rl.pe0).multiplyScalar(on ? 1 : 0); } }
+    // Gewitter
+    if (storm && now > nextFlash) { flashT = 0.35; nextFlash = now + 6000 + Math.random() * 14000; setTimeout(() => { if (ok()) burst(2.2, 0.35, 'lowpass', 120, 0.8); }, 600 + Math.random() * 1500); }
+    // Regen / Schnee rund um die Kamera
+    rain.visible = wet; snow.visible = snowy && !wet;
+    if (wet || snowy) {
+      const cp = cam.getWorldPosition(new V3()), arr = wet ? rp : sp, len = wet ? 0.35 : 0;
+      for (let i = 0; i < NR; i++) {
+        const d = drops[i]; d.y -= (wet ? d.v : 1.2) * dt; if (snowy && !wet) d.x += Math.sin(now / 900 + i) * 0.3 * dt;
+        if (d.y < -0.5) { d.y = 20 + Math.random() * 5; d.x = (Math.random() - 0.5) * 60; d.z = (Math.random() - 0.5) * 60; }
+        let x = cp.x + d.x, z = cp.z + d.z, y = d.y;
+        if (x > BLD.x0 && x < BLD.x1 && z > BLD.z0 && z < BLD.z1 && y < 9.5) y = -50;   // im Gebäude kein Regen
+        if (wet) { arr.set([x, y, z, x, y + len, z], i * 6); } else arr.set([x, y, z], i * 3);
+      }
+      (wet ? rainGeo : snowGeo).attributes.position.needsUpdate = true;
+    }
+    // Regengeräusch (drinnen leiser)
+    if (wet && ac && sndOn() && ac.state === 'running') {
+      if (!rainNode) { const n = ac.createBufferSource(); n.buffer = noise(); n.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800; const g = ac.createGain(); g.gain.value = 0; n.connect(f).connect(g).connect(ac.destination); n.start(); rainNode = { n, g, f }; }
+      const cp = cam.position, inside = cp.x > BLD.x0 && cp.x < BLD.x1 && cp.z > BLD.z0 && cp.z < BLD.z1;
+      rainNode.g.gain.value += ((inside ? 0.015 : 0.05) - rainNode.g.gain.value) * Math.min(1, dt * 2); rainNode.f.frequency.value = inside ? 700 : 1800;
+    } else if (rainNode) { try { rainNode.n.stop(); } catch (e) {} rainNode = null; }
+    wxT += dt;
+    if (wxT > 1) { wxT = 0; const t = date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+      wxChip.hidden = !RG.active; wxChip.textContent = 'Hamburg ' + t + (WX.ok || WX.override ? ' · ' + (WX.temp != null ? Math.round(WX.temp) + ' °C · ' : '') + wxDesc(code) : ''); }
+  }
+  let wxT = 9;
+  // Live-Abfrage: alle 30 s
+  const loadLive = () => fetch(BASE + '/live', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j) return; const was = LIVE.working; LIVE.working = !!j.working; LIVE.screen = j.screen || null; LIVE.ok = true;
+    if (was !== LIVE.working || !alexMoved) { setAlex(LIVE.working); alexMoved = true; } drawMonitor(); }).catch(() => {});
+  let alexMoved = false; loadLive(); setInterval(loadLive, 30e3);
+  let tvChk = 0;
+  function liveTick(dt, now) {
+    worldTick(dt, now);
+    if (tvOn) { tvT += dt; if (tvT > 0.15) { tvT = 0; drawTV(now); } }
+    if ((tvChk += dt) > 0.15) {
+      tvChk = 0; tvNear = false;
+      if (tvPos && RG.active && !RG.drive) { const e = RG.player.end, dx = e.x - tvPos.x, dz = e.z - tvPos.z;
+        if (dz < -0.3 && Math.hypot(dx, dz) < 4.5 && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = !r || r.distance > L - 0.2; } }
+      const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
+      bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
+    }
+  }
+  let tvT = 0;
+  RG.live = { LIVE, WX, setAlex, drawMonitor, tvToggle, sunPos, loadLive, set: o => { WX.override = o; } };
   RG.bat = { strike, state, broken, props, get has() { return has; }, give() { has = true; scene.remove(pick); scene.remove(ring); } };
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
@@ -747,6 +948,7 @@ export function init(RG) {
     fireTick(dt, now);
     gTick(dt);
     carTick(dt);
+    liveTick(dt, now);
     if (swing >= 0) {
       swing += dt; const k = swing / SW;
       if (k < 0.3) setPose(REST, UP, k / 0.3);
