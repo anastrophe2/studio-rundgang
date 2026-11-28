@@ -516,9 +516,11 @@ export function init(RG) {
   /* Oberfläche */
   const st3 = document.createElement('style');
   st3.textContent = '#rgCar{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}' +
-    '#rgCar.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgCar.drv{left:auto;right:calc(110px + env(safe-area-inset-right));transform:none;background:rgba(20,19,18,.75)}' +
+    '#rgCar.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgCar.drv{bottom:auto;top:calc(72px + env(safe-area-inset-top));min-height:40px;background:rgba(20,19,18,.75)}' +
+    '#bGas{right:calc(24px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(40,170,80,.45);border-color:#3fbf68;font-size:15px}' +
+    '#bBrk{right:calc(126px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));background:rgba(200,55,30,.4);border-color:#c8371e}' +
+    '#bGas.on,#bBrk.on{filter:brightness(1.6)}html.rgDrv #bRun{display:none}html.rgDrv #bJump{right:calc(36px + env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom))}' +
     '#rgCar kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}' +
-    'html:not(.touch) #rgCar.drv{right:auto;left:50%;transform:translateX(-50%)}' +
     '#rgDash{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:16;padding:8px 16px;border-radius:12px;background:rgba(20,19,18,.8);color:#ece8e2;font:700 16px system-ui;font-variant-numeric:tabular-nums;pointer-events:none;text-align:center}' +
     '#rgDash small{display:block;font:500 11px system-ui;color:#b3aca2;margin-top:2px}#rgDash .hb{color:#ffc42e}' +
     '#rgOver{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(10,0,0,.45);pointer-events:none}' +
@@ -526,6 +528,13 @@ export function init(RG) {
   document.head.appendChild(st3);
   const bCar = document.createElement('button'); bCar.id = 'rgCar'; bCar.hidden = true; document.body.appendChild(bCar);
   const dash = document.createElement('div'); dash.id = 'rgDash'; dash.hidden = true; document.body.appendChild(dash);
+  const tc = document.getElementById('touch') || document.body, touchBtn = (id, txt) => { const b = document.createElement('div'); b.className = 'tbtn'; b.id = id; b.textContent = txt; b.hidden = true; tc.appendChild(b); return b; };
+  const bGas = touchBtn('bGas', 'Gas'), bBrk = touchBtn('bBrk', 'Bremse');
+  let gasDown = false, brkDown = false;
+  for (const [b, set] of [[bGas, v => gasDown = v], [bBrk, v => brkDown = v]]) {
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); set(true); b.classList.add('on'); }, { passive: false });
+    for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); set(false); b.classList.remove('on'); }, { passive: false });
+  }
   const over = document.createElement('div'); over.id = 'rgOver'; over.hidden = true; over.innerHTML = '<div>GAME OVER<small>Neustart in 3 Sekunden …</small></div>'; document.body.appendChild(over);
 
   /* Motor + Reifen */
@@ -548,7 +557,7 @@ export function init(RG) {
     else if (!RG.onTp) RG.onTp = Object.assign(() => { if (drv) leave(true); }, { __car: true });
     RG.drive = driveStep; engStart(); play('menu');
     const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Handbremse';
-    toast('Fahren: ' + (RG.touch ? 'Stick = Gas/Lenken, <b>Handbremse</b> zum Driften' : '<b>W/S</b> Gas/Bremse, <b>A/D</b> lenken, <b>Leertaste</b> Handbremse, <b>E</b> aussteigen') + (RG.pad ? ' · Controller: RT/LT, Stick, A = Handbremse' : ''), 6000);
+    toast('Fahren: ' + (RG.touch ? 'Stick = lenken, <b>Gas</b> / <b>Bremse</b> rechts, <b>Handbremse</b> zum Driften' : '<b>W/S</b> Gas/Bremse, <b>A/D</b> lenken, <b>Leertaste</b> Handbremse, <b>E</b> aussteigen') + (RG.pad ? ' · Controller: RT/LT, Stick, A = Handbremse' : ''), 6000);
   }
   function leave(force) {
     const c = drv; if (!c) return;
@@ -610,7 +619,7 @@ export function init(RG) {
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
     let thr = 0, str = 0, hb = false;
     if (live) {
-      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0) + bv(7) - bv(6);
+      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (gasDown ? 1 : 0) - (brkDown ? 1 : 0) : (ip.y || 0)) + (pi ? pi.y : 0) + bv(7) - bv(6);   // Handy: Stick nur lenken, Gas/Bremse eigene Knöpfe
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       hb = !!(k.Space || ip.jump || (pi && pi.jump));
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
@@ -686,6 +695,8 @@ export function init(RG) {
       const talk = document.getElementById('rgTalk'), up = (talk && !talk.hidden) || !bPick.hidden;
       bCar.hidden = !(near || (drv && !overT)); bCar.classList.toggle('up', !!up && !drv); bCar.classList.toggle('drv', !!drv);
       bCar.innerHTML = (drv ? 'Aussteigen' : 'Einsteigen') + (RG.touch ? '' : '<kbd>E</kbd>');
+      const tOn = !!(drv && RG.touch && !overT); bGas.hidden = bBrk.hidden = !tOn; document.documentElement.classList.toggle('rgDrv', !!drv);
+      if (!tOn) { gasDown = brkDown = false; bGas.classList.remove('on'); bBrk.classList.remove('on'); }
     }
     if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padCar && (drv || (near && bPick.hidden))) enterKey(); padCar = !!b; }
   }
