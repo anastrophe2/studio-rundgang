@@ -850,6 +850,26 @@ export function init(RG) {
     const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(ha));   // von Norden, im Uhrzeigersinn
     return { el: el * 180 / Math.PI, az };
   }
+
+  // Wandlaternen links und rechts vom Haupteingang (Fassade Süd); leuchten in Dämmerung und Nacht
+  const lanterns = [];
+  { const blk = mat(0x161616, 0.45, 0.5), glassOff = new T.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.7 });
+    const glassOn = new T.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb45a, emissiveIntensity: 2.2, roughness: 0.3 });
+    for (const bx of [-0.35, 3.43]) {          // Eingang (Rundbogen) x 0,22–2,86, Fassade y −4,96
+      const g = new T.Group(), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+      add(new T.BoxGeometry(0.14, 0.22, 0.03), blk, 0, 0.05, 0.015);                    // Wandplatte
+      add(new T.BoxGeometry(0.03, 0.03, 0.26), blk, 0, 0.1, 0.13);                      // Arm
+      add(new T.BoxGeometry(0.2, 0.025, 0.2), blk, 0, -0.2, 0.33);                      // Boden
+      const glass = add(new T.BoxGeometry(0.17, 0.3, 0.17), glassOff, 0, -0.035, 0.33); // Glaskörper
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new T.BoxGeometry(0.018, 0.33, 0.018), blk, dx * 0.093, -0.035, 0.33 + dz * 0.093);   // Kanten
+      const cap = add(new T.ConeGeometry(0.17, 0.14, 4), blk, 0, 0.19, 0.33); cap.rotation.y = Math.PI / 4;  // Dach
+      add(new T.CylinderGeometry(0.012, 0.012, 0.06, 8), blk, 0, 0.29, 0.33);            // Knauf
+      g.position.copy(RG.b2t(bx, -4.96, 2.55)); scene.add(g);
+      const Lp = new T.PointLight(0xffc887, 0, 11, 2); Lp.position.copy(RG.b2t(bx, -4.96 - 0.33, 2.5)); scene.add(Lp);
+      lanterns.push({ glass, L: Lp, on: null });
+    }
+    lanterns.set = on => { for (const l of lanterns) { if (l.on === on) continue; l.on = on; l.glass.material = on ? glassOn : glassOff; l.L.intensity = on ? 7 : 0; } };
+  }
   const wxChip = document.createElement('div'); wxChip.id = 'rgWx'; wxChip.hidden = true; document.body.appendChild(wxChip);
   // Niederschlag (nur außerhalb des Gebäudes sichtbar)
   const BLD = { x0: -14.17, x1: 13.31, z0: -5.94, z1: 4.97 }, NR = 1400;
@@ -879,6 +899,7 @@ export function init(RG) {
     if (amb) amb.intensity = base0.amb * (0.45 + 0.55 * day) + 0.03 + nIn * 0.2;
     if (sunL) { const c = Math.cos(s.el * Math.PI / 180); sunL.position.set(Math.sin(s.az) * c * 40, Math.max(2, Math.sin(s.el * Math.PI / 180) * 40), -Math.cos(s.az) * c * 40);
       sunL.intensity = s.el > 0 ? (0.35 + 0.65 * Math.min(1, s.el / 25)) * (1 - 0.75 * cloud) : 0.06; sunL.color.set(s.el > 0 ? (s.el < 8 ? 0xffc28a : 0xfff2e0) : 0x9fb3ff); }
+    lanterns.set(day < 0.6 || code === 45 || code === 48);
     // Räume: tagsüber alle Lampen an, abends nur belegte (Alex' Timer läuft -> Regie Alex)
     const nightRooms = day < 0.5;
     for (const rl of roomLights) { const on = !nightRooms || (LIVE.working && rl.room === 'EG-R1');
