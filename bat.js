@@ -53,7 +53,7 @@ export function init(RG) {
   /* ---------- Sound ---------- */
   let ac = null;
   const sndOn = () => { try { return localStorage.getItem('rg_snd') !== '0'; } catch (e) { return true; } };
-  const unlock = () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} };
+  const unlock = () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); decodeAll(); } catch (e) {} };
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
   const ok = () => sndOn() && ac && ac.state === 'running';
   let nb = null; const noise = () => { if (nb) return nb; const n = ac.sampleRate; nb = ac.createBuffer(1, n, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return nb; };
@@ -66,6 +66,24 @@ export function init(RG) {
   const sClang = () => { if (!ok()) return; burst(0.12, 0.35, 'bandpass', 900, 0.7); [317, 523, 781, 1140].forEach((f, i) => tone(f * (0.95 + Math.random() * 0.1), 0.35 + i * 0.1, 0.06, 'triangle')); burst(0.25, 0.15, 'lowpass', 300, 1); };
   const sGlass = () => { if (!ok()) return; burst(0.7, 0.3, 'highpass', 3500, 0.7); for (let i = 0; i < 9; i++) tone(2500 + Math.random() * 4000, 0.12 + Math.random() * 0.2, 0.025, 'sine', Math.random() * 0.45); };
   const sThud = () => { if (!ok()) return; burst(0.16, 0.3, 'lowpass', 220, 1); };
+  /* eigene Sounds von Alex (MP3 im Repo, über jsDelivr) */
+  const SND_BASE = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@accf900aac861f8834033a5fad0140df7a05d541/sounds/';
+  const SFX = {}, sRaw = {}, ATK = ['attack1', 'attack2', 'attack3', 'powerattack'], YEAH = ['powerup', 'ohyeah'];
+  function decode(n) { if (!ac || !sRaw[n] || SFX[n]) return; const b = sRaw[n]; delete sRaw[n]; SFX[n] = 'pending'; ac.decodeAudioData(b).then(x => { SFX[n] = x; }, () => { delete SFX[n]; }); }
+  function decodeAll() { for (const n in sRaw) decode(n); }
+  ['menu', 'jump', 'explosion', ...ATK, ...YEAH].forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
+  const play = (names, vol = 0.85) => {
+    if (!sndOn() || !ac) return false;
+    const n = Array.isArray(names) ? names[Math.random() * names.length | 0] : names, b = SFX[n];
+    if (!b || b === 'pending') return false;
+    const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol; src.buffer = b; src.connect(g).connect(ac.destination); src.start(); return true;
+  };
+  // Menü-Sound: Ansprechen, OK/Start im Coin-Spiel, Knöpfe im Startmenü
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#rgTalk, #rgCard button, #start button, #go')) play('menu'); }, true);
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyE' && !e.repeat) { const t = document.getElementById('rgTalk'); if (t && !t.hidden) play('menu'); }
+    if (e.key === 'Enter' && e.target.closest && e.target.closest('#rgCard')) play('menu');
+  }, true);
   let alarmUntil = 0;
   const sAlarm = () => { if (!ok() || performance.now() < alarmUntil) return; alarmUntil = performance.now() + 5000; for (let i = 0; i < 18; i++) tone(i % 2 ? 690 : 920, 0.26, 0.035, 'square', i * 0.27); };
 
@@ -140,7 +158,7 @@ export function init(RG) {
     const hits = ray.intersectObjects(things.concat(wins).filter(c => c.visible), false);
     const wall = RG.octree.rayIntersect(new T.Ray(o, d));
     if (!hits.length) { if (wall && wall.distance < REACH) sThud(); return; }
-    const h = hits[0]; if (wall && wall.distance < h.distance - 0.08) { sThud(); return; }
+    const h = hits[0]; if (wall && wall.distance < h.distance - (cars.includes(h.object) ? 0.4 : 0.08)) { sThud(); return; }   // Auto: Kollision bleibt an der ursprünglichen Form, Dellen liegen bis 0,28 m dahinter
     impact(h, d, 1);
   }
   function impact(h, d, pw) {          // Treffer an Auto/Einrichtung/Fenster (Keule: pw 1, geworfene Gitarre: je nach Tempo)
@@ -160,6 +178,7 @@ export function init(RG) {
       sClang();
     }
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
+    if (pct >= 100 && !s.boom && /^Parkplatz/.test(car)) { s.boom = true; explode(car, d); }
     toast(label(car) + ': ' + (fragile(car) ? 'Spiegel kaputt' : pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : '')), 1800);
   }
 
@@ -223,13 +242,70 @@ export function init(RG) {
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
   const SW = 0.42;
-  function doSwing() { if (gHeld()) { doThrow(); return; } if (!has || !RG.active || RG.frozen || swing >= 0) return; swing = 0; hitDone = false; sWhoosh(); }
+  function doSwing() { if (gHeld()) { doThrow(); return; } if (!has || !RG.active || RG.frozen || swing >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
   let padPrev = false;
   const padHit = () => { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return false; const b = i => !!gp.buttons[i] && gp.buttons[i].pressed; return b(1) || b(7); };
 
+
+  /* ---------- Totalschaden: Explosion + Feuer ---------- */
+  let wasFloor = true;
+  const fires = [];
+  const fireTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+  function explode(car, d) {
+    const box = new T.Box3(), mine = things.filter(o => carOf(o) === car);
+    for (const o of mine) box.expandByObject(o);
+    const c = box.getCenter(new T.Vector3()), sz = box.getSize(new T.Vector3());
+    play('explosion', 1); sClang();
+    for (const o of mine) {                                     // ausgebrannt: Scheiben weg, Lack verkohlt
+      const k = kind(o);
+      if (k === 'glass') { o.visible = false; continue; }
+      if (k === 'body' || k === 'light') { prep(o); const ca = o.geometry.attributes.color; if (ca) { for (let i = 0; i < ca.array.length; i++) ca.array[i] = ca.array[i] * 0.22 + 0.03; ca.needsUpdate = true; } }
+      else { if (!o.userData.rgPrep) { o.userData.rgPrep = true; o.material = o.material.clone(); } o.material.color.multiplyScalar(0.35); }
+    }
+    dent(car, new T.Vector3(c.x, box.max.y, c.z), new T.Vector3(0, -1, 0), 0.9, 0.12);
+    spray(c, 0xffb347, 160, 9, 0.06); spray(c, 0xff5a1f, 120, 7, 0.08); spray(c, 0x333333, 80, 5, 0.07);
+    shakes.push({ car, t: 1.1 });
+    const flash = new T.PointLight(0xffa040, 80, 30, 2); flash.position.copy(c).y += 1; scene.add(flash);
+    const N = 110, M = 46, fp = new Float32Array(N * 3), fc = new Float32Array(N * 3), sp = new Float32Array(M * 3);
+    const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.BufferAttribute(fp, 3)); fg.setAttribute('color', new T.BufferAttribute(fc, 3));
+    const flames = new T.Points(fg, new T.PointsMaterial({ size: 0.75, map: fireTex, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+    const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
+    const smoke = new T.Points(sg, new T.PointsMaterial({ size: 1.7, map: fireTex, color: 0x2b2826, transparent: true, opacity: 0.32, depthWrite: false }));
+    flames.frustumCulled = smoke.frustumCulled = false; scene.add(flames, smoke);
+    const light = new T.PointLight(0xff7a2a, 10, 12, 2); light.position.set(c.x, box.max.y + 0.6, c.z); scene.add(light);
+    const f = { box, c, sz, flames, smoke, light, flash, fl: [], sm: [], t: 0 };
+    const spawnF = p => { p.x = box.min.x + 0.25 + Math.random() * (sz.x - 0.5); p.z = box.min.z + 0.25 + Math.random() * (sz.z - 0.5); p.y = box.min.y + 0.35 + Math.random() * sz.y * 0.7;
+      p.vx = (Math.random() - 0.5) * 0.4; p.vy = 0.9 + Math.random() * 1.6; p.vz = (Math.random() - 0.5) * 0.4; p.max = p.life = 0.5 + Math.random() * 0.9; };
+    const spawnS = p => { p.x = c.x + (Math.random() - 0.5) * sz.x * 0.6; p.z = c.z + (Math.random() - 0.5) * sz.z * 0.6; p.y = box.max.y + Math.random() * 0.4;
+      p.vx = (Math.random() - 0.5) * 0.3 + 0.15; p.vy = 0.8 + Math.random() * 0.8; p.vz = (Math.random() - 0.5) * 0.3; p.max = p.life = 2.5 + Math.random() * 2.5; };
+    for (let i = 0; i < N; i++) { const p = {}; spawnF(p); p.life *= Math.random(); f.fl.push(p); }
+    for (let i = 0; i < M; i++) { const p = {}; spawnS(p); p.life *= Math.random(); f.sm.push(p); }
+    f.spawnF = spawnF; f.spawnS = spawnS; fires.push(f);
+    toast(label(car) + ': Totalschaden – brennt!', 2500);
+  }
+  function fireTick(dt, now) {
+    for (const f of fires) {
+      f.t += dt;
+      if (f.flash) { f.flash.intensity *= Math.exp(-5 * dt); if (f.flash.intensity < 0.5) { scene.remove(f.flash); f.flash = null; } }
+      f.light.intensity = 8 + Math.sin(now / 70) * 2 + Math.random() * 3;
+      const fp = f.flames.geometry.attributes.position.array, fc = f.flames.geometry.attributes.color.array;
+      f.fl.forEach((p, i) => {
+        p.life -= dt; if (p.life <= 0) f.spawnF(p);
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 0.98; p.vz *= 0.98;
+        const k = 1 - p.life / p.max, a = Math.sin(Math.PI * Math.min(1, k * 1.15));
+        fp[i * 3] = p.x; fp[i * 3 + 1] = p.y; fp[i * 3 + 2] = p.z;
+        fc[i * 3] = a; fc[i * 3 + 1] = a * (0.75 - 0.55 * k); fc[i * 3 + 2] = a * (0.25 - 0.22 * k);
+      });
+      f.flames.geometry.attributes.position.needsUpdate = true; f.flames.geometry.attributes.color.needsUpdate = true;
+      const sp = f.smoke.geometry.attributes.position.array;
+      f.sm.forEach((p, i) => { p.life -= dt; if (p.life <= 0) f.spawnS(p); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; sp[i * 3] = p.x; sp[i * 3 + 1] = p.y; sp[i * 3 + 2] = p.z; });
+      f.smoke.geometry.attributes.position.needsUpdate = true;
+    }
+  }
   /* ---------- Gitarre (Aufnahme 1): „Aufheben“, werfen, Physik; Aufprall wirkt wie die Keule ---------- */
   const GIT = { x: -11.3, y: 1.6 };              // Blender-Koordinaten, Boden Aufnahme 1
   const GR = 0.17, GT = 0.05;                    // Kollisionsradius, halbe Korpustiefe
@@ -270,10 +346,10 @@ export function init(RG) {
   function pickUp() {
     if (gState !== 'rest' || !gNear) return;
     gState = 'held'; gw.visible = false; bPick.hidden = true; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
-    if (ok()) [392, 494, 587].forEach((f, i) => tone(f, 0.16, 0.05, 'triangle', i * 0.06));
+    if (!play(YEAH) && ok()) [392, 494, 587].forEach((f, i) => tone(f, 0.16, 0.05, 'triangle', i * 0.06));
     if (gFirst) { gFirst = false; toast('Gitarre aufgehoben! Werfen: ' + (RG.touch ? 'Knopf <b>Werfen</b>' : 'Klick oder <b>F</b>') + (RG.pad ? ' · Controller <b>B</b>/<b>RT</b>' : '') + ' – wo sie einschlägt, gibt es Schaden', 5000); }
   }
-  function doThrow() { if (!RG.active || RG.frozen || gThrowT >= 0) return; gThrowT = 0; }
+  function doThrow() { if (!RG.active || RG.frozen || gThrowT >= 0) return; gThrowT = 0; play(ATK); }
   function release() {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     gPos.copy(o).addScaledVector(d, 0.25); gPos.y -= 0.12;
@@ -291,7 +367,7 @@ export function init(RG) {
     for (const oc of [RG.octree, RG.winOct]) {
       if (!oc) continue; const r = oc.rayIntersect(new T.Ray(o, d));
       if (r && r.distance < far && (!best || r.distance < best.dist - 0.01))
-        best = { dist: r.distance, n: r.triangle.getNormal(new T.Vector3()), mesh: best && best.mesh && best.mesh.distance - r.distance < 0.25 ? best.mesh : null };
+        best = { dist: r.distance, n: r.triangle.getNormal(new T.Vector3()), mesh: best && best.mesh && best.mesh.distance - r.distance < 0.4 ? best.mesh : null };
     }
     if (best && best.n.dot(d) > 0) best.n.negate();
     return best;
@@ -344,7 +420,7 @@ export function init(RG) {
       bPick.innerHTML = 'Gitarre aufheben' + (RG.touch ? '' : '<kbd>' + (talkOn ? 'G' : 'E') + '</kbd>');
     }
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
-    if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed), t = document.getElementById('rgTalk'); if (b && !padPick && (!t || t.hidden)) pickUp(); padPick = b; }
+    if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed), t = document.getElementById('rgTalk'); if (b && !padPick) { if (!t || t.hidden) pickUp(); else play('menu'); } padPick = b; }
     hand2.visible = gState === 'held' && RG.active || gThrowT >= 0 && gThrowT < 0.16;
     if (gThrowT >= 0) {
       gThrowT += dt; const k = gThrowT;
@@ -367,13 +443,15 @@ export function init(RG) {
       if (RG.active && Math.hypot(p.x - batPos.x, p.z - batPos.z) < 1.0 && Math.abs(p.y - (batPos.y + 1.5)) < 1.2) {
         has = true; scene.remove(pick); scene.remove(ring);
         toast('Baseballkeule eingesammelt! ' + (RG.touch ? 'Knopf <b>Schlagen</b>' : 'Klick oder <b>F</b>') + (RG.pad ? ' · Controller <b>B</b>/<b>RT</b>' : '') + ' – die Autos stehen vorm Eingang …', 5500);
-        if (ok()) [523, 659, 784].forEach((f, i) => tone(f, 0.18, 0.06, 'square', i * 0.08));
+        if (!play(YEAH) && ok()) [523, 659, 784].forEach((f, i) => tone(f, 0.18, 0.06, 'square', i * 0.08));
       }
     }
     hand.visible = has && RG.active && !gHeld();
     bHit.hidden = !((has || gHeld()) && RG.active && RG.touch); bHit.textContent = gHeld() ? 'Werfen' : 'Schlagen';
     const ph = padHit(); if (ph && !padPrev) doSwing(); padPrev = ph;
     climbBoost(now);
+    if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
+    fireTick(dt, now);
     gTick(dt);
     if (swing >= 0) {
       swing += dt; const k = swing / SW;
