@@ -424,7 +424,8 @@ export function init(RG) {
       g.pos.addScaledVector(dv, Math.max(0, hit.dist - GR));
       const sp = g.vel.length(), vn = g.vel.dot(hit.n), now = performance.now();
       if (vn < 0) {
-        if (hit.mesh && sp > 3 && now - g.lastImp > 180) { g.lastImp = now; impact(hit.mesh, g.vel.clone().normalize(), Math.min(1.5, sp / 9)); g.cfg.snd(Math.min(1, sp / 10)); }
+        if (hit.mesh && sp > 3 && now - g.lastImp > 180) { g.lastImp = now; impact(hit.mesh, g.vel.clone().normalize(), Math.min(1.5, sp / 9)); g.cfg.snd(Math.min(1, sp / 10));
+          if (wins.includes(hit.mesh.object) && !hit.mesh.object.visible) { g.vel.multiplyScalar(0.85); continue; } }   // Scheibe beim Durchfliegen zersprungen: weiterfliegen
         else if (-vn > 2.2 && now - g.lastImp > 120) { g.lastImp = now; g.cfg.snd(Math.min(1, -vn / 9)); }
         vN.copy(hit.n).multiplyScalar(vn); vT.copy(g.vel).sub(vN);
         g.vel.copy(vT.multiplyScalar(0.72)).addScaledVector(vN, -0.32); g.spin *= 0.55;
