@@ -726,7 +726,7 @@ export function init(RG) {
     }
     c.steer += (str - c.steer) * (1 - Math.exp(-7 * dt));
     let f = fwdOf(c), r = rightOf(c), vF = c.vel.dot(f), vR = c.vel.dot(r);
-    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = 21.6 * fast, ACC = 9.6 * fast;   // +20 % für beide, BMW nochmal +20 %
+    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 160 / 3.6 : 120 / 3.6, ACC = 9.6 * fast;   // Höchsttempo: X1 160 km/h, VW 120 km/h; X1 beschleunigt 20 % stärker
     c.brake = live && (hb || (thr < 0 && vF > 0.3));
     if (!c.air) {
       if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC) * dt;
