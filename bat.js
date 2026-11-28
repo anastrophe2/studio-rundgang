@@ -8,6 +8,9 @@
 const BAT = { x: -7.5, y: 0.5, z: 4.1 };      // Blender-Koordinaten: Mitte der ungenutzten OG-Fläche
 const REACH = 1.9;                            // Reichweite ab Auge (m)
 
+const GRAV = 9.8;
+const massOf = n => /Bus/.test(n) ? 1.2 : 1;            // VW-Bus 20 % schwerer als der X1
+const carGrav = n => 9.8 * 1.2 * massOf(n);              // Autos 20 % „schwerer“ (fallen schneller), VW nochmal +20 %
 function armorOf(n) { return /Bus/.test(n) ? 1.2 : 1; }   // VW-Bus hält 20 % mehr aus
 export function init(RG) {
   const T = RG.THREE, cam = RG.camera, scene = RG.scene;
@@ -68,13 +71,16 @@ export function init(RG) {
   const sGlass = () => { if (!ok()) return; burst(0.7, 0.3, 'highpass', 3500, 0.7); for (let i = 0; i < 9; i++) tone(2500 + Math.random() * 4000, 0.12 + Math.random() * 0.2, 0.025, 'sine', Math.random() * 0.45); };
   const sThud = () => { if (!ok()) return; burst(0.16, 0.3, 'lowpass', 220, 1); };
   /* eigene Sounds von Alex (MP3 im Repo, über jsDelivr) */
+  const VOICE_OFF = true;   // Alex' Stimm-Sounds (Attack, Power Attack, Jump, Power Up, Oh Yeah, Game Over) aus – auf false setzen, um sie wieder einzuschalten
+  const isVoice = n => /^(attack\d|powerattack|jump|powerup|ohyeah|gameover)$/.test(n);
   const SND_BASE = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@c5d290cdc9a6556ad3108343084978cf54ccac9d/sounds/';
   const SFX = {}, sRaw = {}, ATK = ['attack1', 'attack2', 'attack3', 'powerattack'], YEAH = ['powerup', 'ohyeah'];
   function decode(n) { if (!ac || !sRaw[n] || SFX[n]) return; const b = sRaw[n]; delete sRaw[n]; SFX[n] = 'pending'; ac.decodeAudioData(b).then(x => { SFX[n] = x; }, () => { delete SFX[n]; }); }
   function decodeAll() { for (const n in sRaw) decode(n); }
-  ['menu', 'jump', 'explosion', 'gameover', ...ATK, ...YEAH].forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
+  ['menu', 'jump', 'explosion', 'gameover', ...ATK, ...YEAH].filter(n => !(VOICE_OFF && isVoice(n))).forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
   const play = (names, vol = 0.85) => {
     if (!sndOn() || !ac) return false;
+    if (VOICE_OFF && (Array.isArray(names) ? names.every(isVoice) : isVoice(names))) return false;
     const n = Array.isArray(names) ? names[Math.random() * names.length | 0] : names, b = SFX[n];
     if (!b || b === 'pending') return false;
     const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol; src.buffer = b; src.connect(g).connect(ac.destination); src.start(); return true;
@@ -435,7 +441,7 @@ export function init(RG) {
     g.fly += dt;
     const SUB = 5, h = dt / SUB;
     for (let i = 0; i < SUB && g.state === 'fly'; i++) {
-      g.vel.y -= 9.8 * h; g.vel.multiplyScalar(1 - 0.02 * h);
+      g.vel.y -= GRAV * h; g.vel.multiplyScalar(1 - 0.02 * h);
       mv.copy(g.vel).multiplyScalar(h); const len = mv.length(); if (len < 1e-7) continue;
       dv.copy(mv).divideScalar(len);
       const hit = cast(g.pos, dv, len + GR);
@@ -588,7 +594,7 @@ export function init(RG) {
       }
       else { c.vy = c.vy * 0.25 + 0.75 * (ny - c.y) / dt; c.y = ny; c.pitch += (Math.atan2(gF - gR, 2 * d) - c.pitch) * Math.min(1, dt * 18); return; }
     }
-    c.vy -= 9.8 * dt; c.y += c.vy * dt; c.apex = Math.max(c.apex, c.y);
+    c.vy -= carGrav(c.name) * dt; c.y += c.vy * dt; c.apex = Math.max(c.apex, c.y);
     const hv = Math.hypot(c.vel.x, c.vel.z); c.pitch += (Math.max(-0.7, Math.min(0.7, Math.atan2(c.vy, Math.max(4, hv)) * 0.8)) - c.pitch) * Math.min(1, dt * 2.5);
     if (c.y <= gM) {
       const drop = c.apex - gM, imp = -c.vy; c.y = gM; c.air = false; c.vy = 0;
@@ -703,7 +709,7 @@ export function init(RG) {
     for (const ax of axes) { const ov = ext(a, ax) + ext(b, ax) - Math.abs(d.dot(ax)); if (ov <= 0) return; if (ov < best) { best = ov; bn = ax.clone().multiplyScalar(d.dot(ax) >= 0 ? 1 : -1); } }
     a.x += bn.x * best * 0.55; a.z += bn.z * best * 0.55; b.x -= bn.x * best * 0.45; b.z -= bn.z * best * 0.45;
     const vr = a.vel.clone().sub(b.vel).dot(bn);
-    if (vr < 0) { const j = -1.3 * vr / 2; a.vel.addScaledVector(bn, j); b.vel.addScaledVector(bn, -j); b.w += (Math.random() - 0.5) * -vr * 0.3;
+    if (vr < 0) { const ma = massOf(a.name), mb = massOf(b.name), j = -1.3 * vr / (1 / ma + 1 / mb); a.vel.addScaledVector(bn, j / ma); b.vel.addScaledVector(bn, -j / mb); b.w += (Math.random() - 0.5) * -vr * 0.3;
       if (-vr > 2.5) { crash(a, -vr, bn, 1); crash(b, -vr, bn.clone().negate(), 1.3); } }
     placeCar(b);
   }
@@ -1162,12 +1168,12 @@ export function init(RG) {
     } else if (has) { const b = Math.sin(now / 260) * (RG.onFloor ? 0.004 : 0); hand.position.y = -0.36 + b; }
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.life -= dt; const a = q.p.geometry.attributes.position;
-      for (let j = 0; j < q.vel.length; j++) { q.vel[j].y -= 9.8 * dt; a.array[j * 3] += q.vel[j].x * dt; a.array[j * 3 + 1] = Math.max(0.01, a.array[j * 3 + 1] + q.vel[j].y * dt); a.array[j * 3 + 2] += q.vel[j].z * dt; }
+      for (let j = 0; j < q.vel.length; j++) { q.vel[j].y -= GRAV * dt; a.array[j * 3] += q.vel[j].x * dt; a.array[j * 3 + 1] = Math.max(0.01, a.array[j * 3 + 1] + q.vel[j].y * dt); a.array[j * 3 + 2] += q.vel[j].z * dt; }
       a.needsUpdate = true; q.p.material.opacity = Math.max(0, q.life / 1.3);
       if (q.life <= 0) { scene.remove(q.p); q.p.geometry.dispose(); parts.splice(i, 1); }
     }
     for (let i = chunks.length - 1; i >= 0; i--) {
-      const q = chunks[i]; q.life -= dt; q.v.y -= 9.8 * dt; q.m.position.addScaledVector(q.v, dt);
+      const q = chunks[i]; q.life -= dt; q.v.y -= GRAV * dt; q.m.position.addScaledVector(q.v, dt);
       if (q.m.position.y < q.floor) { q.m.position.y = q.floor; q.v.y *= -0.3; q.v.x *= 0.6; q.v.z *= 0.6; q.w.multiplyScalar(0.6); }
       q.m.rotation.x += q.w.x * dt; q.m.rotation.y += q.w.y * dt; q.m.rotation.z += q.w.z * dt;
       if (q.life <= 0) { scene.remove(q.m); chunks.splice(i, 1); }
