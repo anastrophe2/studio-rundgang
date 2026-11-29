@@ -19,7 +19,7 @@ export function init(RG) {
   const wins = (RG.windows || []).filter(o => o.isMesh);       // Gebäudefenster (einzeln geladen, eigene Kollision RG.winOct)
   const props = (RG.props || []).filter(o => o.isMesh);       // Kühlschrank, Klos, Waschbecken (einzeln, Kollision in RG.winOct)
   const things = cars.concat(props);
-  const broken = [], statics = [];   // statics: zusätzliche feste Objekte mit Kollision (Rampe)                                           // zerschlagene Fenster: Box3 (Welt) zum Durchklettern
+  const broken = [], statics = [], hitExtra = [];   // hitExtra: zusätzliche Trefferziele (Dosen)   // statics: zusätzliche feste Objekte mit Kollision (Rampe)                                           // zerschlagene Fenster: Box3 (Welt) zum Durchklettern
 
   /* ---------- Keule bauen ---------- */
   const wood = new T.MeshStandardMaterial({ color: 0xc8955a, roughness: 0.45 });
@@ -38,6 +38,7 @@ export function init(RG) {
   const lamp = new T.PointLight(0xffd9a0, 9, 7, 2); lamp.position.copy(RG.b2t(BAT.x, BAT.y, BAT.z + 2.4)); scene.add(lamp);
   const ring = new T.Mesh(new T.RingGeometry(0.45, 0.55, 40), new T.MeshBasicMaterial({ color: 0xffc42e, transparent: true, opacity: 0.55, side: T.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.copy(RG.b2t(BAT.x, BAT.y, BAT.z + 0.01)); scene.add(ring);
+  scene.remove(pick); scene.remove(lamp); scene.remove(ring);   // seit 29.11.: Keule liegt einfach am Boden (Gegenstand „keule“)
   // in der Hand (Ego-Perspektive)
   const hand = new T.Group(); hand.position.set(0.30, -0.36, -0.52); cam.add(hand);
   const held = makeBat(); hand.add(held); hand.visible = false;
@@ -163,13 +164,14 @@ export function init(RG) {
   function strike(pw = 1, reach = REACH, snd = null) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     ray.set(o, d); ray.far = reach;
-    const hits = ray.intersectObjects(things.concat(wins).filter(c => c.visible), false);
+    const hits = ray.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible), false);
     const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
     if (!hits.length) { if (wall && wall.distance < REACH) sThud(); return; }
     const h = hits[0]; if (wall && wall.distance < h.distance - (cars.includes(h.object) ? 0.4 : 0.08)) { sThud(); return; }   // Auto: Kollision bleibt an der ursprünglichen Form, Dellen liegen bis 0,28 m dahinter
     impact(h, d, pw); if (snd) snd(1);
   }
   function impact(h, d, pw) {          // Treffer an Auto/Einrichtung/Fenster (Keule: pw 1, geworfene Gitarre: je nach Tempo)
+    if (h.object.userData.onHit) { h.object.userData.onHit(h, d, pw); return; }   // Dosen u. ä.
     if (wins.includes(h.object)) { hitWindow(h); return; }
     const m = h.object, car = carOf(m), k = kind(m), s = st8(car); RG.bat.last = m.name + '|' + k + '|' + h.distance.toFixed(2);
     if (fragile(car) && k !== 'glass') { hitFragile(car, h, d); return; }
@@ -250,7 +252,7 @@ export function init(RG) {
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
   const SW = 0.42;
-  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
+  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
@@ -377,7 +379,7 @@ export function init(RG) {
   const GUITARS = [];
   const floorAt = (x, y, z) => { const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y, z), new T.Vector3(0, -1, 0))); return r ? y - r.distance : 0; };
   const restAt = (g, p, yaw) => { g.state = 'rest'; g.yaw = yaw; g.pos.copy(p); g.w.position.copy(p); g.w.rotation.set(-Math.PI / 2, 0, yaw); g.w.visible = true; };
-  const home = g => { if (g.cfg.isBat || g.cfg.startOff) { g.state = 'off'; g.w.visible = false; return; } const c = g.cfg, p = RG.b2t(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); };
+  const home = g => { if ((g.cfg.isBat && has) || g.cfg.startOff) { g.state = 'off'; g.w.visible = false; return; } const c = g.cfg, p = RG.b2t(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); };
   function addGuitar(cfg) {
     const w = cfg.make(); scene.add(w);
     let h; if (cfg.isBat) h = held; else { h = cfg.make(); if (cfg.hold) cfg.hold(h); else { h.scale.setScalar(0.8); h.rotation.set(0, 0, Math.PI); h.position.set(0, 0.86 * 0.8, 0); } h.visible = false; hand2.add(h); }   // Gitarren: am Kopf gehalten, Korpus oben
@@ -423,7 +425,7 @@ export function init(RG) {
     return g;
   };
   const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -2.2; g.add(b); return g; };
-  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.03, startOff: true, swing: { pw: 2, reach: 4.5 },
+  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.03, x: -7.0, y: -3.3, z: 4.1, yaw: Math.PI / 2, swing: { pw: 2, reach: 4.5 },
     hold: h => { h.scale.setScalar(0.6); h.position.set(0, 2.2 * 0.6, 0); }, snd: v => sClang() });
   // Mikrofon auf Alex' Schreibtisch (klassisches dynamisches Mikro, ohne Marke) – nur werfen
   const makeMic = () => {
@@ -444,9 +446,9 @@ export function init(RG) {
     SWORD.state = 'held'; SWORD.w.visible = false; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
     if (ok()) [523, 784, 1047].forEach((f, i) => tone(f, 0.2, 0.05, 'triangle', i * 0.07));
   }
-  RG.giveSword = giveSword;
+  // seit 29.11.: Langschwert liegt in der OG-Leerfläche, Alex vergibt keins mehr (RG.giveSword nicht gesetzt -> Option im Dialog entfällt)
   const batWorld = () => { const g = new T.Group(), b = makeBat(); b.position.y = -0.42; g.add(b); return g; };   // Mitte der Keule = Ursprung
-  const BATG = addGuitar({ id: 'keule', name: 'Baseballkeule', make: batWorld, gt: 0.034, isBat: true, snd: v => sClack(v) });
+  const BATG = addGuitar({ id: 'keule', name: 'Baseballkeule', make: batWorld, gt: 0.034, isBat: true, x: BAT.x, y: BAT.y, z: BAT.z, yaw: 0.9, snd: v => sClack(v) });
   function throwBat() {
     if (!has || RG.drive || !RG.active || RG.frozen || swing >= 0 || gHeld()) return;
     has = false; hand.visible = false; play(ATK);
@@ -469,7 +471,8 @@ export function init(RG) {
   function pickUp() {
     if (heldG()) return;
     const g = GUITARS.find(g => g.state === 'rest' && g.near); if (!g) return;
-    if (g.cfg.isBat) { if (has) return; g.state = 'off'; g.w.visible = false; bPick.hidden = true; has = true; if (!play(YEAH) && ok()) tone(660, 0.12, 0.05, 'triangle'); return; }
+    if (g.cfg.isBat) { if (has) return; g.state = 'off'; g.w.visible = false; bPick.hidden = true; has = true; if (!play(YEAH) && ok()) tone(660, 0.12, 0.05, 'triangle');
+      if (g.first) { g.first = false; toast('Baseballkeule! Schlagen: ' + (RG.touch ? 'Knopf <b>Schlagen</b>' : 'Klick oder <b>F</b>') + ', werfen: ' + (RG.touch ? 'Knopf <b>Werfen</b>' : '<b>R</b>') + (RG.pad ? ' · Controller <b>B</b>/<b>RT</b> schlagen, <b>Y</b> werfen' : ''), 5000); } return; }
     g.state = 'held'; g.w.visible = false; bPick.hidden = true; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
     if (!play(YEAH) && ok()) [392, 494, 587].forEach((f, i) => tone(f, 0.16, 0.05, 'triangle', i * 0.06));
   }
@@ -486,7 +489,7 @@ export function init(RG) {
   function cast(o, d, far) {
     let best = null;
     gRay.set(o, d); gRay.far = far;
-    const mh = gRay.intersectObjects(things.concat(wins).filter(c => c.visible), false)[0];
+    const mh = gRay.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible), false)[0];
     if (mh) best = { dist: mh.distance, n: mh.face ? mh.face.normal.clone().transformDirection(mh.object.matrixWorld) : d.clone().negate(), mesh: mh };
     for (const oc of [RG.octW || RG.octree, RG.winOct]) {
       if (!oc) continue; const r = oc.rayIntersect(new T.Ray(o, d));
@@ -882,8 +885,9 @@ export function init(RG) {
     for (const q of parts) scene.remove(q.p); parts.length = 0;
     for (const q of chunks) scene.remove(q.m); chunks.length = 0;
     for (const f of fires) { scene.remove(f.flames, f.smoke, f.light); if (f.flash) scene.remove(f.flash); } fires.length = 0;
+    has = false; swing = -1; setPose(REST, REST, 0);
     for (const g of GUITARS) home(g); gThrowT = -1;
-    has = false; swing = -1; setPose(REST, REST, 0); if (!pick.parent) scene.add(pick); if (!ring.parent) scene.add(ring);
+    if (RG.extraReset) RG.extraReset();
     rebuildWinOct();
     over.hidden = true; overT = 0;
     RG.teleport('start'); RG.vel.set(0, 0, 0);
@@ -1299,11 +1303,71 @@ export function init(RG) {
     };
     m.customProgramCacheKey = () => 'tri' + tex.uuid; m.needsUpdate = true;
   }
+
+  const GL_NOISE = `
+float rgH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rgH(i), rgH(i + vec2(1, 0)), f.x), mix(rgH(i + vec2(0, 1)), rgH(i + vec2(1, 1)), f.x), f.y); }`;
+  // Fischgrätparkett (Dielen 7 × 42 cm, 45°), außer in Julians Raum (dort gerade Dielen)
+  function herringbone(m) {
+    m.color = new T.Color(0xffffff); m.roughness = 0.45;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.tTri = { value: parkTex };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tTri; varying vec3 vTriP;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec2 bp = vec2(vTriP.x, -vTriP.z); vec3 wood;
+  bool julian = vTriP.y > 3.5 && bp.x > 8.6 && bp.x < 12.6 && bp.y > 0.7 && bp.y < 5.5;
+  if (julian) { wood = pow(texture2D(tTri, bp * vec2(1.0 / 1.2, 1.0 / 0.84)).rgb, vec3(2.2)); }
+  else {
+    vec2 r = vec2(bp.x + bp.y, bp.y - bp.x) * 0.70710678 / 0.07; float L = 6.0;
+    vec2 c = floor(r); float s = c.x + c.y, m = mod(s, 2.0 * L); vec2 id; float u, v;
+    if (m < L) { id = vec2(c.x - m, c.y); u = (r.x - id.x) / L; v = fract(r.y); } else { id = vec2(c.x, c.y - (m - L)); u = (r.y - id.y) / L; v = fract(r.x); }
+    float h = rgH(id), g = rgN(vec2(u * 3.0 + h * 10.0, v * 18.0 + h * 5.0));
+    vec3 base = mix(vec3(0.32, 0.18, 0.085), vec3(0.47, 0.29, 0.15), h * 0.8 + 0.1);
+    wood = base * (0.86 + 0.24 * g);
+    float j = min(min(v, 1.0 - v) * 0.07, min(u, 1.0 - u) * 0.42); wood *= mix(0.45, 1.0, smoothstep(0.0, 0.0018, j));
+  }
+  diffuseColor.rgb *= wood; }`);
+    };
+    m.customProgramCacheKey = () => 'herring'; m.needsUpdate = true;
+  }
+  // Weiße Wände: Sichtbeton (mittelgrau) bzw. weiße Fliesen in bestimmten Bereichen
+  function wallZones(m) {
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
+  if (abs(n.y) < 0.5) {
+    // Fliesen: EG-WC und OG-Bad (Innenseiten)
+    if (bx > 2.75 && bx < 3.70 && by > 3.46 && by < 5.6 && h < 2.6) z = 2;
+    if (bx > 1.63 && bx < 3.70 && by > 3.62 && by < 5.6 && h > 4.1 && h < 6.65) z = 2;
+    if (z == 0) {
+      if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.3 && by < 0.5) z = 1;                 // Treppenhaus West
+      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5) z = 1;                   // Treppenhaus Ost
+      if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.6 && h > 4.0) z = 1;           // Lounge West
+      if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 1.8 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
+      if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
+    }
+  }
+  if (z == 1) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
+    float nn = rgN(p * 3.0) * 0.5 + rgN(p * 11.0) * 0.3 + rgN(p * 37.0) * 0.2;
+    vec3 c = vec3(0.235) * (0.86 + 0.24 * nn);
+    vec2 q = fract(p / vec2(1.25, 0.5)); float hole = length((q - vec2(0.5)) * vec2(1.25, 0.5)); c *= mix(0.55, 1.0, smoothstep(0.012, 0.02, hole));   // Ankerlöcher
+    diffuseColor.rgb = c; }
+  if (z == 2) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h); vec2 f = fract(p / 0.2); float g = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.2;
+    diffuseColor.rgb = mix(vec3(0.62), vec3(0.93), smoothstep(0.0012, 0.0022, g)); }
+}`);
+    };
+    m.customProgramCacheKey = () => 'wallzones'; m.needsUpdate = true;
+  }
   const mats = new Map(); scene.traverse(o => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && m.name) { if (!mats.has(m.name)) mats.set(m.name, []); mats.get(m.name).push(m); } });
   const each = (re, fn) => { for (const [n, list] of mats) if (re.test(n)) new Set(list).forEach(fn); };
   each(/^Klinker/, m => triplanar(m, brickTex, new T.Vector2(1 / 0.5, 1 / 0.486)));
   each(/^Asphalt/, m => { triplanar(m, paveTex, new T.Vector2(1, 1)); m.roughness = 0.9; });
-  each(/^Parkett/, m => { triplanar(m, parkTex, new T.Vector2(1 / 1.2, 1 / 0.84)); m.roughness = 0.45; });
+  each(/^Parkett/, m => herringbone(m));
+  each(/^(Bestand Mauerwerk|Innenwand)/, m => wallZones(m));
   // Lack, Chrom, Glas: glänzend (für die Umgebungs-Spiegelung)
   each(/^Autolack schwarz/, m => { m.metalness = 0.35; m.roughness = 0.22; });
   each(/^Autolack (silber|beige)/, m => { m.metalness = 0.65; m.roughness = 0.3; });
@@ -1326,22 +1390,223 @@ export function init(RG) {
   RG.look = { brickTex, paveTex, parkTex };
   RG.live = { LIVE, WX, setAlex, drawMonitor, tvToggle, sunPos, loadLive, set: o => { WX.override = o; } };
   RG.bat = { strike, state, broken, props, get has() { return has; }, give() { has = true; scene.remove(pick); scene.remove(ring); } };
+  /* ---------- 29.11.: Dach (außen schwarz, innen Längsbretter), Lüftung, Lebenspunkte, Armbrust, Dosenwerfen, 2. Keule ---------- */
+  each(/^Dach Holz/, m => {
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z;
+  if (n.y < -0.25) {   // Unterseite: lange Bretter Nord-Süd (14 cm), durchgehend
+    float px = bx / 0.14, id = floor(px), u = fract(px), hh = rgH(vec2(id, 7.0));
+    float grain = rgN(vec2(u * 6.0 + hh * 30.0, by * 0.9 + hh * 40.0)) * 0.6 + rgN(vec2(u * 40.0 + hh * 9.0, by * 0.12)) * 0.4;
+    float v = (0.8 + 0.3 * hh) * (0.86 + 0.26 * grain);
+    v *= mix(0.45, 1.0, smoothstep(0.0, 0.035, min(u, 1.0 - u)));   // Fuge
+    diffuseColor.rgb *= v;
+  } else {             // außen: schwarze Dachbahn
+    float nn = rgN(vec2(bx, by) * 6.0) * 0.6 + rgN(vec2(bx, by) * 40.0) * 0.4;
+    vec2 q = fract(vec2(bx / 1.0, by)); float seam = smoothstep(0.0, 0.012, min(q.x, 1.0 - q.x));
+    diffuseColor.rgb = vec3(0.026) * (0.8 + 0.4 * nn) * mix(0.6, 1.0, seam);
+  } }`);
+    };
+    m.customProgramCacheKey = () => 'roof2'; m.needsUpdate = true;
+  });
+  const addStatic = grp => { grp.updateMatrixWorld(true); grp.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; statics.push(o); } }); };
+  // Lüftungsanlage auf dem Dach über dem OG-Bad, rauscht in der Nähe
+  const VENT = RG.b2t(2.6, 4.55, 0); VENT.y = floorAt(VENT.x, 12, VENT.z);
+  {
+    const g = new T.Group(), grey = mat(0x9ea4aa, 0.45, 0.6), dk = mat(0x2c3034, 0.6, 0.4), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new T.BoxGeometry(1.4, 0.5, 1.0), dk, 0, -0.1, 0);                           // Sockel
+    add(new T.BoxGeometry(1.25, 0.75, 0.85), grey, 0, 0.5, 0);                       // Gehäuse
+    for (let i = 0; i < 7; i++) add(new T.BoxGeometry(0.9, 0.025, 0.02), dk, -0.05, 0.25 + i * 0.075, 0.43);   // Lamellen
+    add(new T.CylinderGeometry(0.34, 0.34, 0.08, 28), dk, 0.1, 0.91, 0);             // Ventilator
+    for (const r of [0.12, 0.22, 0.31]) add(new T.TorusGeometry(r, 0.008, 6, 28), grey, 0.1, 0.96, 0).rotation.x = Math.PI / 2;
+    const duct = add(new T.CylinderGeometry(0.13, 0.13, 0.9, 16), grey, -0.85, 0.45, -0.1); duct.rotation.z = Math.PI / 2;
+    g.position.copy(VENT); scene.add(g); addStatic(g);
+  }
+  let ventSrc = null, ventG = null;
+  function ventTick() {
+    if (!ok()) { if (ventG) ventG.gain.value = 0; return; }
+    if (!ventSrc) {
+      ventSrc = ac.createBufferSource(); ventSrc.buffer = noise(); ventSrc.loop = true;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; const bp = ac.createBiquadFilter(); bp.type = 'peaking'; bp.frequency.value = 180; bp.gain.value = 9;
+      ventG = ac.createGain(); ventG.gain.value = 0; ventSrc.connect(lp).connect(bp).connect(ventG).connect(ac.destination); ventSrc.start();
+      const hum = ac.createOscillator(), hg = ac.createGain(); hum.frequency.value = 100; hg.gain.value = 0.18; hum.connect(hg).connect(ventG); hum.start();
+    }
+    const d = RG.player.end.distanceTo(new T.Vector3(VENT.x, VENT.y + 0.5, VENT.z)), k = Math.max(0, 1 - d / 10);
+    ventG.gain.value = RG.active ? 0.22 * k * k : 0;
+  }
+  // Lebenspunkte: Sturz aus über 2 m = 20 % Schaden; leer = Game over
+  let hp = 100, apex = null, lastFP = null;
+  const hpBox = document.createElement('div'); hpBox.id = 'rgHp'; hpBox.innerHTML = '<i></i>'; document.body.appendChild(hpBox);
+  const flash = document.createElement('div'); flash.id = 'rgHurt'; document.body.appendChild(flash);
+  { const s = document.createElement('style'); s.textContent = '#rgHp{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);width:150px;height:9px;border-radius:5px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);z-index:15;overflow:hidden;pointer-events:none}#rgHp i{display:block;height:100%;width:100%;background:#4ccf6a;transition:width .3s,background .3s}' +
+    '#rgHurt{position:fixed;inset:0;pointer-events:none;z-index:14;box-shadow:inset 0 0 160px 40px rgba(220,20,20,.75);opacity:0;transition:opacity .5s}' +
+    '#rgCross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;z-index:15}#rgCross:before,#rgCross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}#rgCross:before{left:10px;top:0;width:2px;height:22px}#rgCross:after{top:10px;left:0;height:2px;width:22px}' +
+    '#rgAmmo{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);color:#fff;font:700 13px system-ui,sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:15}' +
+    '#rgCans{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:48px;padding:0 20px;border-radius:24px;background:#2f7d5a;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgCans kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}';
+    document.head.appendChild(s); }
+  const hpDraw = () => { const i = hpBox.firstChild; i.style.width = hp + '%'; i.style.background = hp > 50 ? '#4ccf6a' : hp > 20 ? '#f0b429' : '#e5483b'; };
+  function hurt(n) {
+    if (overT || hp <= 0) return; hp = Math.max(0, hp - n); hpDraw();
+    flash.style.transition = 'none'; flash.style.opacity = 1; requestAnimationFrame(() => { flash.style.transition = 'opacity .6s'; flash.style.opacity = 0; });
+    if (ok()) { burst(0.25, 0.45, 'lowpass', 160, 1); tone(110, 0.25, 0.06, 'sine'); }
+    if (hp <= 0) gameOver();
+  }
+  function fallTick() {
+    hpBox.hidden = !RG.active;
+    const p = RG.player.start;
+    if (!RG.active || RG.frozen || RG.drive || overT || (lastFP && lastFP.distanceTo(p) > 2.5)) { apex = null; lastFP = p.clone(); return; }
+    lastFP = p.clone();
+    if (RG.onFloor) { if (apex !== null && apex - p.y > 2.0) hurt(20); apex = null; }
+    else apex = apex === null ? p.y : Math.max(apex, p.y);
+  }
+  RG.hp = { get v() { return hp; }, hurt };
+  // Armbrust: 10 Bolzen, Fadenkreuz, unbegrenzte Reichweite, Schaden wie geworfene Gitarre; Bolzen wieder einsammeln
+  const BOLT_MAX = 10; let ammo = BOLT_MAX; const bolts = [];
+  const makeBolt = () => { const g = new T.Group(), sh = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.38, 6), mat(0x6b4a2a, 0.7)), tip = new T.Mesh(new T.ConeGeometry(0.012, 0.05, 6), mat(0x8a9096, 0.3, 0.9));
+    sh.rotation.x = Math.PI / 2; tip.rotation.x = -Math.PI / 2; tip.position.z = -0.21; g.add(sh, tip);
+    for (const a of [0, 2.1, 4.2]) { const f = new T.Mesh(new T.BoxGeometry(0.002, 0.022, 0.06), mat(0xc8371e, 0.8)); f.position.set(Math.sin(a) * 0.01, Math.cos(a) * 0.01, 0.16); f.rotation.z = -a; g.add(f); }
+    return g; };   // Spitze zeigt nach -z
+  const makeXbow = () => {   // lokal: vorne +y, oben +z
+    const g = new T.Group(), wood = mat(0x5a3a22, 0.6), dk = mat(0x24272b, 0.5, 0.6), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new T.BoxGeometry(0.05, 0.72, 0.055), wood, 0, -0.03, 0);              // Schaft
+    add(new T.BoxGeometry(0.06, 0.2, 0.1), wood, 0, -0.38, -0.02);             // Kolben
+    add(new T.BoxGeometry(0.035, 0.05, 0.12), wood, 0, -0.16, -0.08);          // Griff
+    add(new T.BoxGeometry(0.012, 0.5, 0.012), dk, 0, 0.08, 0.033);             // Laufschiene
+    const arc = 1.7, prod = add(new T.TorusGeometry(0.33, 0.013, 8, 24, arc), dk, 0, 0.0, 0.02); prod.rotation.z = Math.PI / 2 - arc / 2;
+    const ex = 0.33 * Math.sin(arc / 2), ey = 0.33 * Math.cos(arc / 2);
+    for (const s of [-1, 1]) { const L = Math.hypot(ex, ey - 0.02), st = add(new T.CylinderGeometry(0.002, 0.002, L, 4), mat(0xe8e2d0, 0.9), s * ex / 2, (ey + 0.02) / 2, 0.025); st.rotation.z = s * Math.atan2(ex, ey - 0.02); }
+    add(new T.TorusGeometry(0.05, 0.007, 6, 12), dk, 0, 0.36, 0.02);           // Steigbügel
+    const b = makeBolt(); b.rotation.x = Math.PI / 2; b.position.set(0, 0.2, 0.05); b.name = 'bolt'; g.add(b);
+    return g;
+  };
+  const XBOW = addGuitar({ id: 'armbrust', name: 'Armbrust', make: makeXbow, gt: 0.13, x: -9.2, y: -1.4, z: 4.1, yaw: 0.6, swing: { pw: 0, reach: 0 }, snd: v => sClack(v) });
+  const xbHold = new T.Group(); xbHold.position.set(0.17, -0.2, -0.5); cam.add(xbHold); XBOW.h.rotation.set(-Math.PI / 2, 0, 0); XBOW.h.scale.setScalar(0.55); XBOW.h.position.set(0, 0, 0); xbHold.add(XBOW.h);
+  const cross = document.createElement('div'); cross.id = 'rgCross'; cross.hidden = true; document.body.appendChild(cross);
+  const ammoEl = document.createElement('div'); ammoEl.id = 'rgAmmo'; ammoEl.hidden = true; document.body.appendChild(ammoEl);
+  let ammoShowT = 0, recoil = 0;
+  const sShoot = () => { if (!ok()) return; burst(0.09, 0.4, 'bandpass', 1400, 1.2); tone(180, 0.12, 0.08, 'triangle'); burst(0.3, 0.12, 'highpass', 3000, 0.7, 0.02); };
+  function shoot() {
+    if (RG.drive || !RG.active || RG.frozen || gThrowT >= 0) return;
+    if (ammo <= 0) { if (ok()) tone(900, 0.04, 0.04, 'square'); toast('Keine Bolzen mehr – sammel sie wieder ein', 2200); return; }
+    ammo--; ammoShowT = 2.5; recoil = 1; sShoot();
+    const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
+    const m = makeBolt(); m.position.copy(o).addScaledVector(d, 0.4); m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, -1), d); scene.add(m);
+    bolts.push({ m, state: 'fly', o: o.clone(), d, s: 0.4, hit: cast(o, d, 3000), vy: 0 });
+  }
+  function boltLand(b, mesh) {
+    const p = b.m.position, fl = floorAt(p.x, p.y + 0.05, p.z);
+    if (mesh || p.y - fl > 1.9) { b.state = 'fall'; b.vy = 0; } else b.state = 'stuck';
+  }
+  function boltTick(dt) {
+    const p = RG.player.start, feet = p.y - RG.R;
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i];
+      if (b.state === 'fly') {
+        b.s += 160 * dt; const end = b.hit ? b.hit.dist : 400;
+        if (b.s >= end) {
+          if (!b.hit) { scene.remove(b.m); bolts.splice(i, 1); continue; }
+          const mh = b.hit.mesh; b.m.position.copy(b.o).addScaledVector(b.d, b.hit.dist - 0.12);
+          if (mh) { impact(mh, b.d, 1.3); if (wins.includes(mh.object) && !mh.object.visible) { b.o = b.m.position.clone(); b.s = 0; b.hit = cast(b.o.clone().addScaledVector(b.d, 0.2), b.d, 3000); continue; } }
+          else sThud();
+          boltLand(b, mh && !wins.includes(mh.object) ? mh : null);
+        } else b.m.position.copy(b.o).addScaledVector(b.d, b.s);
+      } else if (b.state === 'fall') {
+        b.vy -= 9.8 * dt; b.m.position.y += b.vy * dt; const fl = floorAt(b.m.position.x, b.m.position.y + 0.3, b.m.position.z);
+        if (b.m.position.y <= fl + 0.012) { b.m.position.y = fl + 0.012; b.state = 'stuck'; b.m.quaternion.setFromEuler(new T.Euler(0, Math.random() * 6.28, 0)); }
+      }
+      if (b.state === 'stuck' && RG.active && !RG.drive && ammo < BOLT_MAX) {
+        const q = b.m.position, dy = q.y - feet;
+        if (Math.hypot(q.x - p.x, q.z - p.z) < 1.1 && dy > -0.6 && dy < 2.3) { scene.remove(b.m); bolts.splice(i, 1); ammo++; ammoShowT = 2; if (ok()) tone(1320, 0.06, 0.04, 'triangle'); }
+      }
+    }
+    const H = heldG() === XBOW && RG.active && !RG.drive;
+    xbHold.visible = H; cross.hidden = !H;
+    if (H) { recoil = Math.max(0, recoil - dt * 6); xbHold.position.z = -0.5 + recoil * 0.05; xbHold.rotation.x = recoil * 0.12; const bm = XBOW.h.getObjectByName('bolt'); if (bm) bm.visible = ammo > 0; }
+    { const wb = XBOW.w.getObjectByName('bolt'); if (wb) wb.visible = ammo > 0; }
+    ammoShowT -= dt; ammoEl.hidden = !(RG.active && (H || ammoShowT > 0)); ammoEl.textContent = 'Bolzen ' + ammo + ' / ' + BOLT_MAX;
+  }
+  // Dosenwerfen: 3 Tische an der Westwand der OG-Leerfläche mit je 6 Dosen
+  const CAN_R = 0.036, CAN_H = 0.15, canGeo = new T.CylinderGeometry(CAN_R, CAN_R, CAN_H, 16);
+  const canMats = [0xc8271e, 0x1f6fc8, 0x2a9d4a].map(c => [mat(c, 0.35, 0.6), mat(0xc9cdd1, 0.25, 0.9), mat(0xc9cdd1, 0.25, 0.9)]);
+  const TABLES = [], CANS = [];
+  const oct = () => RG.octW || RG.octree;
+  for (const [ti, Y] of [-2.6, 0.6, 3.6].entries()) {
+    const p0 = RG.b2t(-10, Y, 0); const fl = floorAt(p0.x, 6.5, p0.z); p0.y = fl + 1;
+    const r = oct().rayIntersect(new T.Ray(p0.clone(), new T.Vector3(-1, 0, 0))); const wx = r ? p0.x - r.distance : -13.5;
+    const cx = wx + 0.42, top = fl + 0.9, tz = p0.z;
+    const g = new T.Group(), wood = mat(0x8a6a48, 0.7), leg = mat(0x33363a, 0.5, 0.6);
+    const tp = new T.Mesh(new T.BoxGeometry(0.7, 0.04, 1.4), wood); tp.position.set(cx, top - 0.02, tz); g.add(tp);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = new T.Mesh(new T.BoxGeometry(0.04, 0.88, 0.04), leg); l.position.set(cx + sx * 0.3, fl + 0.44, tz + sz * 0.65); g.add(l); }
+    scene.add(g); addStatic(g);
+    const t = { i: ti, cx, cz: tz, top, fl, cans: [] }; TABLES.push(t);
+    const slots = [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1], [0, 2]];
+    slots.forEach(([k, row], j) => {
+      const m = new T.Mesh(canGeo, canMats[ti]); m.castShadow = m.receiveShadow = true;
+      const c = { t, j, m, home: new T.Vector3(cx, top + CAN_H / 2 + row * CAN_H + 0.001, tz + k * (CAN_R * 2 + 0.004)), state: 'stand', vel: new T.Vector3(), axis: new T.Vector3(1, 0, 0), spin: 0, row, sup: [] };
+      m.userData.onHit = (h, d, pw) => kick(c, d, pw, true);
+      scene.add(m); hitExtra.push(m); t.cans.push(c); CANS.push(c);
+    });
+    const C = t.cans; C[3].sup = [C[0], C[1]]; C[4].sup = [C[1], C[2]]; C[5].sup = [C[3], C[4]];
+  }
+  const sCan = v => { if (!ok()) return; [1850, 2600, 3400].forEach(f => tone(f * (0.9 + Math.random() * 0.2), 0.08 + Math.random() * 0.08, 0.025 * v, 'triangle')); burst(0.06, 0.2 * v, 'bandpass', 2500, 1.5); };
+  function standCans(t) { for (const c of t.cans) { c.state = 'stand'; c.vel.set(0, 0, 0); c.m.position.copy(c.home); c.m.rotation.set(0, Math.random() * 6.28, 0); c.m.visible = true; } }
+  TABLES.forEach(standCans);
+  function kick(c, d, pw, direct) {
+    const f = direct ? 3.5 + 4 * Math.max(0.3, pw) : 1.5 + 1.5 * pw;
+    c.state = 'fly'; c.vel.copy(d).multiplyScalar(f); c.vel.y += (direct ? 1.2 : 0.6) + Math.random() * 0.8;
+    c.vel.x += (Math.random() - 0.5) * 1.2; c.vel.z += (Math.random() - 0.5) * 1.2;
+    c.axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); c.spin = 8 + Math.random() * 14;
+    if (direct) { sCan(1); for (const o of c.t.cans) if (o !== c && o.state === 'stand' && o.m.position.distanceTo(c.m.position) < 0.15) kick(o, d, pw * 0.5, false); }
+  }
+  function canTick(dt) {
+    for (const c of CANS) {
+      if (c.state === 'stand' && c.sup.length && c.sup.some(s => s.state !== 'stand')) { c.state = 'fly'; c.vel.set((Math.random() - 0.5) * 0.6, 0, (Math.random() - 0.5) * 0.6); c.axis.set(1, 0, Math.random() - 0.5).normalize(); c.spin = 4 + Math.random() * 4; }
+      if (c.state !== 'fly') { c.ft = 0; continue; }
+      c.ft = (c.ft || 0) + dt; if (c.ft > 3 && c.vel.length() < 0.4) { c.state = 'rest'; c.m.quaternion.setFromEuler(new T.Euler(Math.PI / 2, 0, Math.random() * 6.28, 'YXZ')); c.m.position.y = floorAt(c.m.position.x, c.m.position.y + 0.2, c.m.position.z) + CAN_R + 0.001; continue; }
+      const SUB = 4, h = dt / SUB, pos = c.m.position;
+      for (let s = 0; s < SUB && c.state === 'fly'; s++) {
+        c.vel.y -= 9.8 * h; const mv = c.vel.clone().multiplyScalar(h), L = mv.length(); if (L < 1e-7) continue;
+        const dir = mv.clone().divideScalar(L); let hit = null;
+        for (const oc of [oct(), RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(new T.Ray(pos.clone(), dir)); if (r && r.distance < L + CAN_R && (!hit || r.distance < hit.distance)) hit = r; }
+        if (!hit) { pos.add(mv); continue; }
+        const n = hit.triangle.getNormal(new T.Vector3()); if (n.dot(dir) > 0) n.negate();
+        pos.addScaledVector(dir, Math.max(0, hit.distance - CAN_R));
+        const vn = c.vel.dot(n); if (vn < 0) { if (-vn > 1.2) sCan(Math.min(1, -vn / 5) * 0.6); const vN = n.clone().multiplyScalar(vn); c.vel.sub(vN).multiplyScalar(0.7).addScaledVector(vN, -0.35); c.spin *= 0.6; }
+        if (n.y > 0.6 && Math.abs(c.vel.y) < 0.6 && Math.hypot(c.vel.x, c.vel.z) < 0.5) {
+          c.state = 'rest'; pos.y = hit.position.y + CAN_R + 0.001; c.m.quaternion.setFromEuler(new T.Euler(Math.PI / 2, 0, Math.random() * 6.28, 'YXZ'));
+        }
+      }
+      if (c.state === 'fly') { c.m.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(c.axis, c.spin * dt)); if (pos.y < -5) { c.state = 'rest'; c.m.visible = false; } }
+    }
+  }
+  const bCans = document.createElement('button'); bCans.id = 'rgCans'; bCans.hidden = true; document.body.appendChild(bCans);
+  let canNear = null, cChk = 0;
+  const restack = () => { if (canNear) { standCans(canNear); if (ok()) [660, 880].forEach((f, i) => tone(f, 0.1, 0.04, 'triangle', i * 0.08)); } };
+  bCans.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); restack(); });
+  bCans.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); restack(); }, { passive: false });
+  bCans.addEventListener('mousedown', e => e.stopPropagation());
+  addEventListener('keydown', e => { if (e.code === 'KeyT' && !e.repeat) restack(); });
+  function canUiTick(dt) {
+    if ((cChk += dt) < 0.15) return; cChk = 0;
+    const p = RG.player.start; canNear = null;
+    if (RG.active && !RG.drive && !RG.frozen) for (const t of TABLES) if (Math.hypot(p.x - t.cx, p.z - t.cz) < 2.2 && Math.abs(p.y - RG.R - t.fl) < 1 && t.cans.some(c => c.state !== 'stand')) canNear = t;
+    bCans.hidden = !canNear || !bPick.hidden; if (canNear) bCans.innerHTML = 'Dosen aufbauen' + (RG.touch ? '' : '<kbd>T</kbd>');
+  }
+  // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
+  addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: -0.4, y: 8.1, z: 0, yaw: 1.3, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
+  RG.extraReset = () => { hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
+  RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
+  function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
   let last = performance.now();
   (function tick() {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!has) {
-      floorBat.rotation.y += dt * 1.6; pick.position.y = batPos.y + 0.75 + Math.sin(now / 450) * 0.06;
-      const p = RG.player.end;
-      if (RG.active && Math.hypot(p.x - batPos.x, p.z - batPos.z) < 1.0 && Math.abs(p.y - (batPos.y + 1.5)) < 1.2) {
-        has = true; scene.remove(pick); scene.remove(ring);
-        toast('Baseballkeule eingesammelt! Schlagen: ' + (RG.touch ? 'Knopf <b>Schlagen</b>' : 'Klick oder <b>F</b>') + ', werfen: ' + (RG.touch ? 'Knopf <b>Werfen</b>' : '<b>R</b>') + (RG.pad ? ' · Controller <b>B</b>/<b>RT</b> schlagen, <b>Y</b> werfen' : ''), 5500);
-        if (!play(YEAH) && ok()) [523, 659, 784].forEach((f, i) => tone(f, 0.18, 0.06, 'square', i * 0.08));
-      }
-    }
     hand.visible = has && RG.active && !gHeld() && !RG.drive;
-    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = 'Schlagen'; }
+    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = HG === XBOW ? 'Schießen' : 'Schlagen'; }
     const ph = padHit(); if (ph && !padPrev) doSwing(); padPrev = ph;
     climbBoost(now);
     if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
@@ -1349,6 +1614,7 @@ export function init(RG) {
     gTick(dt);
     carTick(dt);
     liveTick(dt, now);
+    extraTick(dt);
     if (swing >= 0) {
       swing += dt; const k = swing / SW;
       if (k < 0.3) setPose(REST, UP, k / 0.3);
