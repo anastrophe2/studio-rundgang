@@ -14,7 +14,11 @@ const carGrav = n => 9.8 * 1.2 * massOf(n);              // Autos 20 % „schwer
 function armorOf(n) { return /Bus/.test(n) ? 1.2 : 1; }   // VW-Bus hält 20 % mehr aus
 export function init(RG) {
   const T = RG.THREE, cam = RG.camera, scene = RG.scene;
-  if (!cam.parent) scene.add(cam);            // damit die Keule in der Hand mitgerendert wird
+  if (!cam.parent) scene.add(cam);
+  // Aktionsknöpfe nur, wenn man dem Objekt zugewandt ist (waagerechter Blickwinkel)
+  const _fp = new T.Vector3(), _fd = new T.Vector3(), _fv = new T.Vector3();
+  const facing = (x, y, z, cosMin = 0.55) => { cam.getWorldPosition(_fp); cam.getWorldDirection(_fd); _fv.set(x - _fp.x, 0, z - _fp.z); const L = _fv.length(); if (L < 0.3) return true; _fd.y = 0; if (_fd.lengthSq() < 1e-6) return true; _fd.normalize(); return _fd.dot(_fv.divideScalar(L)) > cosMin; };
+  RG.facing = facing;            // damit die Keule in der Hand mitgerendert wird
   const cars = (RG.cars || []).filter(o => o.isMesh);
   const wins = (RG.windows || []).filter(o => o.isMesh);       // Gebäudefenster (einzeln geladen, eigene Kollision RG.winOct)
   const props = (RG.props || []).filter(o => o.isMesh);       // Kühlschrank, Klos, Waschbecken (einzeln, Kollision in RG.winOct)
@@ -99,7 +103,7 @@ export function init(RG) {
 
   /* ---------- Autos vorbereiten (fein unterteilen, damit Dellen sichtbar werden) ---------- */
   const carOf = o => o.name.replace(/_\d+$/, '');                // Gruppe = Objekt (alle Material-Teile)
-  const label = g => /SUV/.test(g) ? 'Mini-SUV' : /Bus/.test(g) ? 'VW-Bus' : /hlschrank/.test(g) ? 'Kühlschrank' : /WC/.test(g) ? 'Klo' : /aschbecken/.test(g) ? 'Waschbecken' : g;
+  const label = g => /SUV/.test(g) ? 'Mini-SUV' : /Bus/.test(g) ? 'VW-Bus' : /hlschrank/.test(g) ? 'Kühlschrank' : /WC/.test(g) ? 'Klo' : /aschbecken/.test(g) ? 'Waschbecken' : /Spint/.test(g) ? 'Spint' : g;
   const fragile = g => /WC|aschbecken/.test(g);                  // zerspringt nach 3 Schlägen
   const kind = o => { const n = (o.material && o.material.name) || ''; return /glas|spiegel/i.test(n) ? 'glass' : /reifen|chrom/i.test(n) ? 'wheel' : /scheinwerfer|rücklicht|rcklicht/i.test(n) ? 'light' : /sanit/i.test(n) ? 'porcelain' : 'body'; };
   const tess = (geom, L) => {
@@ -119,7 +123,7 @@ export function init(RG) {
   };
   const prep = o => {
     if (o.userData.rgPrep) return; o.userData.rgPrep = true;
-    o.material = o.material.clone(); o.material.side = T.DoubleSide;
+    { const m0 = o.material; o.material = m0.clone(); o.material.side = T.DoubleSide; if (m0.onBeforeCompile) { o.material.onBeforeCompile = m0.onBeforeCompile; o.material.customProgramCacheKey = m0.customProgramCacheKey; } }
     const k = kind(o);
     if (k === 'body' || k === 'light') {
       const plastic = /kunststoff/i.test(o.material.name);
@@ -558,7 +562,7 @@ export function init(RG) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
         const dy = g.pos.y - feet;
-        g.near = !H && !RG.drive && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0;
+        g.near = !H && !RG.drive && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0 && facing(g.pos.x, g.pos.y, g.pos.z, 0.5);
         if (g.near) {   // nicht durch Wände hindurch aufheben
           const eye = RG.player.end, d = g.pos.clone().sub(eye), L = d.length(), r = RG.octree.rayIntersect(new T.Ray(eye.clone(), d.normalize()));
           if (r && r.distance < L - 0.25) g.near = false;
@@ -870,7 +874,7 @@ export function init(RG) {
         for (const c of CARS) {
           if (st8(c.name).boom) continue;
           const door = new V3(c.x, 0, c.z).addScaledVector(rightOf(c), -(c.hx + 0.25)).addScaledVector(fwdOf(c), 0.25);
-          if (Math.hypot(p.x - door.x, p.z - door.z) < 1.25 && feet - c.y < 0.8 && feet - c.y > -0.5) { near = c; break; }
+          if (Math.hypot(p.x - door.x, p.z - door.z) < 1.25 && feet - c.y < 0.8 && feet - c.y > -0.5 && facing(c.x, 0, c.z, 0.35)) { near = c; break; }
         }
       }
       const talk = document.getElementById('rgTalk'), up = (talk && !talk.hidden) || !bPick.hidden;
@@ -1242,7 +1246,7 @@ export function init(RG) {
     if ((tvChk += dt) > 0.15) {
       tvChk = 0; tvNear = false;
       if (tvPos && RG.active && !RG.drive) { const e = RG.player.end, dx = e.x - tvPos.x, dz = e.z - tvPos.z;
-        if (dz < -0.3 && Math.hypot(dx, dz) < 4.5 && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = !r || r.distance > L - 0.2; } }
+        if (dz < -0.3 && Math.hypot(dx, dz) < 4.5 && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = (!r || r.distance > L - 0.2) && facing(tvPos.x, tvPos.y, tvPos.z, 0.6); } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Coin-Jagd starten' + (RG.touch ? '' : '<kbd>Enter</kbd>');
@@ -1625,7 +1629,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   function canUiTick(dt) {
     if ((cChk += dt) < 0.15) return; cChk = 0;
     const p = RG.player.start; canNear = null;
-    if (RG.active && !RG.drive && !RG.frozen) for (const t of TABLES) if (Math.hypot(p.x - t.cx, p.z - t.cz) < 2.2 && Math.abs(p.y - RG.R - t.fl) < 1 && t.cans.some(c => c.state !== 'stand')) canNear = t;
+    if (RG.active && !RG.drive && !RG.frozen) for (const t of TABLES) if (Math.hypot(p.x - t.cx, p.z - t.cz) < 2.2 && Math.abs(p.y - RG.R - t.fl) < 1 && t.cans.some(c => c.state !== 'stand') && facing(t.cx, 0, t.cz, 0.5)) canNear = t;
     bCans.hidden = !canNear || !bPick.hidden; if (canNear) bCans.innerHTML = 'Dosen aufbauen' + (RG.touch ? '' : '<kbd>T</kbd>');
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
@@ -1853,7 +1857,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if ((trickT -= dt) <= 0) trickEl.hidden = true;
     if ((skChk += dt) > 0.12) {
       skChk = 0; const p = RG.player.start, feet = p.y - RG.R;
-      skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8;
+      skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8 && facing(SK.pos.x, SK.pos.y, SK.pos.z, 0.5);
       bSk.hidden = !(SK.on || skNear) || (!SK.on && (!bPick.hidden || !bCar.hidden)); bSk.classList.toggle('on', SK.on);
       bSk.innerHTML = (SK.on ? 'Absteigen' : 'Skateboard fahren') + (RG.touch ? '' : '<kbd>E</kbd>');
       const tOn = SK.on && RG.touch; bPush.hidden = bFlip.hidden = bShov.hidden = !tOn; if (!tOn) pushDown = false;
@@ -2195,22 +2199,22 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       let speed = 0;
       // Ausbruch: erst wenn eine Scheibe der Leerfläche kaputt ist
       if (!GOB.free) { const b = broken.find(b => b.max.x < -1.0 && b.min.y > 3.5); if (b) { GOB.free = true; const c = b.getCenter(new T.Vector3()); GOB.escape = [new T.Vector3(c.x, 0, c.z - 0.9), new T.Vector3(c.x, 0, c.z + 1.6)]; GOB.flee = 0; GOB.wait = 0; bubble.textContent = 'Freiheit!'; GOB.talkT = 2; gobVoice(4, 700); } }
-      if (GOB.escape) { const e = GOB.escape[0]; GOB.tgt.copy(e); speed = 2.6; if (Math.hypot(GOB.pos.x - e.x, GOB.pos.z - e.z) < 0.35) GOB.escape.shift(); if (!GOB.escape.length || GOB.pos.y < 1) { GOB.escape = null; GOB.tgt.copy(roamTarget()); } }
+      if (GOB.escape) { const e = GOB.escape[0]; GOB.tgt.copy(e); speed = 5.0; if (Math.hypot(GOB.pos.x - e.x, GOB.pos.z - e.z) < 0.35) GOB.escape.shift(); if (!GOB.escape.length || GOB.pos.y < 1) { GOB.escape = null; GOB.tgt.copy(roamTarget()); } }
       else if (GOB.angry) {   // Angriff: auf den Spieler zu, alle 3 s ein Keulenschlag (−5 %)
         const dPl = Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z), feetY = p.y - RG.R;
         GOB.tgt.set(p.x, 0, p.z); if (!GOB.free) clampOGL(GOB.tgt);
         if (GOB.stuck > 0.4) { GOB.side = 1.2; GOB.sideDir = Math.random() < 0.5 ? -1 : 1; }
         if ((GOB.side || 0) > 0) { GOB.side -= dt; const a = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z) + GOB.sideDir * 1.3; GOB.tgt.set(GOB.pos.x + Math.sin(a) * 2, 0, GOB.pos.z + Math.cos(a) * 2); }
-        speed = dPl > 1.1 ? 3.4 : 0;
+        speed = dPl > 1.1 ? 5.5 : 0;
         GOB.atkT -= dt;
         if (dPl < 1.4 && Math.abs(feetY - GOB.pos.y) < 1.2 && GOB.atkT <= 0 && RG.active && !RG.drive) { GOB.atkT = 3; GOB.swing = 0; }
       }
-      else if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); if (!GOB.free) clampOGL(GOB.tgt); speed = 4.2; }
+      else if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); if (!GOB.free) clampOGL(GOB.tgt); speed = 6.2; }
       else if (GOB.wait > 0) GOB.wait -= dt;
       else { GOB.walkT -= dt;
         if (Math.hypot(GOB.pos.x - GOB.tgt.x, GOB.pos.z - GOB.tgt.z) < 0.3 || GOB.stuck > 0.3 || gobAhead()) {
           if (GOB.walkT <= 0) { GOB.wait = 0.5 + Math.random() * 2.5; GOB.walkT = 16 + Math.random() * 8; } gobPick(); }
-        speed = 1.5; }
+        speed = 4.5; }   // rennt (vorher 1,5 m/s)
       if (gobNear && GOB.flee <= 0 && !GOB.escape && !GOB.angry) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
       gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
       if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * dt) / L); const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
@@ -2238,7 +2242,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     }
     // Farbblitz bei Treffer
     if (GOB.hurtT > 0) { GOB.hurtT -= dt; gob.scale.set(1 + GOB.hurtT * 0.3, 1 - GOB.hurtT * 0.3, 1 + GOB.hurtT * 0.3); } else gob.scale.set(1, 1, 1);
-    gobNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z) < 2.0 && Math.abs(p.y - RG.R - GOB.pos.y) < 1.2;
+    gobNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z) < 2.0 && Math.abs(p.y - RG.R - GOB.pos.y) < 1.2 && facing(GOB.pos.x, GOB.pos.y, GOB.pos.z, 0.55);
     bGob.hidden = !gobNear || !bPick.hidden || !bCar.hidden; bGob.innerHTML = (GOB.dead ? 'Goblin ansprechen' : 'Goblin ansprechen') + (RG.touch ? '' : '<kbd>E</kbd>');
     if (GOB.talkT > 0) { GOB.talkT -= dt; const hp = GOB.pos.clone().setY(GOB.pos.y + (GOB.dead ? 0.5 : 1.15)).project(cam);
       const vis = hp.z < 1 && Math.abs(hp.x) < 1.2 && Math.abs(hp.y) < 1.2 && cam.position.distanceTo(GOB.pos) < 14; bubble.hidden = !vis || !RG.active;
@@ -2314,9 +2318,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     navEl.firstChild.style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)'; navEl.lastChild.textContent = 'Studio · ' + Math.round(d + 12) + ' m';
   }
   { const foil = new T.MeshStandardMaterial({ color: 0x5bbfb8, roughness: 0.95, emissive: 0x0c2a28, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
-    for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // West (zu Regie 1) und Ost (zu Dennis)
-      const o = RG.b2t(ox, -3.75, 2.3), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(dir, 0, 0))); if (!r) continue;
-      const g = new T.Group(); g.position.set(o.x + dir * (r.distance - 0.005), 2.3, o.z); g.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // 29.11. abends: 0,8 m weiter nördlich, 0,8 m tiefer (Mitte 1,5 m)   // West (zu Regie 1) und Ost (zu Dennis)
+      const o = RG.b2t(ox, -2.95, 1.5), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(dir, 0, 0))); if (!r) continue;
+      const g = new T.Group(); g.position.set(o.x + dir * (r.distance - 0.005), 1.5, o.z); g.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
       const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), foil); pane.position.z = 0.002; g.add(pane);
       for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, 0.02); g.add(f); }
       scene.add(g); } }
@@ -2332,7 +2336,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] } // Scharniere Nord
   ];
-  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x3b2a20, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }) };
+  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }) };
   const colMat = new T.MeshBasicMaterial({ visible: false });
   const DOORS = [];
   for (const D of DOORDEF) {
@@ -2355,8 +2359,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const test = along.clone().applyAxisAngle(new T.Vector3(0, 1, 0), 1.0), sgn = test.dot(sideV) > 0 ? 1 : -1;
       leaves.push({ piv, col, open: sgn * 1.65 });
     }
-    const c = D.axis === 'x' ? RG.b2t((D.walls[0][0] + D.walls[1][1]) / 2, (D.span[0] + D.span[1]) / 2, 4.1) : RG.b2t((D.span[0] + D.span[1]) / 2, (D.walls[0][0] + D.walls[1][1]) / 2, 4.1);
-    const dr = { D, leaves, center: c, k: 0, target: 0 }; DOORS.push(dr);
+    // jede Tür einzeln bedienbar (Mitte = Türblatt in seiner Wand)
+    D.walls.forEach(([a, b], i) => { const mid = (a + b) / 2, sm = (D.span[0] + D.span[1]) / 2;
+      const c = D.axis === 'x' ? RG.b2t(mid, sm, 4.1) : RG.b2t(sm, mid, 4.1); DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });
     scene.updateMatrixWorld(true); for (const l of leaves) statics.push(l.col);
   }
   rebuildWinOct();
@@ -2380,8 +2385,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       if (d.k === 0 && d.target === 0) { scene.updateMatrixWorld(true); for (const l of d.leaves) if (!statics.includes(l.col)) statics.push(l.col); rebuildWinOct(); }
     }
     if ((doorChk += dt) > 0.12) {
-      doorChk = 0; const p = RG.player.start; doorNear = null; let best = 1.9;
-      if (RG.active && !RG.drive && !RG.frozen && p.y > 3.9) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd < best) { best = dd; doorNear = d; } }
+      doorChk = 0; const p = RG.player.start; doorNear = null; let best = 1.5;
+      if (RG.active && !RG.drive && !RG.frozen && p.y > 3.9) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd < best && facing(d.center.x, 0, d.center.z, 0.5)) { best = dd; doorNear = d; } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bDoor.hidden = !doorNear || other; if (doorNear) bDoor.innerHTML = (doorNear.target ? 'Tür schließen' : 'Tür öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
     }
@@ -2414,7 +2419,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     iceIM.count = cubes.length;
     cubes.forEach((c, i) => { iceQ.setFromEuler(iceE.set(c.r.x, c.r.y, c.r.z)); iceS.setScalar(Math.min(1, c.life / 2)); iceM4.compose(c.p, iceQ, iceS); iceIM.setMatrixAt(i, iceM4); });
     iceIM.instanceMatrix.needsUpdate = true;
-    if ((iceChk += dt) > 0.12) { iceChk = 0; const p = RG.player.start; iceNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - ICE.p.x, p.z - (ICE.p.z - 0.5)) < 1.3 && Math.abs(p.y - RG.R - 4.1) < 0.6;
+    if ((iceChk += dt) > 0.12) { iceChk = 0; const p = RG.player.start; iceNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - ICE.p.x, p.z - (ICE.p.z - 0.5)) < 1.3 && Math.abs(p.y - RG.R - 4.1) < 0.6 && facing(ICE.p.x, ICE.p.y, ICE.p.z, 0.55);
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
