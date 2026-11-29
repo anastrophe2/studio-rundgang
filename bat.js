@@ -405,21 +405,23 @@ export function init(RG) {
   addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.03, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 2.6 },
     hold: h => { h.scale.setScalar(0.75); h.position.set(0, 0.8 * 0.75, 0); }, snd: v => sClang() });
   // Langschwert (eigenes Design: schlanke lange Klinge, goldenes Stichblatt, dunkelroter Griff) – bekommt man von Alex; doppelte Schlagkraft der Keule
-  const makeLong = () => {
+  const makeLong = () => {   // Griff 0,5 m, Klinge 3,8 m, Spitze an der Rückenseite
+    const GL = 0.5, BL = 3.8, BW = 0.056;
     const g = new T.Group(), steel = mat(0xdfe4ea, 0.2, 0.9), spine = mat(0x8c939b, 0.35, 0.8), gold = mat(0xc9a03a, 0.3, 0.9), wrap = mat(0x5a1414, 0.7), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-    add(new T.CylinderGeometry(0.02, 0.02, 0.03, 12), gold, 0, 0.015, 0);                         // Endkappe
-    add(new T.CylinderGeometry(0.017, 0.019, 0.42, 10), wrap, 0, 0.24, 0);                        // Griff
-    for (let i = 0; i < 7; i++) add(new T.TorusGeometry(0.019, 0.003, 6, 12), gold, 0, 0.07 + i * 0.055, 0).rotation.x = Math.PI / 2;
-    add(new T.CylinderGeometry(0.075, 0.075, 0.014, 8), gold, 0, 0.46, 0);                        // Stichblatt (achteckig)
-    const sh = new T.Shape(); sh.moveTo(-0.019, 0); sh.lineTo(0.019, 0); sh.lineTo(0.016, 1.75); sh.quadraticCurveTo(0.012, 1.86, -0.019, 1.93); sh.lineTo(-0.019, 0);
-    const bg = new T.ExtrudeGeometry(sh, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }); bg.translate(0, 0, -0.004);
-    add(bg, steel, 0, 0.47, 0);                                                                    // Klinge
-    add(new T.BoxGeometry(0.006, 1.8, 0.013), spine, -0.018, 0.47 + 0.9, 0);                     // Rücken
+    add(new T.CylinderGeometry(0.024, 0.024, 0.035, 12), gold, 0, 0.0175, 0);                      // Endkappe
+    add(new T.CylinderGeometry(0.019, 0.021, GL, 10), wrap, 0, 0.035 + GL / 2, 0);                  // Griff
+    for (let i = 0; i < 9; i++) add(new T.TorusGeometry(0.021, 0.003, 6, 12), gold, 0, 0.08 + i * (GL - 0.07) / 8, 0).rotation.x = Math.PI / 2;
+    const yG = 0.035 + GL; add(new T.CylinderGeometry(0.085, 0.085, 0.016, 8), gold, 0, yG + 0.008, 0);   // Stichblatt
+    const sh = new T.Shape(), hw = BW / 2;
+    sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw * 0.8, BL - 0.42); sh.quadraticCurveTo(hw * 0.5, BL - 0.1, -hw, BL); sh.lineTo(-hw, 0);   // Schneide rechts, Spitze am Rücken (links)
+    const bg = new T.ExtrudeGeometry(sh, { depth: 0.009, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 10 }); bg.translate(0, 0, -0.0045);
+    add(bg, steel, 0, yG + 0.016, 0);
+    add(new T.BoxGeometry(0.007, BL - 0.1, 0.014), spine, -hw + 0.0035, yG + 0.016 + (BL - 0.1) / 2, 0);   // Rücken
     return g;
   };
-  const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -1.2; g.add(b); return g; };
-  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.025, startOff: true, swing: { pw: 2, reach: 3.0 },
-    hold: h => { h.scale.setScalar(0.6); h.position.set(0, 1.2 * 0.6, 0); }, snd: v => sClang() });
+  const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -2.2; g.add(b); return g; };
+  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.03, startOff: true, swing: { pw: 2, reach: 4.5 },
+    hold: h => { h.scale.setScalar(0.6); h.position.set(0, 2.2 * 0.6, 0); }, snd: v => sClang() });
   // Mikrofon auf Alex' Schreibtisch (klassisches dynamisches Mikro, ohne Marke) – nur werfen
   const makeMic = () => {
     const g = new T.Group(), body = mat(0x2b2e32, 0.45, 0.5), metal = mat(0xc4c8cc, 0.3, 0.85), meshM = mat(0x8e9398, 0.5, 0.7), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
