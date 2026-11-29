@@ -1328,6 +1328,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     wood = base * (0.86 + 0.24 * g);
     float j = min(min(v, 1.0 - v) * 0.07, min(u, 1.0 - u) * 0.42); wood *= mix(0.45, 1.0, smoothstep(0.0, 0.0018, j));
   }
+  { float wear = smoothstep(0.55, 0.85, rgN(bp * 0.45)) * 0.10; wood = mix(wood, wood * 1.25 + 0.012, wear);   // abgelaufene Stellen
+    float st = smoothstep(0.78, 0.92, rgN(bp * 1.7 + 13.0)) * 0.22; wood *= 1.0 - st;                         // Flecken
+    vec2 sr = bp * vec2(9.0, 1.3); float sc = smoothstep(0.985, 1.0, rgN(sr + 5.0)) * smoothstep(0.9, 1.0, rgN(bp * 0.8)); wood = mix(wood, wood * 1.5, sc * 0.6);   // Kratzer
+  }
   diffuseColor.rgb *= wood; }`);
     };
     m.customProgramCacheKey = () => 'herring'; m.needsUpdate = true;
@@ -1361,6 +1365,11 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   if (z == 2) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h); vec2 f = fract(p / 0.2); float g = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.2;
     diffuseColor.rgb = mix(vec3(0.62), vec3(0.93), smoothstep(0.0012, 0.0022, g)); }
   if (skirt) diffuseColor.rgb = vec3(0.82) * (fh > 0.066 ? 0.6 : 1.0);   // Fußleiste
+  if (abs(n.y) < 0.5 && !skirt && z != 2) { vec2 wp = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
+    float grime = (1.0 - smoothstep(0.07, 0.45, fh)) * 0.10 * (0.5 + rgN(wp * 3.0));          // Schmutz unten an der Wand
+    float smud = smoothstep(0.72, 0.95, rgN(wp * 1.3 + 7.0)) * 0.06;                           // Flecken, Abriebe
+    float hand = smoothstep(0.8, 0.98, rgN(wp * vec2(4.0, 2.0) + 3.0)) * (smoothstep(0.8, 1.0, fh) - smoothstep(1.3, 1.6, fh)) * 0.07;   // Griffhöhe
+    diffuseColor.rgb *= 1.0 - grime - smud - hand; }
 }`);
     };
     m.customProgramCacheKey = () => 'wallzones'; m.needsUpdate = true;
@@ -1952,7 +1961,61 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     bus.wet.gain.cancelScheduledValues(t); bus.wet.gain.setTargetAtTime(0, t, 0.03);
     setTimeout(() => { if (revKey !== key) return; bus.conv.buffer = makeIR(cfg[0]); bus.wet.gain.setTargetAtTime(cfg[1], ac.currentTime, 0.08); }, 120);
   }
-  function realTick(dt) { skyTick(dt); stepTick(dt); revTick(dt); }
+  function realTick(dt) { skyTick(dt); stepTick(dt); revTick(dt); real2Tick(dt); }
+  /* ---------- 29.11. (2): Augenanpassung, Raum-Spiegelungen, Gebrauchsspuren, Kamera-Wippen, Filmkorn/Vignette ---------- */
+  // Belichtung passt sich wie das Auge an (drinnen/draußen, Tag/Nacht); Tone Mapping ACES bleibt, etwas weicher belichtet
+  const R0 = RG.renderer; let expo = 0.9;
+  function exposureTick(dt) {
+    const p = cam.position, inB = p.x > BLD.x0 && p.x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1, w = RG.wxNow || { day: 1, cloud: 0.3 };
+    const tgt = inB ? (0.82 + 0.3 * (1 - w.day)) : (0.95 + 0.12 * w.cloud + 0.4 * (1 - w.day));
+    const k = tgt > expo ? 0.55 : 1.4;   // ins Dunkle: langsam öffnen (~2 s), ins Helle: schneller schließen
+    expo += (tgt - expo) * (1 - Math.exp(-k * dt)); R0.toneMappingExposure = expo;
+  }
+  // Spiegelungen: beim Raumwechsel wird der aktuelle Raum einmal als Umgebung aufgenommen (Boden, Glas, Lack spiegeln den echten Raum)
+  let probeKey = '', probeT = 0, probeEnv = null, roomEnvTex = null;
+  const cubeRT = new T.WebGLCubeRenderTarget(RG.touch ? 64 : 128, { type: T.HalfFloatType }), cubeCam = new T.CubeCamera(0.1, 60, cubeRT), pmrem = new T.PMREMGenerator(R0);
+  function probeTick(dt) {
+    if ((probeT += dt) < 0.4 || !envOk) return; probeT = 0;
+    if (!roomEnvTex) roomEnvTex = scene.environment;
+    const p = cam.position, x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG', inB = x > BLD.x0 && x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
+    const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null;
+    const key = !inB ? 'out' : r ? r.id : fl, wk = Math.round(((RG.wxNow && RG.wxNow.day) || 1) * 4);
+    if (key + wk === probeKey) return; probeKey = key + wk;
+    const c = r ? RG.b2t((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.z + 1.4) : p.clone();
+    const hid = []; scene.traverse(o => { if (o.visible && (o === sky || o.isPoints || o.isLineSegments || o === hand || o === hand2 || o === xbHold)) { hid.push(o); o.visible = false; } });
+    if (!inB) hid.forEach(o => { if (o === sky) o.visible = true; });
+    const env0 = scene.environment; scene.environment = roomEnvTex; cubeCam.position.copy(c);
+    const fxOn = RG.fx && RG.fx.on; if (RG.fx) RG.fx.on = false;
+    try { cubeCam.update(R0, scene); } finally { if (RG.fx) RG.fx.on = fxOn; }
+    hid.forEach(o => o.visible = true);
+    if (probeEnv) probeEnv.dispose(); probeEnv = pmrem.fromCubemap(cubeRT.texture); scene.environment = probeEnv.texture;
+  }
+  // Glas: dünner, spiegelt stärker im flachen Winkel (Fresnel kommt aus dem Material)
+  each(/^Glas$/, m => { m.transparent = true; m.opacity = Math.min(m.opacity, 0.22); m.depthWrite = false; m.envMapIntensity = 1.6; m.roughness = 0.02; m.metalness = 0.0; });
+  // Kamera: leichtes Kopfwippen beim Gehen (nur beim Zeichnen versetzt)
+  let bobPh = 0, bobK = 0; const bobV = new T.Vector3();
+  function bobTick(dt) {
+    const sp = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) : 0, on = RG.active && !RG.drive && RG.onFloor && sp > 0.6;
+    bobK += ((on ? Math.min(1, sp / 3) : 0) - bobK) * Math.min(1, dt * 6); bobPh += dt * (4.2 + sp * 1.25);
+  }
+  { const orig = R0.render.bind(R0);
+    R0.render = (s, c) => {
+      if (s !== scene || c !== cam || bobK < 0.01 || RG.drive) return orig(s, c);
+      const run = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) > 4.5 : false, a = run ? 1.5 : 1;
+      bobV.set(Math.sin(bobPh) * 0.012 * a, Math.abs(Math.sin(bobPh)) * 0.022 * a - 0.011 * a, 0).multiplyScalar(bobK).applyQuaternion(c.quaternion);
+      c.position.add(bobV); c.updateMatrixWorld();
+      try { orig(s, c); } finally { c.position.sub(bobV); c.updateMatrixWorld(); }
+    }; }
+  // Filmkorn + leichte Vignette (CSS-Ebene, kostet fast nichts)
+  { const v = document.createElement('div'); v.id = 'rgVig'; document.body.appendChild(v);
+    const gc = document.createElement('canvas'); gc.id = 'rgGrain'; gc.width = gc.height = 160; document.body.appendChild(gc);
+    const s = document.createElement('style'); s.textContent = '#rgVig{position:fixed;inset:0;pointer-events:none;z-index:9;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(0,0,0,.28) 100%)}#rgGrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9;opacity:.06;mix-blend-mode:overlay;image-rendering:pixelated}';
+    document.head.appendChild(s);
+    const gx = gc.getContext('2d'), img = gx.createImageData(160, 160); let gT = 0;
+    RG.grain = dt => { v.hidden = gc.hidden = !RG.active; if (!RG.active || (gT += dt) < 0.08) return; gT = 0; const d = img.data; for (let i = 0; i < d.length; i += 4) { const n = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = n; d[i + 3] = 255; } gx.putImageData(img, 0, 0); };
+  }
+  function real2Tick(dt) { exposureTick(dt); probeTick(dt); bobTick(dt); RG.grain(dt); }
+
   function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
