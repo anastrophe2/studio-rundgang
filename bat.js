@@ -1358,9 +1358,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
   if (abs(n.y) < 0.5) {
     // Fliesen: EG-WC und OG-Bad (Innenseiten)
-    if (bx > 2.60 && bx < 3.92 && by > 3.30 && by < 5.65 && h < 2.5) z = 2;                    // EG-Bad inkl. Ostwand
-    if (bx > -0.85 && bx < 2.62 && by > 3.30 && by < 5.65 && h < 2.5) z = 2;                   // Werkstatt (ehem. Bad) bis Höhe Bad-Decke
-    if (bx > 1.50 && bx < 3.92 && by > 3.50 && by < 5.65 && h > 4.1 && h < 6.65) z = 2;        // OG-Bad inkl. Ostwand
+    if (bx > 2.60 && bx < 3.92 && by > 3.42 && by < 5.65 && h < 2.5) z = 2;                    // EG-Bad innen (Flurseite der Wände nicht)
+    if (bx > -0.85 && bx < 2.62 && by > 3.42 && by < 5.65 && h < 2.5) z = 2;                   // Werkstatt innen bis Höhe Bad-Decke
+    if (bx > 1.60 && bx < 3.92 && by > 3.60 && by < 5.65 && h > 4.1 && h < 6.65) z = 2;        // OG-Bad innen (Küchenseite nicht)
     if (z == 0) {
       if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.3 && by < 0.5) z = 1;                 // Treppenhaus West
       if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5) z = 1;                   // Treppenhaus Ost
@@ -1441,7 +1441,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const VENT = RG.b2t(2.6, 4.55, 0); VENT.y = floorAt(VENT.x, 12, VENT.z);
   {
     const g = new T.Group(), grey = mat(0x9ea4aa, 0.45, 0.6), dk = mat(0x2c3034, 0.6, 0.4), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-    add(new T.BoxGeometry(1.4, 0.5, 1.0), dk, 0, -0.1, 0);                           // Sockel
+    add(new T.BoxGeometry(1.4, 0.22, 1.0), dk, 0, 0.11, 0);                          // Sockel (sitzt auf dem Dach, ragt nicht mehr nach innen durch)
     add(new T.BoxGeometry(1.25, 0.75, 0.85), grey, 0, 0.5, 0);                       // Gehäuse
     for (let i = 0; i < 7; i++) add(new T.BoxGeometry(0.9, 0.025, 0.02), dk, -0.05, 0.25 + i * 0.075, 0.43);   // Lamellen
     add(new T.CylinderGeometry(0.34, 0.34, 0.08, 28), dk, 0.1, 0.91, 0);             // Ventilator
@@ -2071,12 +2071,22 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   const mirrors = [];
   import('three/addons/objects/Reflector.js').then(({ Reflector }) => {
     each(/^Spiegel/, () => {});
-    scene.traverse(o => { if (!o.isMesh || !o.material || !/^Spiegel/.test(o.material.name || '') || o.userData.rgMirror) return; o.userData.rgMirror = true;
-      const b = new T.Box3().setFromObject(o), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()), nx = sz.x < sz.z, w = nx ? sz.z : sz.x;
-      let n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); const r1 = (RG.octW || RG.octree).rayIntersect(new T.Ray(c.clone().addScaledVector(n, 0.05), n)), r2 = (RG.octW || RG.octree).rayIntersect(new T.Ray(c.clone().addScaledVector(n, -0.05), n.clone().negate()));
-      if ((r2 ? r2.distance : 99) > (r1 ? r1.distance : 99)) n.negate();
+    const found = [];
+    scene.traverse(o => { if (!o.isMesh || !o.material || o.userData.rgMirror) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach((m, mi) => { if (!m || !/^Spiegel/.test(m.name || '')) return; o.userData.rgMirror = true;
+        const g = o.geometry, pos = g.attributes.position, idx = g.index, bb = new T.Box3(), v = new T.Vector3();
+        const groups = Array.isArray(o.material) ? g.groups.filter(gr => gr.materialIndex === mi) : [{ start: 0, count: idx ? idx.count : pos.count }];
+        for (const gr of groups) for (let i = gr.start; i < gr.start + gr.count; i++) { v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(o.matrixWorld); bb.expandByPoint(v); }
+        // zusammenhängende Spiegel trennen (zusammengefasste Objekte): grob über Abstand
+        found.push(bb); }); });
+    for (const b of found) {
+      const sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()), nx = sz.x < sz.z, w = nx ? sz.z : sz.x; if (w > 2.5 || sz.y < 0.2) continue;
+      let n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1);
+      const inR = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return !!RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
+      if (!inR(c.clone().addScaledVector(n, 0.3)) && inR(c.clone().addScaledVector(n, -0.3))) n.negate();   // Spiegel zeigt in den Raum
       const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: RG.touch ? 256 : 512, textureHeight: RG.touch ? 256 : 512, color: 0xcfd3d6 });
-      rf.position.copy(c).addScaledVector(n, (nx ? sz.x : sz.z) / 2 + 0.002); rf.lookAt(rf.position.clone().add(n)); rf.visible = false; rf.userData.noAO = true; scene.add(rf); mirrors.push(rf); });
+      rf.position.copy(c).addScaledVector(n, (nx ? sz.x : sz.z) / 2 + 0.002); rf.lookAt(rf.position.clone().add(n)); rf.visible = false; rf.userData.noAO = true; scene.add(rf); mirrors.push(rf); }
   }).catch(() => {});
   let mirT = 0; const mirRay = new T.Ray();
   function mirrorTick() { if ((mirT += 1 / 60) < 0.2) return; mirT = 0;
@@ -2378,7 +2388,38 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padDoor && doorNear && !bDoor.hidden) toggleDoor(); padDoor = b; }
   }
   RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
-  function real4Tick(dt) { doorTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
+  /* ---------- Kühlschrank (silber, Side-by-Side): Eisspender – 3 s lang schießen Eiswürfel raus ---------- */
+  each(/^Kühlschrank silber/, m => { m.metalness = 0.8; m.roughness = 0.28; });
+  const ICE = { p: RG.b2t(0.135, 1.24, 4.1 + 1.07), dir: new T.Vector3(0, 0, -1), t: 0, acc: 0, n: 0 };
+  const iceGeo = new T.BoxGeometry(0.024, 0.02, 0.024), iceMat = new T.MeshStandardMaterial({ color: 0xdff3ff, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 });
+  const iceIM = new T.InstancedMesh(iceGeo, iceMat, 200); iceIM.count = 0; iceIM.frustumCulled = false; iceIM.userData.noAO = true; scene.add(iceIM);
+  const cubes = []; const iceM4 = new T.Matrix4(), iceQ = new T.Quaternion(), iceS = new T.Vector3(1, 1, 1), iceE = new T.Euler();
+  const ICE_FLOOR = floorAt(ICE.p.x, ICE.p.y, ICE.p.z - 0.6);
+  const bIce = document.createElement('button'); bIce.id = 'rgIce'; bIce.hidden = true; document.body.appendChild(bIce);
+  { const s = document.createElement('style'); s.textContent = '#rgIce{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#3c8fb5;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgIce kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}'; document.head.appendChild(s); }
+  let iceNear = false, iceChk = 0, padIce = false;
+  const iceGo = () => { if (!iceNear) return; ICE.t = 3; if (ok()) { tone(90, 0.3, 0.03, 'sawtooth'); burst(3, 0.04, 'bandpass', 300, 1); } };
+  bIce.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); iceGo(); });
+  bIce.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); iceGo(); }, { passive: false });
+  bIce.addEventListener('mousedown', e => e.stopPropagation());
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && iceNear && !bIce.hidden) iceGo(); });
+  function iceTick(dt) {
+    if (ICE.t > 0) { ICE.t -= dt; ICE.acc += dt * 22;
+      while (ICE.acc >= 1) { ICE.acc -= 1; if (cubes.length >= 200) cubes.shift();
+        cubes.push({ p: ICE.p.clone(), v: ICE.dir.clone().multiplyScalar(2.2 + Math.random() * 1.6).add(new T.Vector3((Math.random() - 0.5) * 0.8, 0.6 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4)), r: new T.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6), w: new T.Vector3((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20), life: 12 });
+        if (ok() && Math.random() < 0.5) tone(2000 + Math.random() * 1500, 0.03, 0.012, 'triangle'); } }
+    for (let i = cubes.length - 1; i >= 0; i--) { const c = cubes[i]; c.life -= dt; if (c.life <= 0) { cubes.splice(i, 1); continue; }
+      if (c.v.lengthSq() > 1e-4 || c.p.y > ICE_FLOOR + 0.011) { c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.r.addScaledVector(c.w, dt);
+        if (c.p.y < ICE_FLOOR + 0.01) { c.p.y = ICE_FLOOR + 0.01; if (c.v.y < -1 && ok() && Math.random() < 0.3) tone(2600 + Math.random() * 1800, 0.025, 0.01, 'triangle'); c.v.y *= -0.3; c.v.x *= 0.6; c.v.z *= 0.6; c.w.multiplyScalar(0.5); if (Math.abs(c.v.y) < 0.3) { c.v.set(0, 0, 0); c.w.set(0, 0, 0); } } } }
+    iceIM.count = cubes.length;
+    cubes.forEach((c, i) => { iceQ.setFromEuler(iceE.set(c.r.x, c.r.y, c.r.z)); iceS.setScalar(Math.min(1, c.life / 2)); iceM4.compose(c.p, iceQ, iceS); iceIM.setMatrixAt(i, iceM4); });
+    iceIM.instanceMatrix.needsUpdate = true;
+    if ((iceChk += dt) > 0.12) { iceChk = 0; const p = RG.player.start; iceNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - ICE.p.x, p.z - (ICE.p.z - 0.5)) < 1.3 && Math.abs(p.y - RG.R - 4.1) < 0.6;
+      const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
+      bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
+    const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
+  }
+  function real4Tick(dt) { doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
