@@ -1250,15 +1250,29 @@ export function init(RG) {
       x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(x0, y0 + bh - 5, bw, 5);         // Kante unten dunkel
     }
   });
-  // Pflaster beige bis grau (20 × 10 cm, Fuge 4 mm), Kachel 0,8 × 0,4 m
-  const paveTex = canvasTex(1024, 512, (x, W, H) => {
-    x.fillStyle = '#6f6a62'; x.fillRect(0, 0, W, H);
-    const sw = W / 4, sh2 = H / 4, j = 5;
-    for (let r = 0; r < 4; r++) for (let k = -1; k < 5; k++) {
-      const off = (r % 2) * sw / 2, x0 = k * sw + off + j / 2, y0 = r * sh2 + j / 2, bw = sw - j, bh = sh2 - j;
-      x.fillStyle = shade(['#b9ae99', '#a59d90', '#c3b8a3', '#9b968d', '#afa696', '#8f8b84'][Math.floor(Math.random() * 6)], rnd(-0.04, 0.03)); x.fillRect(x0, y0, bw, bh);
-      for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,35,30' : '255,250,240'},${rnd(0.03, 0.08)})`; x.fillRect(x0 + rnd(0, bw), y0 + rnd(0, bh), rnd(1, 4), rnd(1, 4)); }
-      x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(x0, y0, bw, 3); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(x0, y0 + bh - 3, bw, 3);
+  // Kopfsteinpflaster („Hubbelstraße“): unregelmäßige, gewölbte Natursteine beige bis grau, ca. 10–13 cm, Kachel 1 × 1 m
+  const paveTex = canvasTex(1024, 1024, (x, W, H) => {
+    x.fillStyle = '#8c8475'; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,36,30' : '150,140,120'},${rnd(0.1, 0.3)})`; x.fillRect(rnd(0, W), rnd(0, H), rnd(1, 3), rnd(1, 3)); }   // Fugensand
+    const rows = 7, cols = 7, ch = H / rows, cw = W / cols;
+    const stone = (cx, cy, rx, ry, rot, col) => {
+      for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) {
+        const X = cx + ox, Y = cy + oy; if (X < -rx * 2 || X > W + rx * 2 || Y < -ry * 2 || Y > H + ry * 2) continue;
+        x.save(); x.translate(X, Y); x.rotate(rot); x.beginPath();
+        const n = 9; for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, rr = 1 + Math.sin(a * 3 + cx) * 0.06 + Math.cos(a * 2 + cy) * 0.05; const px = Math.cos(a) * rx * rr, py = Math.sin(a) * ry * rr; k ? x.lineTo(px, py) : x.moveTo(px, py); }
+        x.closePath();
+        const g = x.createRadialGradient(-rx * 0.3, -ry * 0.35, 1, 0, 0, Math.max(rx, ry) * 1.1);
+        const c = new T.Color(col); const hi = c.clone().offsetHSL(0, 0, 0.07), lo = c.clone().offsetHSL(0, 0, -0.08);
+        g.addColorStop(0, '#' + hi.getHexString()); g.addColorStop(0.55, col); g.addColorStop(1, '#' + lo.getHexString());
+        x.fillStyle = g; x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(40,35,28,.22)'; x.stroke();
+        for (let k = 0; k < 14; k++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '30,28,25' : '255,250,240'},${rnd(0.04, 0.1)})`; x.fillRect(rnd(-rx * 0.7, rx * 0.6), rnd(-ry * 0.7, ry * 0.6), rnd(1, 4), rnd(1, 3)); }
+        x.restore();
+      }
+    };
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      const cx = (k + 0.5 + (r % 2) * 0.5) * cw + rnd(-cw * 0.08, cw * 0.08), cy = (r + 0.5) * ch + rnd(-ch * 0.08, ch * 0.08);
+      const col = shade(['#a89c86', '#968f83', '#b5a991', '#8a857c', '#9f9580', '#7f7a72', '#b0a48c'][Math.floor(Math.random() * 7)], rnd(-0.05, 0.03));
+      stone(cx, cy, cw * rnd(0.44, 0.5), ch * rnd(0.43, 0.49), rnd(-0.4, 0.4), col);
     }
   });
   // Parkett (Dielen 14 cm × 1,2 m, versetzt), Kachel 1,2 × 0,84 m
@@ -1288,7 +1302,7 @@ export function init(RG) {
   const mats = new Map(); scene.traverse(o => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && m.name) { if (!mats.has(m.name)) mats.set(m.name, []); mats.get(m.name).push(m); } });
   const each = (re, fn) => { for (const [n, list] of mats) if (re.test(n)) new Set(list).forEach(fn); };
   each(/^Klinker/, m => triplanar(m, brickTex, new T.Vector2(1 / 0.5, 1 / 0.486)));
-  each(/^Asphalt/, m => triplanar(m, paveTex, new T.Vector2(1 / 0.8, 1 / 0.4)));
+  each(/^Asphalt/, m => { triplanar(m, paveTex, new T.Vector2(1, 1)); m.roughness = 0.9; });
   each(/^Parkett/, m => { triplanar(m, parkTex, new T.Vector2(1 / 1.2, 1 / 0.84)); m.roughness = 0.45; });
   // Lack, Chrom, Glas: glänzend (für die Umgebungs-Spiegelung)
   each(/^Autolack schwarz/, m => { m.metalness = 0.35; m.roughness = 0.22; });
