@@ -62,12 +62,13 @@ export function init(RG) {
   const unlock = () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); decodeAll(); } catch (e) {} };
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
   const ok = () => sndOn() && ac && ac.state === 'running';
+  const bus = {}; const OUTB = () => { if (!bus.in) { bus.in = ac.createGain(); bus.in.connect(ac.destination); bus.conv = ac.createConvolver(); bus.wet = ac.createGain(); bus.wet.gain.value = 0; bus.in.connect(bus.conv).connect(bus.wet).connect(ac.destination); } return bus.in; };   // alle Sounds -> trocken + Raumhall
   let nb = null; const noise = () => { if (nb) return nb; const n = ac.sampleRate; nb = ac.createBuffer(1, n, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return nb; };
   const burst = (dur, vol, type, f, q = 1, t0 = 0) => { const t = ac.currentTime + t0, s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
     s.buffer = noise(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(fl).connect(g).connect(ac.destination); s.start(t, Math.random() * 0.5, dur + 0.05); return fl; };
+    s.connect(fl).connect(g).connect(OUTB()); s.start(t, Math.random() * 0.5, dur + 0.05); return fl; };
   const tone = (f, dur, vol, type = 'triangle', t0 = 0) => { const t = ac.currentTime + t0, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05); };
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(OUTB()); o.start(t); o.stop(t + dur + 0.05); };
   const sWhoosh = () => { if (!ok()) return; const f = burst(0.22, 0.12, 'bandpass', 500, 0.8); f.frequency.exponentialRampToValueAtTime(2200, ac.currentTime + 0.2); };
   const sClang = () => { if (!ok()) return; burst(0.12, 0.35, 'bandpass', 900, 0.7); [317, 523, 781, 1140].forEach((f, i) => tone(f * (0.95 + Math.random() * 0.1), 0.35 + i * 0.1, 0.06, 'triangle')); burst(0.25, 0.15, 'lowpass', 300, 1); };
   const sGlass = () => { if (!ok()) return; burst(0.7, 0.3, 'highpass', 3500, 0.7); for (let i = 0; i < 9; i++) tone(2500 + Math.random() * 4000, 0.12 + Math.random() * 0.2, 0.025, 'sine', Math.random() * 0.45); };
@@ -85,7 +86,7 @@ export function init(RG) {
     if (VOICE_OFF && (Array.isArray(names) ? names.every(isVoice) : isVoice(names))) return false;
     const n = Array.isArray(names) ? names[Math.random() * names.length | 0] : names, b = SFX[n];
     if (!b || b === 'pending') return false;
-    const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol; src.buffer = b; src.connect(g).connect(ac.destination); src.start(); return true;
+    const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol; src.buffer = b; src.connect(g).connect(OUTB()); src.start(); return true;
   };
   // Menü-Sound: Ansprechen, OK/Start im Coin-Spiel, Knöpfe im Startmenü
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#rgTalk, #rgCard button, #start button, #go')) play('menu'); }, true);
@@ -368,7 +369,7 @@ export function init(RG) {
     const pre = ac.createGain(), ws = ac.createWaveShaper(), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), g = ac.createGain();
     pre.gain.value = 0.6; ws.curve = distCurve; ws.oversample = '2x'; hp.type = 'highpass'; hp.frequency.value = 70; lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.9;
     const dur = 1.2 + v * 0.8; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * Math.max(0.4, v), t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    pre.connect(ws).connect(hp).connect(lp).connect(g).connect(ac.destination);
+    pre.connect(ws).connect(hp).connect(lp).connect(g).connect(OUTB());
     for (const f of [82.4, 123.5, 164.8]) for (const dt_ of [-4, 4]) {
       const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.detune.value = dt_;
       if (v > 0.6) o.frequency.exponentialRampToValueAtTime(f * 0.45, t + dur);
@@ -701,8 +702,8 @@ export function init(RG) {
   /* Motor + Reifen */
   let eng = null;
   const engStart = () => { if (!ac || !sndOn() || eng) return; const o1 = ac.createOscillator(), o2 = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
-    o1.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.value = 0.0001; o1.connect(lp); o2.connect(lp); lp.connect(g).connect(ac.destination); o1.start(); o2.start();
-    const ns = ac.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 3; const sg = ac.createGain(); sg.gain.value = 0; ns.connect(bp).connect(sg).connect(ac.destination); ns.start();
+    o1.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.value = 0.0001; o1.connect(lp); o2.connect(lp); lp.connect(g).connect(OUTB()); o1.start(); o2.start();
+    const ns = ac.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 3; const sg = ac.createGain(); sg.gain.value = 0; ns.connect(bp).connect(sg).connect(OUTB()); ns.start();
     eng = { o1, o2, lp, g, ns, sg }; };
   const engStop = () => { if (!eng) return; try { eng.o1.stop(); eng.o2.stop(); eng.ns.stop(); } catch (e) {} eng = null; };
 
@@ -1029,7 +1030,7 @@ export function init(RG) {
   function pqTalk() {
     if (!pqShown() || PQ.talking) return;
     const b = SFX.proq; if (!b || b === 'pending' || !ac) return;
-    if (sndOn()) { const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 1; src.buffer = b; src.connect(g).connect(ac.destination); src.start(); }
+    if (sndOn()) { const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 1; src.buffer = b; src.connect(g).connect(OUTB()); src.start(); }
     PQ.say(b);
   }
   bPq.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); pqTalk(); });
@@ -1156,7 +1157,7 @@ export function init(RG) {
   function worldTick(dt, now) {
     const date = WX.override && WX.override.date ? WX.override.date : new Date(), code = WX.override && WX.override.code != null ? WX.override.code : WX.code;
     const cloud = WX.override && WX.override.cloud != null ? WX.override.cloud : (code >= 3 && code !== 0 ? Math.max(WX.cloud, 0.7) : WX.cloud);
-    const s = sunPos(date), day = Math.min(1, Math.max(0, (s.el + 6) / 14)), dusk = Math.max(0, 1 - Math.abs(s.el - 1) / 7) * (1 - cloud * 0.7);
+    const s = sunPos(date), day = Math.min(1, Math.max(0, (s.el + 6) / 14)); RG.wxNow = { cloud, day: Math.min(1, Math.max(0, (s.el + 6) / 14)) }; const _d = 0, dusk = Math.max(0, 1 - Math.abs(s.el - 1) / 7) * (1 - cloud * 0.7);
     const wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95, snowy = (code >= 71 && code <= 77) || code === 85 || code === 86, storm = code >= 95;
     // Himmel
     tmpC.copy(base0.bg).lerp(skyCloud, Math.min(1, cloud * 0.8 + (wet ? 0.3 : 0))); tmpC.lerp(skyNight, 1 - day); tmpC.lerp(skyDusk, dusk * 0.45);
@@ -1198,7 +1199,7 @@ export function init(RG) {
     }
     // Regengeräusch (drinnen leiser)
     if (wet && ac && sndOn() && ac.state === 'running') {
-      if (!rainNode) { const n = ac.createBufferSource(); n.buffer = noise(); n.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800; const g = ac.createGain(); g.gain.value = 0; n.connect(f).connect(g).connect(ac.destination); n.start(); rainNode = { n, g, f }; }
+      if (!rainNode) { const n = ac.createBufferSource(); n.buffer = noise(); n.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800; const g = ac.createGain(); g.gain.value = 0; n.connect(f).connect(g).connect(OUTB()); n.start(); rainNode = { n, g, f }; }
       const cp = cam.position, inside = cp.x > BLD.x0 && cp.x < BLD.x1 && cp.z > BLD.z0 && cp.z < BLD.z1;
       rainNode.g.gain.value += ((inside ? 0.015 : 0.05) - rainNode.g.gain.value) * Math.min(1, dt * 2); rainNode.f.frequency.value = inside ? 700 : 1800;
     } else if (rainNode) { try { rainNode.n.stop(); } catch (e) {} rainNode = null; }
@@ -1351,6 +1352,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
     }
   }
+  float fh = h < 3.0 ? h : h - 4.1; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z != 2;
   if (z == 1) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
     float nn = rgN(p * 3.0) * 0.5 + rgN(p * 11.0) * 0.3 + rgN(p * 37.0) * 0.2;
     vec3 c = vec3(0.235) * (0.86 + 0.24 * nn);
@@ -1358,6 +1360,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     diffuseColor.rgb = c; }
   if (z == 2) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h); vec2 f = fract(p / 0.2); float g = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.2;
     diffuseColor.rgb = mix(vec3(0.62), vec3(0.93), smoothstep(0.0012, 0.0022, g)); }
+  if (skirt) diffuseColor.rgb = vec3(0.82) * (fh > 0.066 ? 0.6 : 1.0);   // Fußleiste
 }`);
     };
     m.customProgramCacheKey = () => 'wallzones'; m.needsUpdate = true;
@@ -1365,7 +1368,6 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const mats = new Map(); scene.traverse(o => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && m.name) { if (!mats.has(m.name)) mats.set(m.name, []); mats.get(m.name).push(m); } });
   const each = (re, fn) => { for (const [n, list] of mats) if (re.test(n)) new Set(list).forEach(fn); };
   each(/^Klinker/, m => triplanar(m, brickTex, new T.Vector2(1 / 0.5, 1 / 0.486)));
-  each(/^Asphalt/, m => { triplanar(m, paveTex, new T.Vector2(1, 1)); m.roughness = 0.9; });
   each(/^Parkett/, m => herringbone(m));
   each(/^(Bestand Mauerwerk|Innenwand)/, m => wallZones(m));
   // Lack, Chrom, Glas: glänzend (für die Umgebungs-Spiegelung)
@@ -1431,7 +1433,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (!ventSrc) {
       ventSrc = ac.createBufferSource(); ventSrc.buffer = noise(); ventSrc.loop = true;
       const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; const bp = ac.createBiquadFilter(); bp.type = 'peaking'; bp.frequency.value = 180; bp.gain.value = 9;
-      ventG = ac.createGain(); ventG.gain.value = 0; ventSrc.connect(lp).connect(bp).connect(ventG).connect(ac.destination); ventSrc.start();
+      ventG = ac.createGain(); ventG.gain.value = 0; ventSrc.connect(lp).connect(bp).connect(ventG).connect(OUTB()); ventSrc.start();
       const hum = ac.createOscillator(), hg = ac.createGain(); hum.frequency.value = 100; hg.gain.value = 0.18; hum.connect(hg).connect(ventG); hum.start();
     }
     const d = RG.player.end.distanceTo(new T.Vector3(VENT.x, VENT.y + 0.5, VENT.z)), k = Math.max(0, 1 - d / 10);
@@ -1597,9 +1599,361 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
   addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: -0.4, y: 8.1, z: 0, yaw: 1.3, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
-  RG.extraReset = () => { hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
+  RG.extraReset = () => { if (SK.on) skOff(true); skHome(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
-  function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); }
+  /* ---------- Rasen hinter dem Gebäude (Nordseite), sonst Pflaster ---------- */
+  const NWALL = (() => { const o = RG.b2t(-0.4, 14, 1), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(0, 0, 1))); return r ? 14 - r.distance : 6.0; })();
+  each(/^Asphalt/, m => {
+    m.color = new T.Color(0xffffff); m.roughness = 0.9;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.tTri = { value: paveTex }; sh.uniforms.uNW = { value: NWALL };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float uNW; varying vec3 vTriP;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec2 bp = vec2(vTriP.x, -vTriP.z);
+  if (bp.y > uNW + 0.02) {   // Rasen
+    float n1 = rgN(bp * 0.35), n2 = rgN(bp * 2.3), n3 = rgN(bp * 31.0), n4 = rgH(floor(bp * 140.0));
+    vec3 g = mix(vec3(0.075, 0.16, 0.035), vec3(0.16, 0.27, 0.06), n1 * 0.6 + n2 * 0.4);
+    g = mix(g, vec3(0.20, 0.25, 0.09), smoothstep(0.62, 0.9, n1) * 0.5);   // trockene Stellen
+    g *= 0.78 + 0.3 * n3 + 0.12 * (n4 - 0.5);
+    diffuseColor.rgb = g;
+  } else diffuseColor.rgb *= pow(texture2D(tTri, vec2(vTriP.x, -vTriP.z)).rgb, vec3(2.2));
+}`);
+    };
+    m.customProgramCacheKey = () => 'ground2'; m.needsUpdate = true;
+  });
+  /* ---------- Geister-Skateboard hinter dem Haus: fahren, Ollie, Kickflip, 360 Shove-it, Grinden ---------- */
+  const SKH = RG.b2t(1.1, NWALL + 2.5, 0); SKH.y = groundAt(SKH.x, SKH.z, 1);
+  const skB = new T.Group(), skDeck = new T.Group(); skB.add(skDeck); scene.add(skB);
+  {
+    const grip = mat(0x1b1c1e, 0.95), wood = mat(0xb8875a, 0.6), truck = mat(0xa9adb2, 0.35, 0.85), whl = mat(0xf0ead8, 0.5), add = (geo, m, x, y, z, p) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (p || skDeck).add(o); o.castShadow = true; return o; };
+    add(new T.BoxGeometry(0.205, 0.012, 0.56), wood, 0, 0.088, 0); add(new T.BoxGeometry(0.2, 0.002, 0.56), grip, 0, 0.095, 0);
+    for (const s of [-1, 1]) { const t = new T.Group(); t.position.set(0, 0.088, s * 0.28); t.rotation.x = s * 0.32; skDeck.add(t);
+      add(new T.CylinderGeometry(0.1025, 0.1025, 0.012, 20, 1, false, 0, Math.PI), wood, 0, 0, s * 0.05, t).rotation.y = s > 0 ? 0 : Math.PI;
+      add(new T.BoxGeometry(0.205, 0.012, 0.1), wood, 0, 0, s * 0.0, t); add(new T.BoxGeometry(0.2, 0.002, 0.1), grip, 0, 0.007, 0, t); }
+    for (const s of [-1, 1]) { add(new T.BoxGeometry(0.16, 0.018, 0.03), truck, 0, 0.045, s * 0.2); add(new T.BoxGeometry(0.04, 0.035, 0.04), truck, 0, 0.068, s * 0.2);
+      for (const w of [-1, 1]) add(new T.CylinderGeometry(0.027, 0.027, 0.032, 16), whl, w * 0.095, 0.027, s * 0.2).rotation.z = Math.PI / 2; }
+  }
+  // Grind-Rail und Ledge auf dem Rasen
+  const RAILS = [];
+  {
+    const steel = mat(0x8c939b, 0.3, 0.9), conc = mat(0x8a8780, 0.85), g = new T.Group();
+    const ra = RG.b2t(3.6, NWALL + 3.6, 0), rb = RG.b2t(8.6, NWALL + 3.6, 0), gy = groundAt(ra.x, ra.z, 1), RH = gy + 0.38;
+    const tube = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, ra.distanceTo(rb), 12), steel); tube.rotation.z = Math.PI / 2; tube.position.set((ra.x + rb.x) / 2, RH, ra.z); g.add(tube);
+    for (const x of [ra.x + 0.3, (ra.x + rb.x) / 2, rb.x - 0.3]) { const p = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.38, 8), steel); p.position.set(x, gy + 0.19, ra.z); g.add(p);
+      const f = new T.Mesh(new T.BoxGeometry(0.3, 0.02, 0.08), steel); f.position.set(x, gy + 0.01, ra.z); g.add(f); }
+    RAILS.push({ a: new T.Vector3(ra.x, RH + 0.02, ra.z), b: new T.Vector3(rb.x, RH + 0.02, rb.z), name: 'Rail' });
+    const l0 = RG.b2t(-8.4, NWALL + 3.0, 0), l1 = RG.b2t(-4.6, NWALL + 3.6, 0), ly = groundAt(l0.x, l0.z, 1), LT = ly + 0.42;
+    const box = new T.Mesh(new T.BoxGeometry(l1.x - l0.x, 0.42, Math.abs(l1.z - l0.z)), conc); box.position.set((l0.x + l1.x) / 2, ly + 0.21, (l0.z + l1.z) / 2); g.add(box);
+    for (const z of [l0.z, l1.z]) { const e = new T.Mesh(new T.BoxGeometry(l1.x - l0.x, 0.02, 0.02), steel); e.position.set(box.position.x, LT, z + (z === l0.z ? -0.01 : 0.01)); g.add(e);
+      RAILS.push({ a: new T.Vector3(l0.x, LT, z), b: new T.Vector3(l1.x, LT, z), name: 'Ledge' }); }
+    RAILS.ledge = { x0: l0.x, x1: l1.x, z0: Math.min(l0.z, l1.z), z1: Math.max(l0.z, l1.z), top: LT };
+    scene.add(g); addStatic(g);
+  }
+  const SK = { on: false, pos: new T.Vector3(), th: 0, v: 0, vy: 0, air: false, grind: null, flip: -1, shov: -1, done: [], apex: 0, slope: 0, prevJ: false, prevF: false, prevS: false, cam: new T.Vector3(), bail: 0 };
+  const skHome = () => { SK.pos.copy(SKH); SK.th = 0.6; SK.v = 0; SK.vy = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; placeBoard(0); };
+  const skFwd = th => new T.Vector3(-Math.sin(th), 0, -Math.cos(th));
+  function skGround(x, z, y) { let g = groundAt(x, z, y); const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
+  function placeBoard(pitch) {
+    skB.position.copy(SK.pos); skB.rotation.set(0, SK.th, 0); skB.rotateX(-pitch);
+    skDeck.rotation.set(0, SK.shov >= 0 ? SK.shov * Math.PI * 2 : 0, SK.flip >= 0 ? SK.flip * Math.PI * 2 : 0); skDeck.position.y = (SK.flip >= 0 ? Math.sin(SK.flip * Math.PI) * 0.12 : 0);
+  }
+  skHome();
+  const trickEl = document.createElement('div'); trickEl.id = 'rgTrick'; trickEl.hidden = true; document.body.appendChild(trickEl);
+  const bSk = document.createElement('button'); bSk.id = 'rgSk'; bSk.hidden = true; document.body.appendChild(bSk);
+  { const s = document.createElement('style'); s.textContent = '#rgTrick{position:fixed;left:50%;top:22%;transform:translateX(-50%);color:#fff;font:800 28px system-ui,sans-serif;letter-spacing:.02em;text-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none;z-index:15;text-align:center}#rgTrick small{display:block;font-size:14px;font-weight:600;opacity:.85}' +
+    '#rgSk{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#6a3fb5;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgSk.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgSk.on{left:auto;right:calc(20px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));bottom:auto;transform:none;min-height:40px}#rgSk kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}' +
+    'html.rgSkate #bRun{display:none}#bPush{right:calc(24px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(106,63,181,.45);border-color:#9b74e0;font-size:14px}#bFlip{right:calc(124px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}#bShov{right:calc(124px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}';
+    document.head.appendChild(s); }
+  let trickT = 0; const showTrick = (t, sub) => { trickEl.innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); trickEl.hidden = false; trickT = 1.6; };
+  const tb = (id, txt) => { const b = document.createElement('div'); b.className = 'tbtn'; b.id = id; b.textContent = txt; b.hidden = true; (document.getElementById('touch') || document.body).appendChild(b); return b; };
+  const bPush = tb('bPush', 'Anschieben'), bFlip = tb('bFlip', 'Kickflip'), bShov = tb('bShov', 'Shove-it');
+  let pushDown = false, tFlip = false, tShov = false;
+  bPush.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); pushDown = true; }, { passive: false });
+  bPush.addEventListener('touchend', e => { e.preventDefault(); pushDown = false; }, { passive: false });
+  bFlip.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); tFlip = true; }, { passive: false });
+  bShov.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); tShov = true; }, { passive: false });
+  let mFlip = false; addEventListener('mousedown', e => { if (SK.on && e.button === 0) mFlip = true; }, true);
+  // Rollgeräusch + Grind
+  let rollN = null;
+  function skSound(on, v, grind, grass) {
+    if (!ok()) { if (rollN) rollN.g.gain.value = 0; return; }
+    if (!rollN) { const s = ac.createBufferSource(); s.buffer = noise(); s.loop = true; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; const g = ac.createGain(); g.gain.value = 0;
+      const s2 = ac.createBufferSource(); s2.buffer = noise(); s2.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 4; const g2 = ac.createGain(); g2.gain.value = 0;
+      s.connect(lp).connect(g).connect(OUTB()); s2.connect(bp).connect(g2).connect(OUTB()); s.start(); s2.start(); rollN = { g, lp, g2 }; }
+    rollN.g.gain.value = on && !grind ? Math.min(0.2, v * 0.03) * (grass ? 0.35 : 1) : 0; rollN.lp.frequency.value = grass ? 250 : 380 + v * 60;
+    rollN.g2.gain.value = on && grind ? 0.1 : 0;
+  }
+  const sPop = () => { if (!ok()) return; burst(0.08, 0.5, 'bandpass', 900, 1.5); tone(260, 0.08, 0.06, 'triangle'); };
+  const sLand = v => { if (!ok()) return; burst(0.14, 0.45 * v, 'lowpass', 400, 1); burst(0.05, 0.25 * v, 'bandpass', 1800, 1.2); };
+  function skMount() {
+    if (SK.on || !RG.active || RG.drive) return;
+    buildWorldOct(); SK.on = true; SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -3.5).setY(SK.pos.y + 1.6);
+    RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
+    if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
+    document.documentElement.classList.add('rgSkate');
+    toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
+  }
+  function skOff(force) {
+    if (!SK.on) return; SK.on = false; RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
+    SK.pos.y = skGround(SK.pos.x, SK.pos.z, SK.pos.y + 0.5); placeBoard(0); skSound(false); document.documentElement.classList.remove('rgSkate');
+    if (force) return;
+    const r = new T.Vector3(Math.cos(SK.th), 0, -Math.sin(SK.th)), test = RG.player.clone(); let spot = null;
+    for (const d of [r.clone().multiplyScalar(0.6), r.clone().multiplyScalar(-0.6), skFwd(SK.th).multiplyScalar(-0.8), new T.Vector3()]) {
+      const p = SK.pos.clone().add(d); test.start.set(p.x, p.y + RG.R + 0.06, p.z); test.end.set(p.x, p.y + RG.H - RG.R + 0.06, p.z);
+      if (!RG.octW.capsuleIntersect(test) && !(RG.winOct && RG.winOct.capsuleIntersect(test))) { spot = p; break; } }
+    spot = spot || SK.pos.clone().setY(SK.pos.y + 0.5);
+    RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0); cam.rotation.set(0, SK.th, 0);
+  }
+  const skCap = new (RG.player.constructor)();
+  function skStep(dt) {
+    const k = RG.keys || {}, ip = RG.inp || {}, pi = RG.padIn, live = RG.active && !RG.frozen && !overT;
+    const gp = gp_(), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
+    let thr = 0, str = 0, J = false, F = false, S = false;
+    if (live) {
+      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (pushDown ? 1 : 0) : (ip.y || 0)) + (pi ? pi.y : 0) + bv(7) - bv(6);
+      str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
+      thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
+      J = !!(k.Space || ip.jump || (pi && pi.jump)); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
+    }
+    mFlip = tFlip = tShov = false;
+    const jP = J && !SK.prevJ, fP = F && !SK.prevF, sP = S && !SK.prevS; SK.prevJ = J; SK.prevF = F; SK.prevS = S;
+    const grass = -SK.pos.z > NWALL + 0.02 && !SK.air && SK.pos.y < 0.3;
+    if (SK.bail > 0) { SK.bail -= dt; thr = 0; }
+    let f = skFwd(SK.th);
+    if (SK.grind) {   // auf Rail/Ledge rutschen
+      const G = SK.grind, R = G.r, L = R.a.distanceTo(R.b);
+      G.s += G.dir * SK.v * dt; SK.v *= Math.exp(-0.35 * dt);
+      SK.pos.copy(R.a).lerp(R.b, G.s / L);
+      if (jP) { SK.grind = null; SK.air = true; SK.vy = 4.6; sPop(); }
+      else if (G.s < -0.05 || G.s > L + 0.05 || SK.v < 0.8) { SK.grind = null; SK.air = true; SK.vy = 0.8; }
+      if (!SK.grind) showTrick(G.trick, (G.s * 0 + Math.round(G.len * 10) / 10) + ' m');
+      else G.len += SK.v * dt;
+      if (Math.random() < 0.5) spray(SK.pos.clone().setY(SK.pos.y + 0.01), 0xffc060, 2, 1.5, 0.012);
+    } else {
+      if (!SK.air) {
+        SK.th -= str * (1.9 - Math.min(0.9, Math.abs(SK.v) / 10)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.5);
+        f = skFwd(SK.th);
+        const VM = grass ? 4.6 : 8.5;
+        if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
+        if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 5 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);
+        SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
+        const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
+        SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
+        if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8; SK.apex = SK.pos.y; SK.done = []; sPop(); }
+      } else { SK.th -= str * 1.2 * dt; f = skFwd(SK.th); }
+      const np = SK.pos.clone().addScaledVector(f, SK.v * dt);
+      // Wände
+      skCap.start.set(np.x, np.y + 0.45, np.z); skCap.end.set(np.x, np.y + 1.05, np.z); skCap.radius = 0.25;
+      for (const oc of [RG.octW, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(skCap); if (r && Math.abs(r.normal.y) < 0.6) { np.addScaledVector(r.normal, r.depth); skCap.translate(r.normal.clone().multiplyScalar(r.depth)); const into = -f.dot(r.normal); if (into > 0.3) { if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= into > 0.8 ? -0.2 : 0.5; } } }
+      SK.pos.x = np.x; SK.pos.z = np.z;
+      const g = skGround(SK.pos.x, SK.pos.z, SK.pos.y);
+      if (!SK.air) {
+        if (g < SK.pos.y - 0.3) { SK.air = true; SK.vy = Math.max(0, SK.v * SK.slope); SK.apex = SK.pos.y; SK.done = []; }   // Kante/Rampe: abheben
+        else SK.pos.y += (g - SK.pos.y) * Math.min(1, 25 * dt);
+      }
+      if (SK.air) {
+        SK.vy -= 12 * dt; SK.pos.y += SK.vy * dt; SK.apex = Math.max(SK.apex, SK.pos.y);
+        if (fP && SK.flip < 0) SK.flip = 0; if (sP && SK.shov < 0) SK.shov = 0;
+        // Grind fangen
+        if (SK.vy < 1) for (const R of RAILS) {
+          const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.clone().divideScalar(L), t = Math.max(0, Math.min(L, SK.pos.clone().sub(R.a).dot(u))), q = R.a.clone().addScaledVector(u, t);
+          const al = f.x * u.x + f.z * u.z;
+          if (Math.hypot(q.x - SK.pos.x, q.z - SK.pos.z) < 0.32 && SK.pos.y - q.y > -0.25 && SK.pos.y - q.y < 0.45 && Math.abs(al) > 0.5 && t > 0.05 && t < L - 0.05 && SK.flip < 0 && SK.shov < 0) {
+            SK.grind = { r: R, s: t, dir: Math.sign(al), len: 0, trick: R.name === 'Rail' ? '50-50 Grind' : 'Ledge-Grind' + (SK.done.length ? ' + ' + SK.done.join(' + ') : '') };
+            SK.th = Math.atan2(-u.x * Math.sign(al), -u.z * Math.sign(al)); SK.v = Math.max(2.8, Math.abs(SK.v) * Math.abs(al)); SK.air = false; SK.vy = 0; sLand(0.5); break;
+          }
+        }
+        if (!SK.grind && SK.pos.y <= g) {   // Landung
+          const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
+          const bad = (SK.flip >= 0 && SK.flip < 0.82) || (SK.shov >= 0 && SK.shov < 0.82);
+          if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
+          else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
+            const name = t.includes('Kickflip') && t.includes('360 Shove-it') ? 'Tre Flip' : t.length ? t.join(' + ') : (drop > 0.5 ? 'Ollie' : '');
+            if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); }
+          SK.flip = SK.shov = -1;
+          if (drop > 2.0) hurt(20);
+        }
+      }
+      if (SK.flip >= 0 && SK.air) { SK.flip += dt / 0.42; if (SK.flip >= 1) { SK.flip = -1; SK.done.push('Kickflip'); } }
+      if (SK.shov >= 0 && SK.air) { SK.shov += dt / 0.45; if (SK.shov >= 1) { SK.shov = -1; SK.done.push('360 Shove-it'); } }
+    }
+    if (SK.pos.y < -5) { skHome(); }
+    placeBoard(SK.air || SK.grind ? 0 : Math.atan(SK.slope));
+    RG.player.start.set(SK.pos.x, SK.pos.y + RG.R + 0.15, SK.pos.z); RG.player.end.set(SK.pos.x, SK.pos.y + RG.H - RG.R + 0.15, SK.pos.z); RG.vel.set(0, 0, 0);
+    // Verfolgerkamera
+    const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
+    offYaw = Math.max(-Math.PI, Math.min(Math.PI, offYaw + dY)); offPitch = Math.max(-0.35, Math.min(0.5, offPitch + dP)); if (Math.abs(SK.v) > 1.5) offYaw *= Math.exp(-1.5 * dt);
+    const yw = SK.th + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
+    const tgt = SK.pos.clone().setY(SK.pos.y + 0.55), want = SK.pos.clone().setY(SK.pos.y + 1.55 - offPitch * 2).addScaledVector(back, 3.4);
+    SK.cam.lerp(want, 1 - Math.exp(-8 * dt));
+    const dir = SK.cam.clone().sub(tgt), L = dir.length(); dir.normalize(); const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
+    cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.4, hit.distance - 0.25)) : SK.cam);
+    cam.lookAt(tgt); lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
+    skSound(true, Math.abs(SK.v), !!SK.grind, grass);
+  }
+  let skChk = 0, skNear = false, padSk = false;
+  const skKey = () => { if (SK.on) { skOff(false); return true; } if (skNear) { skMount(); return true; } return false; };
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && (SK.on || (skNear && bPick.hidden && bCar.hidden))) { e.stopImmediatePropagation(); skKey(); } }, true);
+  bSk.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); skKey(); });
+  bSk.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); skKey(); }, { passive: false });
+  bSk.addEventListener('mousedown', e => e.stopPropagation());
+  function skTick(dt) {
+    if ((trickT -= dt) <= 0) trickEl.hidden = true;
+    if ((skChk += dt) > 0.12) {
+      skChk = 0; const p = RG.player.start, feet = p.y - RG.R;
+      skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8;
+      bSk.hidden = !(SK.on || skNear) || (!SK.on && (!bPick.hidden || !bCar.hidden)); bSk.classList.toggle('on', SK.on);
+      bSk.innerHTML = (SK.on ? 'Absteigen' : 'Skateboard fahren') + (RG.touch ? '' : '<kbd>E</kbd>');
+      const tOn = SK.on && RG.touch; bPush.hidden = bFlip.hidden = bShov.hidden = !tOn; if (!tOn) pushDown = false;
+      const bj = document.getElementById('bJump'); if (bj && SK.on) bj.textContent = 'Ollie'; else if (bj && !RG.drive && bj.textContent === 'Ollie') bj.textContent = 'Springen';
+    }
+    if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }
+  }
+  RG.skate = { SK, mount: skMount, off: skOff, RAILS, NWALL };
+  /* ---------- Realismus 29.11.: Himmel, Bäume, Zaun, Fußleisten, Steckdosen, Heizkörper, AO + Glühen, Schritte + Raumhall ---------- */
+  // Himmel als Kuppel (Verlauf + Wolken), weiter Boden bis zum Horizont
+  const skyMat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
+    uniforms: { uH: { value: new T.Color() }, uZ: { value: new T.Color() }, uC: { value: 0.3 }, uD: { value: 1 }, uT: { value: 0 } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: 'uniform vec3 uH; uniform vec3 uZ; uniform float uC; uniform float uD; uniform float uT; varying vec3 vP;' + GL_NOISE + `
+void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
+  vec3 c = mix(uH, uZ, pow(e, 0.55));
+  vec2 q = d.xz / (d.y + 0.12) * 1.6 + vec2(uT * 0.004, uT * 0.0015);
+  float n = rgN(q) * 0.55 + rgN(q * 2.3) * 0.28 + rgN(q * 5.1) * 0.17;
+  float cov = smoothstep(1.0 - uC * 0.95, 1.05 - uC * 0.6, n) * smoothstep(0.0, 0.18, d.y);
+  vec3 cloudC = mix(uH * 0.55, vec3(1.0), uD * 0.85) * (0.75 + 0.25 * n);
+  c = mix(c, cloudC, cov * 0.9);
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}` });
+  const sky = new T.Mesh(new T.SphereGeometry(250, 32, 16), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+  const farG = new T.Mesh(new T.RingGeometry(30, 280, 48, 1), new T.MeshStandardMaterial({ color: 0x46563a, roughness: 1 })); farG.rotation.x = -Math.PI / 2; farG.position.y = -0.04; farG.receiveShadow = true; scene.add(farG);
+  const zen = new T.Color();
+  function skyTick(dt) {
+    const bg = scene.background && scene.background.isColor ? scene.background : new T.Color(0xbfc9d1), w = RG.wxNow || { cloud: 0.3, day: 1 };
+    skyMat.uniforms.uH.value.copy(bg); zen.copy(bg).offsetHSL(0.03, 0.12, -0.12); zen.lerp(new T.Color(0x3d6fb0), 0.35 * w.day * (1 - w.cloud)); skyMat.uniforms.uZ.value.copy(zen);
+    skyMat.uniforms.uC.value = Math.max(0.15, w.cloud); skyMat.uniforms.uD.value = w.day; skyMat.uniforms.uT.value += dt;
+    sky.position.copy(cam.position);
+    farG.material.color.setRGB(0.28, 0.34, 0.22).multiplyScalar(0.35 + 0.65 * w.day);
+  }
+  // Bäume (Laubbäume im Spätherbst + ein paar Kiefern) und Doppelstabmattenzaun hinter dem Grundstück
+  {
+    const bark = mat(0x4a3a2c, 0.95), leafA = mat(0x5d6b2e, 0.9), leafB = mat(0x8a6a2a, 0.9), pine = mat(0x2e4a2c, 0.9), trunks = new T.Group();
+    const tree = (bx, by, s, kind) => {
+      const p = RG.b2t(bx, by, 0); p.y = groundAt(p.x, p.z, 2); const g = new T.Group(); g.position.copy(p);
+      const tr = new T.Mesh(new T.CylinderGeometry(0.12 * s, 0.2 * s, 3.2 * s, 8), bark); tr.position.y = 1.6 * s; tr.castShadow = true; trunks.add(tr.clone()); trunks.children[trunks.children.length - 1].position.add(p);
+      g.add(tr);
+      if (kind === 'pine') for (let i = 0; i < 4; i++) { const c = new T.Mesh(new T.ConeGeometry((1.7 - i * 0.35) * s, 2.0 * s, 9), pine); c.position.y = (2.4 + i * 1.15) * s; c.castShadow = true; g.add(c); }
+      else for (let i = 0; i < 6; i++) { const c = new T.Mesh(new T.IcosahedronGeometry((0.9 + Math.random() * 0.7) * s, 1), Math.random() < 0.45 ? leafB : leafA); c.position.set((Math.random() - 0.5) * 2.2 * s, (3.6 + Math.random() * 1.6) * s, (Math.random() - 0.5) * 2.2 * s); c.scale.y = 0.8; c.castShadow = true; g.add(c);
+        const br = new T.Mesh(new T.CylinderGeometry(0.04 * s, 0.07 * s, 1.6 * s, 5), bark); br.position.set(c.position.x * 0.5, c.position.y - 0.9 * s, c.position.z * 0.5); br.lookAt(c.position.clone().add(new T.Vector3(0, 10, 0))); g.add(br); }
+      g.rotation.y = Math.random() * 6.28; scene.add(g);
+    };
+    const NY = NWALL;
+    [[-16, NY + 6, 1.1, 'leaf'], [-11, NY + 9, 1.25, 'leaf'], [-3, NY + 9.5, 1.0, 'pine'], [5, NY + 8.6, 1.3, 'leaf'], [12, NY + 9.2, 1.15, 'leaf'], [17, NY + 6.5, 1.0, 'pine'], [-19, NY + 1, 1.2, 'leaf'], [19.5, NY - 2, 1.1, 'leaf'],
+     [-24, NY + 12, 1.4, 'leaf'], [-6, NY + 14, 1.3, 'pine'], [9, NY + 15, 1.5, 'leaf'], [24, NY + 11, 1.3, 'leaf'], [-30, -2, 1.3, 'leaf'], [30, 4, 1.2, 'pine']].forEach(t => tree(...t));
+    scene.add(trunks); trunks.visible = false; addStatic(trunks);
+    // Zaun: anthrazit, 1,6 m, Felder 2,5 m (Gitter als Textur)
+    const fTex = canvasTex(256, 256, (x, W, H) => { x.clearRect(0, 0, W, H); x.fillStyle = '#2f3336'; for (let i = 0; i < 6; i++) x.fillRect(i * W / 6 + 2, 0, 5, H); for (const y of [10, H / 2, H - 14]) { x.fillRect(0, y, W, 6); x.fillRect(0, y + 9, W, 6); } });
+    const fMat = new T.MeshStandardMaterial({ map: fTex, alphaTest: 0.5, transparent: false, side: T.DoubleSide, roughness: 0.6, metalness: 0.4 }); fTex.colorSpace = T.SRGBColorSpace;
+    const postM = mat(0x2f3336, 0.5, 0.5), FY = NY + 11, X0 = -21, X1 = 21, fz = RG.b2t(0, FY, 0).z;
+    for (let x = X0; x < X1; x += 2.5) {
+      const gy = groundAt(x + 1.25, fz, 1), pnl = new T.Mesh(new T.PlaneGeometry(2.5, 1.6), fMat.clone()); pnl.material.map = fTex.clone(); pnl.material.map.repeat.set(2.5 / 0.9, 1); pnl.material.map.wrapS = T.RepeatWrapping; pnl.material.map.needsUpdate = true;
+      pnl.position.set(x + 1.25, gy + 0.8, fz); pnl.castShadow = true; scene.add(pnl);
+      const po = new T.Mesh(new T.BoxGeometry(0.06, 1.7, 0.06), postM); po.position.set(x, gy + 0.85, fz); po.castShadow = true; scene.add(po);
+      const col = new T.Mesh(new T.BoxGeometry(2.5, 1.6, 0.05)); col.position.copy(pnl.position); col.visible = false; scene.add(col); statics.push(col);
+    }
+  }
+  // Steckdosen, Lichtschalter, Heizkörper (Positionen per Strahl an die echten Wände)
+  {
+    const white = mat(0xf2f1ec, 0.4), dkS = mat(0x3a3a3a, 0.6), rad = mat(0xf4f4f2, 0.35, 0.1);
+    const onWall = (o, d, h) => { const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d)); if (!r || r.distance > 9) return null; const n = r.triangle.getNormal(new T.Vector3()); if (n.dot(d) > 0) n.negate(); if (Math.abs(n.y) > 0.3) return null; return { p: r.position.clone(), n }; };
+    const put = (obj, hit, off) => { obj.position.copy(hit.p).addScaledVector(hit.n, off); obj.lookAt(hit.p.clone().addScaledVector(hit.n, 5)); scene.add(obj); };
+    const socket = n2 => { const g = new T.Group(); for (let i = 0; i < n2; i++) { const f = new T.Mesh(new T.BoxGeometry(0.08, 0.08, 0.012), white); f.position.x = (i - (n2 - 1) / 2) * 0.081; g.add(f); const c = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 0.006, 16), white); c.rotation.x = Math.PI / 2; c.position.set(f.position.x, 0, 0.008); g.add(c);
+      for (const s of [-1, 1]) { const h = new T.Mesh(new T.CylinderGeometry(0.003, 0.003, 0.004, 6), dkS); h.rotation.x = Math.PI / 2; h.position.set(f.position.x + s * 0.0095, 0, 0.011); g.add(h); } } return g; };
+    const swtch = () => { const g = new T.Group(), f = new T.Mesh(new T.BoxGeometry(0.08, 0.08, 0.012), white), w = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.008), white); w.position.z = 0.009; w.rotation.x = 0.06; g.add(f, w); return g; };
+    for (const r of RG.DATA.rooms) {
+      if (r.hidden) continue;
+      const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, fz2 = r.z + (r.fl === 'OG' ? 0.07 : 0);
+      const o1 = RG.b2t(cx, cy, fz2 + 0.3);
+      for (const d of [new T.Vector3(-1, 0, 0), new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 1)]) { const h = onWall(o1, d); if (h) put(socket(d.z ? 3 : 2), h, 0.006); }
+      const o2 = RG.b2t(r.x0 + 0.35, cy, fz2 + 1.05), h2 = onWall(o2, new T.Vector3(0, 0, -1)); if (h2) put(swtch(), h2, 0.006);
+    }
+    // Heizkörper unter den Gebäudefenstern (nur wo eine Brüstung ist)
+    const inRoom = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return RG.DATA.rooms.find(r => !r.hidden && r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
+    for (const w of wins) {
+      if (!w.geometry) continue; w.geometry.computeBoundingBox(); const b = w.geometry.boundingBox.clone().applyMatrix4(w.matrixWorld), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
+      const nx = sz.x < sz.z, n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1), wd = nx ? sz.z : sz.x; if (wd < 0.5 || sz.y < 0.5) continue;
+      let room = null; for (const s of [1, -1]) { const q = c.clone().addScaledVector(n, s * 0.6); const r = inRoom(q); if (r) { room = r; n.multiplyScalar(s); break; } } if (!room) continue;
+      const floor = room.z + (room.fl === 'OG' ? 0.07 : 0), sill = b.min.y - floor; if (sill < 0.7) continue;
+      const hy = floor + Math.min(0.62, sill - 0.12) / 2 + 0.12, o = new T.Vector3(c.x, hy, c.z).addScaledVector(n, 0.8), hit = onWall(o, n.clone().negate()); if (!hit) continue;
+      const W = Math.min(1.6, wd * 0.85), Hh = Math.min(0.6, sill - 0.2), g = new T.Group();
+      for (let i = 0, N = Math.round(W / 0.05); i < N; i++) { const fin = new T.Mesh(new T.BoxGeometry(0.035, Hh, 0.07), rad); fin.position.x = -W / 2 + (i + 0.5) * W / N; g.add(fin); }
+      const vlv = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.09, 10), rad); vlv.position.set(W / 2 + 0.03, Hh / 2 - 0.05, 0); g.add(vlv);
+      put(g, { p: new T.Vector3(hit.p.x, floor + 0.12 + Hh / 2, hit.p.z), n: hit.n }, 0.06); g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    }
+  }
+  // Nachbearbeitung (Desktop): Umgebungsverdeckung (GTAO) + leichtes Glühen heller Lichtquellen
+  let fx = null;
+  if (!RG.touch) Promise.all(['EffectComposer', 'RenderPass', 'GTAOPass', 'UnrealBloomPass', 'OutputPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([E, Rp, G, B, O]) => {
+    const R = RG.renderer, w = innerWidth, h = innerHeight, comp = new E.EffectComposer(R); comp.setPixelRatio(Math.min(1.5, R.getPixelRatio())); comp.setSize(w, h);
+    const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
+    ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    comp.addPass(rp); comp.addPass(ao); comp.addPass(bl); comp.addPass(op);
+    scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
+    const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
+    fx = { comp, ao, bl, on: true };
+    R.render = (s, c) => {
+      if (inside || !fx.on || s !== scene) return orig(s, c);
+      inside = true; try { rp.camera = c; ao.camera = c; comp.render(); } finally { inside = false; }
+      if (++frames === 120) { const fps = 120000 / (performance.now() - t0); if (fps < 32) { ao.enabled = false; } }   // zu langsam -> AO aus, Glühen bleibt
+    };
+    addEventListener('resize', () => comp.setSize(innerWidth, innerHeight));
+    RG.fx = fx;
+  }).catch(e => console.warn('fx', e));
+  // Schritte je Boden + Raumhall
+  let stepAcc = 0;
+  const surfaceAt = () => {
+    const p = RG.player.start, x = p.x, y = -p.z, h = p.y - RG.R;
+    const inB = x > BLD.x0 && x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
+    if (h > 7) return 'roof';
+    if (!inB) return y > NWALL + 0.02 ? 'grass' : 'cobble';
+    if (h > 3.9 && x < -1) return 'concrete';
+    if ((x > 2.75 && x < 3.7 && y > 3.46 && y < 5.6) || (x > 1.63 && x < 3.7 && y > 3.62 && h > 3.9)) return 'tile';
+    if (x > -0.8 && x < 3.88 && y < 0.4) return 'stairs';
+    return 'wood';
+  };
+  function footstep(kind, v) {
+    if (!ok()) return; const r = 0.85 + Math.random() * 0.3;
+    if (kind === 'wood') { burst(0.09, 0.16 * v, 'lowpass', 340 * r, 1.4); burst(0.03, 0.05 * v, 'bandpass', 2200 * r, 2); }
+    else if (kind === 'concrete' || kind === 'stairs') { burst(0.07, 0.13 * v, 'lowpass', 700 * r, 1); burst(0.025, 0.08 * v, 'bandpass', 3200 * r, 1.5); }
+    else if (kind === 'tile') { burst(0.05, 0.1 * v, 'lowpass', 900 * r, 1); burst(0.02, 0.1 * v, 'bandpass', 4200 * r, 2); }
+    else if (kind === 'cobble') { burst(0.1, 0.12 * v, 'bandpass', 2400 * r, 0.7); burst(0.06, 0.1 * v, 'lowpass', 500 * r, 1); }
+    else if (kind === 'grass') { burst(0.16, 0.07 * v, 'highpass', 2500 * r, 0.6); burst(0.08, 0.05 * v, 'lowpass', 250, 1); }
+    else if (kind === 'roof') { burst(0.12, 0.12 * v, 'bandpass', 1600 * r, 0.6); burst(0.06, 0.08 * v, 'lowpass', 300, 1); }
+  }
+  function stepTick(dt) {
+    if (!RG.active || RG.drive || RG.frozen || !RG.onFloor || !RG.vel) { stepAcc = Math.min(stepAcc, 0.4); return; }
+    const sp = Math.hypot(RG.vel.x, RG.vel.z); if (sp < 0.8) { stepAcc = 0.5; return; }
+    stepAcc += sp * dt; const stride = 0.7 + sp * 0.09;
+    if (stepAcc > stride) { stepAcc = 0; footstep(surfaceAt(), Math.min(1.3, 0.55 + sp * 0.1)); }
+  }
+  const REV = { 'EG-M1': [1.9, 0.33], 'OG-M1': [1.9, 0.33], 'EG-M2': [1.1, 0.2], 'OG-L': [2.6, 0.38], 'EG-L1': [0.3, 0.07], 'EG-L1b': [0.3, 0.07], 'EG-R3': [0.25, 0.06], 'OG-R4': [0.3, 0.07],
+    'EG-L2': [0.3, 0.06], 'EG-R1': [0.35, 0.07], 'EG-R2': [0.35, 0.07], 'OG-R3': [0.35, 0.07], out: [0.5, 0.05] };
+  const irCache = {}; const makeIR = sec => { if (irCache[sec]) return irCache[sec]; const n = Math.max(1, Math.round(ac.sampleRate * sec)), b = ac.createBuffer(2, n, ac.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < ac.sampleRate * 0.004 ? i / (ac.sampleRate * 0.004) : 1); } return irCache[sec] = b; };
+  let revKey = '', revT = 0;
+  function revTick(dt) {
+    if (!bus.conv || (revT += dt) < 0.3) return; revT = 0;
+    const p = cam.position, x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG', inB = x > BLD.x0 && x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
+    const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null;
+    const key = !inB ? 'out' : r ? (r.id in REV ? r.id : 'room') : 'room', cfg = REV[key] || [0.7, 0.13];
+    if (key === revKey) return; revKey = key; const t = ac.currentTime;
+    bus.wet.gain.cancelScheduledValues(t); bus.wet.gain.setTargetAtTime(0, t, 0.03);
+    setTimeout(() => { if (revKey !== key) return; bus.conv.buffer = makeIR(cfg[0]); bus.wet.gain.setTargetAtTime(cfg[1], ac.currentTime, 0.08); }, 120);
+  }
+  function realTick(dt) { skyTick(dt); stepTick(dt); revTick(dt); }
+  function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
   let last = performance.now();
