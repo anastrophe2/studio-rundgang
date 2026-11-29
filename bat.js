@@ -270,7 +270,7 @@ export function init(RG) {
     const box = new T.Box3(), mine = things.filter(o => carOf(o) === car);
     for (const o of mine) box.expandByObject(o);
     const c = box.getCenter(new T.Vector3()), sz = box.getSize(new T.Vector3());
-    play('explosion', 1); sClang();
+    play('explosion', 1); sClang(); if (RG.shake) { const cp = RG.player.start; const dd = cp.distanceTo(c); RG.shake(Math.max(0.2, 1 - dd / 25)); }
     for (const o of mine) {                                     // ausgebrannt: Scheiben weg, Lack verkohlt
       const k = kind(o);
       if (k === 'glass') { o.visible = false; continue; }
@@ -751,6 +751,7 @@ export function init(RG) {
     if (sp > 9) for (const o of c.ms) if (kind(o) === 'glass' && Math.random() < 0.35) { prep(o); if (!o.userData.cracked) { o.userData.cracked = true; o.material.color.set(0xcfdbe3); o.material.transparent = true; o.material.opacity = 0.62; } }
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
     
+    if (c === drv && RG.shake) RG.shake(Math.min(0.8, sp / 18));
     if (pct >= 100 && !s.boom) { s.boom = true; explode(c.name, n); if (c === drv) gameOver(); }
   }
   function gameOver() { if (overT) return; overT = performance.now(); over.hidden = false; engStop(); setTimeout(() => play('gameover', 1), 650); setTimeout(() => softReset(), 3000); }
@@ -1350,7 +1351,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (bx > 1.63 && bx < 3.70 && by > 3.62 && by < 5.6 && h > 4.1 && h < 6.65) z = 2;
     if (z == 0) {
       if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.3 && by < 0.5) z = 1;                 // Treppenhaus West
-      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5 && !(by > -0.94 && by < 0.095)) z = 1;   // Treppenhaus Ost (ehem. Tür zum Koppler: weiß bis zur Decke)
+      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5) z = 1;                   // Treppenhaus Ost
       if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.6 && h > 4.0) z = 1;           // Lounge West
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 1.8 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
@@ -1460,6 +1461,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     document.head.appendChild(s); }
   const hpDraw = () => { const i = hpBox.firstChild; i.style.width = hp + '%'; i.style.background = hp > 50 ? '#4ccf6a' : hp > 20 ? '#f0b429' : '#e5483b'; };
   function hurt(n) {
+    if (RG.shake) RG.shake(0.55);
     if (overT || hp <= 0) return; hp = Math.max(0, hp - n); hpDraw();
     flash.style.transition = 'none'; flash.style.opacity = 1; requestAnimationFrame(() => { flash.style.transition = 'opacity .6s'; flash.style.opacity = 0; });
     if (ok()) { burst(0.25, 0.45, 'lowpass', 160, 1); tone(110, 0.25, 0.06, 'sine'); }
@@ -1470,7 +1472,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const p = RG.player.start;
     if (!RG.active || RG.frozen || RG.drive || overT || (lastFP && lastFP.distanceTo(p) > 2.5)) { apex = null; lastFP = p.clone(); return; }
     lastFP = p.clone();
-    if (RG.onFloor) { if (apex !== null && apex - p.y > 2.0) hurt(20); apex = null; }
+    if (RG.onFloor) { if (apex !== null && apex - p.y > 2.0) hurt(20); else if (apex !== null && apex - p.y > 1.0 && RG.shake) RG.shake(0.15 + (apex - p.y - 1) * 0.15); apex = null; }
     else apex = apex === null ? p.y : Math.max(apex, p.y);
   }
   RG.hp = { get v() { return hp; }, hurt };
@@ -1799,7 +1801,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
             const name = t.includes('Kickflip') && t.includes('360 Shove-it') ? 'Tre Flip' : t.length ? t.join(' + ') : (drop > 0.5 ? 'Ollie' : '');
-            if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); }
+            if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); if (drop > 0.8 && RG.shake) RG.shake(Math.min(0.5, drop * 0.12)); }
           SK.flip = SK.shov = -1;
           if (drop > 2.0) hurt(20);
         }
@@ -1898,18 +1900,23 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   }
   // Nachbearbeitung (Desktop): Umgebungsverdeckung (GTAO) + leichtes Glühen heller Lichtquellen
   let fx = null;
-  if (!RG.touch) Promise.all(['EffectComposer', 'RenderPass', 'GTAOPass', 'UnrealBloomPass', 'OutputPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([E, Rp, G, B, O]) => {
+  if (!RG.touch) Promise.all(['EffectComposer', 'RenderPass', 'GTAOPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'SSRPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([E, Rp, G, B, O, SP, SR]) => {
     const R = RG.renderer, w = innerWidth, h = innerHeight, comp = new E.EffectComposer(R); comp.setPixelRatio(Math.min(1.5, R.getPixelRatio())); comp.setSize(w, h);
     const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
     ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-    comp.addPass(rp); comp.addPass(ao); comp.addPass(bl); comp.addPass(op);
+    const wetSel = []; scene.traverse(o => { if (o.isMesh && o.material && /^Asphalt/.test(o.material.name || '')) wetSel.push(o); });
+    const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = 10; ssr.thickness = 0.03; ssr.opacity = 0.55; ssr.blur = true; ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
+    const rb = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uS: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
+    comp.addPass(rp); comp.addPass(ssr); comp.addPass(ao); comp.addPass(bl); comp.addPass(rb); comp.addPass(op);
+    setInterval(() => { const on = WET.value > 0.25 && !RG.touch; if (ssr.enabled !== on) { ssr.enabled = on; rp.enabled = !on; } }, 500);
     { const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO || (o.material && o.material.transparent && !o.material.depthWrite)) o.visible = false; }); }; }   // Lichtstrahlen, Himmel, Glas nicht in die Verdeckung
     scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
     const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
-    fx = { comp, ao, bl, on: true };
+    fx = { comp, ao, bl, rb, ssr, on: true };
     R.render = (s, c) => {
       if (inside || !fx.on || s !== scene || c !== cam) return orig(s, c);
-      inside = true; try { rp.camera = c; ao.camera = c; comp.render(); } finally { inside = false; }
+      inside = true; try { rp.camera = c; ao.camera = c; ssr.camera = c; comp.render(); } finally { inside = false; }
       if (++frames === 120) { const fps = 120000 / (performance.now() - t0); if (fps < 32) { ao.enabled = false; } }   // zu langsam -> AO aus, Glühen bleibt
     };
     addEventListener('resize', () => comp.setSize(innerWidth, innerHeight));
@@ -1995,11 +2002,14 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   }
   { const orig = R0.render.bind(R0);
     R0.render = (s, c) => {
-      if (s !== scene || c !== cam || bobK < 0.01 || RG.drive) return orig(s, c);
-      const run = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) > 4.5 : false, a = run ? 1.5 : 1;
-      bobV.set(Math.sin(bobPh) * 0.012 * a, Math.abs(Math.sin(bobPh)) * 0.022 * a - 0.011 * a, 0).multiplyScalar(bobK).applyQuaternion(c.quaternion);
+      const tr = typeof trauma !== 'undefined' ? trauma * trauma : 0;
+      if (s !== scene || c !== cam || ((bobK < 0.01 || RG.drive) && tr < 0.001)) return orig(s, c);
+      const run = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) > 4.5 : false, a = run ? 1.5 : 1, bk = RG.drive ? 0 : bobK, tt = performance.now() / 1000;
+      bobV.set(Math.sin(bobPh) * 0.012 * a, Math.abs(Math.sin(bobPh)) * 0.022 * a - 0.011 * a, 0).multiplyScalar(bk);
+      bobV.x += (Math.sin(tt * 37) + Math.sin(tt * 23.3)) * 0.04 * tr; bobV.y += (Math.sin(tt * 41.7) + Math.sin(tt * 29.1)) * 0.035 * tr; bobV.applyQuaternion(c.quaternion);
+      const q0 = c.quaternion.clone(); if (tr > 0.001) c.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(Math.sin(tt * 31) * 0.03 * tr, Math.sin(tt * 27) * 0.03 * tr, Math.sin(tt * 19) * 0.05 * tr)));
       c.position.add(bobV); c.updateMatrixWorld();
-      try { orig(s, c); } finally { c.position.sub(bobV); c.updateMatrixWorld(); }
+      try { orig(s, c); } finally { c.position.sub(bobV); c.quaternion.copy(q0); c.updateMatrixWorld(); }
     }; }
   // Filmkorn + leichte Vignette (CSS-Ebene, kostet fast nichts)
   { const v = document.createElement('div'); v.id = 'rgVig'; document.body.appendChild(v);
@@ -2069,19 +2079,25 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   // Regen: Tropfen auf den Scheiben, nasse Flächen draußen (WET kommt aus dem Wetter)
   each(/^Glas$/, m => {
     const prev = m.onBeforeCompile;
-    m.onBeforeCompile = sh => { sh.uniforms.uWet = WET; sh.uniforms.uTm = TIME;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(transformed, 1.0)).xyz; vGN = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet; uniform float uTm; varying vec3 vGP; varying vec3 vGN;' + GL_NOISE)
+    m.onBeforeCompile = sh => { sh.uniforms.uWet = WET; sh.uniforms.uTm = TIME; sh.uniforms.uFog = FOG;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN; varying vec3 vLP; varying vec3 vLN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(transformed, 1.0)).xyz; vGN = normalize(mat3(modelMatrix) * objectNormal); vLP = transformed; vLN = objectNormal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet; uniform float uTm; uniform float uFog; varying vec3 vGP; varying vec3 vGN; varying vec3 vLP; varying vec3 vLN;' + GL_NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
 if (uWet > 0.01) { vec3 n = normalize(vGN); vec2 p = (abs(n.x) > abs(n.z) ? vec2(-vGP.z, vGP.y) : vec2(vGP.x, vGP.y)) * 28.0;
   vec2 c = floor(p), f = fract(p) - 0.5; float h = rgH(c); float d1 = h > 0.62 ? smoothstep(0.22 + 0.15 * h, 0.05, length(f * vec2(1.0, 0.85))) : 0.0;
   float col = floor(p.x / 2.0), sp = 0.15 + rgH(vec2(col, 3.0)) * 0.35, y = fract(p.y / 30.0 + uTm * sp + rgH(vec2(col, 9.0)));
   float run = smoothstep(0.04, 0.0, abs(fract(p.x / 2.0) - 0.5) - 0.06) * smoothstep(0.0, 0.03, y) * smoothstep(0.25, 0.03, y) * step(0.55, rgH(vec2(col, 1.0)));
-  float drop = clamp(d1 + run, 0.0, 1.0) * uWet; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), drop * 0.55); diffuseColor.a = max(diffuseColor.a, drop * 0.55); }`); if (prev) prev(sh); };
+  float drop = clamp(d1 + run, 0.0, 1.0) * uWet; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), drop * 0.55); diffuseColor.a = max(diffuseColor.a, drop * 0.55); }
+if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0.5 ? vLP.xy : vLP.xz); float edge = 1.0, bot = 0.5;
+  if (max(abs(lq.x), abs(lq.y)) < 0.6) { edge = 1.0 - smoothstep(0.0, 0.18, min(0.5 - abs(lq.x), 0.5 - abs(lq.y))); bot = 0.5 - lq.y; }
+  vec3 n2 = normalize(vGN); vec2 wp = (abs(n2.x) > abs(n2.z) ? vec2(-vGP.z, vGP.y) : vec2(vGP.x, vGP.y));
+  float f = uFog * clamp(0.25 + 0.55 * edge + 0.35 * bot, 0.0, 1.0) * (0.55 + 0.45 * rgN(wp * 3.0)) * (0.85 + 0.3 * rgN(wp * 60.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.9, 0.92), f * 0.7); diffuseColor.a = max(diffuseColor.a, f * 0.6); }`); if (prev) prev(sh); };
     m.customProgramCacheKey = () => 'glasrain'; m.needsUpdate = true;
   });
   /* ---------- Goblin: läuft vorm Gebäude rum, nervt beim Ansprechen, lässt sich verprügeln ---------- */
   const GOB = { home: RG.b2t(4.5, -8.6, 0), pos: new T.Vector3(), tgt: new T.Vector3(), yaw: 0, hp: 100, dead: false, flee: 0, hurtT: 0, walkPh: 0, wait: 0, talkT: 0, lastLine: -1, fallK: 0, kb: new T.Vector3() };
+  buildWorldOct();   // Welt ohne Autos (Autos dann in RG.winOct) – Goblin läuft nicht aufs Autodach
   GOB.home.y = groundAt(GOB.home.x, GOB.home.z, 1);
   const gob = new T.Group(); scene.add(gob);
   const gParts = {};
@@ -2130,6 +2146,7 @@ if (uWet > 0.01) { vec3 n = normalize(vGN); vec2 p = (abs(n.x) > abs(n.z) ? vec2
     if (GOB.dead) { if (ok()) burst(0.1, 0.2, 'lowpass', 300, 1); return; }
     GOB.hp -= 34 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);
     spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { burst(0.12, 0.35, 'lowpass', 260, 1); }
+    if (RG.shake) RG.shake(0.08);
     if (GOB.hp <= 0) { GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; }
     else { GOB.flee = 6; gobVoice(3, 900); bubble.textContent = ['Hey!', 'Aua! Lass das!', 'Ich sag’s Suno!', 'Hilfe!'][Math.random() * 4 | 0]; GOB.talkT = 1.4; }
   };
@@ -2172,7 +2189,64 @@ if (uWet > 0.01) { vec3 n = normalize(vGN); vec2 p = (abs(n.x) > abs(n.z) ? vec2
     else bubble.hidden = true;
   }
   RG.goblin = { GOB, talk: () => { gobNear = true; gobTalk(); }, reset: gobReset };
-  function real3Tick(dt) { TIME.value += dt; const w = RG.wxNow || {}; WET.value += ((w.wet ? 1 : 0) - WET.value) * Math.min(1, dt * 0.15); sunTick(dt); lightTick(dt); mirrorTick(); gobTick(dt); }
+  function real3Tick(dt) { TIME.value += dt; const w = RG.wxNow || {}; WET.value += ((w.wet ? 1 : 0) - WET.value) * Math.min(1, dt * 0.15); sunTick(dt); lightTick(dt); mirrorTick(); gobTick(dt); real4Tick(dt); }
+  /* ---------- 29.11. (4): Kontaktschatten, Geräusche draußen, Kamera-Erschütterung, Tempo-Effekt, beschlagene Scheiben ---------- */
+  // Kontaktschatten: weiche dunkle Flecken direkt unter beweglichen Dingen
+  const blobTex = canvasTex(128, 128, (x, W, H) => { const g = x.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2); g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(0.55, 'rgba(0,0,0,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); });
+  blobTex.wrapS = blobTex.wrapT = T.ClampToEdgeWrapping;
+  const blobMat = new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false });
+  const blobGeo = new T.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
+  const blobs = [];
+  const addBlob = (getPos, sx, sz, getYaw) => { const m = new T.Mesh(blobGeo, blobMat.clone()); m.renderOrder = 2; m.userData.noAO = true; scene.add(m); blobs.push({ m, getPos, sx, sz, getYaw, t: Math.random() * 0.2, fl: 0 }); };
+  for (const g of GUITARS) addBlob(() => g.state === 'rest' || g.state === 'fly' ? g.w.position : null, g.cfg.isBat || g.cfg.id === 'keule2' ? 0.25 : 0.45, g.cfg.isBat || g.cfg.id === 'keule2' ? 0.9 : 0.9, () => g.w.rotation.z);
+  addBlob(() => GOB.pos, 0.75, 0.75);
+  addBlob(() => SK.pos, 0.32, 0.9, () => SK.th);
+  for (const c of CARS) addBlob(() => new T.Vector3(c.x, c.y + 0.05, c.z), c.hx * 2 + 0.5, c.hz * 2 + 0.5, () => c.th);
+  for (const c of CANS) addBlob(() => c.m.visible ? c.m.position : null, 0.11, 0.11);
+  function blobTick(dt) {
+    for (const b of blobs) {
+      const p = b.getPos(); if (!p) { b.m.visible = false; continue; }
+      if ((b.t -= dt) <= 0) { b.t = 0.12; b.fl = floorAt(p.x, p.y + 0.15, p.z); }
+      const hgt = Math.max(0, p.y - b.fl), k = Math.max(0, 1 - hgt / 1.5);
+      b.m.visible = k > 0.02; b.m.position.set(p.x, b.fl + 0.004, p.z); b.m.rotation.y = b.getYaw ? b.getYaw() : 0;
+      b.m.scale.set(b.sx * (1 + hgt * 0.4), 1, b.sz * (1 + hgt * 0.4)); b.m.material.opacity = 0.85 * k;
+    }
+  }
+  // Geräuschkulisse draußen: Verkehr (A7/Bahrenfeld), Vögel tagsüber, ab und zu S-Bahn oder Flugzeug; drinnen gedämpft
+  let ambN = null, ambT = { bird: 3, train: 40 + Math.random() * 60, plane: 90 + Math.random() * 120 };
+  function ambTick(dt) {
+    if (!ok()) { if (ambN) ambN.g.gain.value = 0; return; }
+    if (!ambN) { const s = ac.createBufferSource(); s.buffer = noise(); s.loop = true; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; const g = ac.createGain(); g.gain.value = 0;
+      const out = ac.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = 18000; const og = ac.createGain(); og.gain.value = 1; out.connect(og).connect(OUTB());
+      s.connect(lp).connect(g).connect(out); s.start(); ambN = { g, lp, out, og }; }
+    const p = cam.position, inB = p.x > BLD.x0 && p.x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1, w = RG.wxNow || { day: 1 }, act = RG.active;
+    ambN.out.frequency.value += ((inB ? 700 : 16000) - ambN.out.frequency.value) * Math.min(1, dt * 3); ambN.og.gain.value += ((inB ? 0.35 : 1) - ambN.og.gain.value) * Math.min(1, dt * 3);
+    ambN.g.gain.value = act ? 0.035 * (0.75 + 0.25 * Math.sin(performance.now() / 4300)) * (0.5 + 0.5 * w.day) : 0;
+    if (!act) return;
+    const t = ac.currentTime, dst = ambN.out;
+    if (w.day > 0.5 && !(w.wet) && (ambT.bird -= dt) < 0) { ambT.bird = 2 + Math.random() * 7; const n = 2 + Math.random() * 5 | 0, f0 = 2600 + Math.random() * 2400;
+      for (let i = 0; i < n; i++) { const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i * (0.09 + Math.random() * 0.06); o.type = 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * (0.7 + Math.random() * 0.8), t0 + 0.07);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.012, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08); o.connect(g).connect(dst); o.start(t0); o.stop(t0 + 0.1); } }
+    const swell = (dur, f, vol, q) => { const s = ac.createBufferSource(); s.buffer = noise(); s.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(bp).connect(g).connect(dst); s.start(t); s.stop(t + dur + 0.1); return bp; };
+    if ((ambT.train -= dt) < 0) { ambT.train = 70 + Math.random() * 110; const b = swell(9, 420, 0.05, 0.8); b.frequency.setValueAtTime(520, t); b.frequency.linearRampToValueAtTime(330, t + 9); swell(9, 2400, 0.008, 3); }
+    if ((ambT.plane -= dt) < 0) { ambT.plane = 150 + Math.random() * 200; const b = swell(22, 160, 0.04, 0.6); b.frequency.setValueAtTime(190, t); b.frequency.linearRampToValueAtTime(130, t + 22); }
+  }
+  // Kamera-Erschütterung (Explosion, Sturz, Treffer, harte Landung) + Tempo-Effekt (Sichtfeld weiter, Rand unscharf)
+  let trauma = 0; RG.shake = a => { trauma = Math.min(1, trauma + a); };
+  const fov0 = cam.fov; let speedK = 0;
+  function camFxTick(dt) {
+    trauma = Math.max(0, trauma - dt * 1.4);
+    let sp = 0; if (drv) sp = Math.hypot(drv.vel.x, drv.vel.z); else if (SK.on) sp = Math.abs(SK.v) * 2.2;
+    speedK += (Math.min(1, Math.max(0, (sp - 8) / 32)) - speedK) * Math.min(1, dt * 3);
+    const f = fov0 + speedK * 13; if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    if (RG.fx && RG.fx.rb) { RG.fx.rb.uniforms.uS.value = speedK * 0.035; RG.fx.rb.enabled = speedK > 0.02; }
+  }
+  // beschlagene Scheiben bei Kälte (Außentemperatur aus dem Wetter)
+  const FOG = { value: 0 };
+  function fogTick(dt) { const t = WX.override && WX.override.temp != null ? WX.override.temp : WX.temp; const tg = t == null ? 0 : Math.max(0, Math.min(1, (7 - t) / 9)) * 0.8; FOG.value += (tg - FOG.value) * Math.min(1, dt * 0.3); }
+  function real4Tick(dt) { blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); }
+
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
 
