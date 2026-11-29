@@ -389,24 +389,27 @@ export function init(RG) {
   addGuitar({ id: 'egitarre', name: 'E-Gitarre', make: makeElectric, gt: 0.027, x: 11.4, y: 1.5, z: 4.1, yaw: -0.5, snd: v => sMetal(v) });   // Julian (OG-R2), vor der Tür-Seite
   for (const g of GUITARS) g.cfg.swing = { pw: 1.2, reach: 2.1 };   // Gitarren: schlagen mit dem Korpus
   // Breitschwert (eigenes Design): bekommt man von Alex
-  const makeSword = () => {
-    const g = new T.Group(), steel = mat(0xc9ced4, 0.28, 0.85), dk = mat(0x3a3d42, 0.4, 0.7), leather = mat(0x4a2e1c, 0.75), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-    add(new T.SphereGeometry(0.035, 14, 10), dk, 0, 0.02, 0);                                   // Knauf
-    add(new T.CylinderGeometry(0.02, 0.022, 0.28, 12), leather, 0, 0.18, 0);                    // Griff
-    add(new T.BoxGeometry(0.36, 0.045, 0.06), dk, 0, 0.345, 0);                                 // Parierstange
-    const sh = new T.Shape(); sh.moveTo(-0.085, 0); sh.lineTo(0.085, 0); sh.lineTo(0.075, 1.1); sh.lineTo(0, 1.3); sh.lineTo(-0.075, 1.1); sh.closePath();
-    const bg = new T.ExtrudeGeometry(sh, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.008, bevelSegments: 1 }); bg.translate(0, 0, -0.009);
-    add(bg, steel, 0, 0.37, 0);                                                                  // Klinge
-    for (const z of [-0.0145, 0.0145]) add(new T.BoxGeometry(0.03, 0.95, 0.004), dk, 0, 0.37 + 0.52, z);   // Hohlkehle
+  const makeSword = () => {   // großes Breitschwert: Klinge 35 cm breit, 1,7 m lang, Spitze an der Kante; Griff 0,5 m
+    const GL = 0.5, BL = 1.7, BW = 0.35, hw = BW / 2;
+    const g = new T.Group(), steel = mat(0xd6dade, 0.25, 0.35), dk = mat(0x3a3d42, 0.4, 0.5), gold = mat(0xc9a03a, 0.3, 0.6), leather = mat(0x4a2e1c, 0.75), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new T.SphereGeometry(0.045, 14, 10), dk, 0, 0.03, 0);                                  // Knauf
+    add(new T.CylinderGeometry(0.026, 0.028, GL, 12), leather, 0, 0.05 + GL / 2, 0);            // Griff
+    const yG = 0.05 + GL;
+    const cg = new T.TorusGeometry(0.26, 0.03, 8, 24, Math.PI); add(cg, gold, 0, yG + 0.02, 0).rotation.z = Math.PI;   // gebogene Parierstange (nach unten)
+    add(new T.BoxGeometry(0.12, 0.08, 0.07), gold, 0, yG + 0.03, 0);
+    const sh = new T.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, BL * 0.5); sh.quadraticCurveTo(hw * 1.2, BL * 0.93, -hw, BL); sh.lineTo(-hw, 0);   // Falchion-Form: Schneide schwingt bauchig zur Spitze am Rücken
+    const bg = new T.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 1 }); bg.translate(0, 0, -0.013);
+    add(bg, steel, 0, yG + 0.06, 0);
+    for (const z of [-0.0215, 0.0215]) add(new T.BoxGeometry(0.035, BL - 0.45, 0.004), dk, -hw + 0.05, yG + 0.06 + (BL - 0.45) / 2 + 0.03, z);   // Hohlkehle am Rücken
     return g;
   };
-  const swordWorld = () => { const g = new T.Group(), b = makeSword(); b.position.y = -0.8; g.add(b); return g; };
+  const swordWorld = () => { const g = new T.Group(), b = makeSword(); b.position.y = -1.15; g.add(b); return g; };
   // Breitschwert liegt in der geheimen OG-Fläche neben der Keule; doppelte Schlagkraft der Keule
-  addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.03, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 2.6 },
-    hold: h => { h.scale.setScalar(0.75); h.position.set(0, 0.8 * 0.75, 0); }, snd: v => sClang() });
+  addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.04, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 3.0 },
+    hold: h => { h.scale.setScalar(0.7); h.position.set(0, 1.15 * 0.7, 0); }, snd: v => sClang() });
   // Langschwert (eigenes Design: schlanke lange Klinge, goldenes Stichblatt, dunkelroter Griff) – bekommt man von Alex; doppelte Schlagkraft der Keule
   const makeLong = () => {   // Griff 0,5 m, Klinge 3,8 m, Spitze an der Rückenseite
-    const GL = 0.5, BL = 3.8, BW = 0.056;
+    const GL = 0.5, BL = 3.8, BW = 0.038;
     const g = new T.Group(), steel = mat(0xdfe4ea, 0.2, 0.9), spine = mat(0x8c939b, 0.35, 0.8), gold = mat(0xc9a03a, 0.3, 0.9), wrap = mat(0x5a1414, 0.7), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
     add(new T.CylinderGeometry(0.024, 0.024, 0.035, 12), gold, 0, 0.0175, 0);                      // Endkappe
     add(new T.CylinderGeometry(0.019, 0.021, GL, 10), wrap, 0, 0.035 + GL / 2, 0);                  // Griff
