@@ -1158,7 +1158,7 @@ export function init(RG) {
     const date = WX.override && WX.override.date ? WX.override.date : new Date(), code = WX.override && WX.override.code != null ? WX.override.code : WX.code;
     const cloud = WX.override && WX.override.cloud != null ? WX.override.cloud : (code >= 3 && code !== 0 ? Math.max(WX.cloud, 0.7) : WX.cloud);
     const s = sunPos(date), day = Math.min(1, Math.max(0, (s.el + 6) / 14)); RG.wxNow = { cloud, day: Math.min(1, Math.max(0, (s.el + 6) / 14)) }; const _d = 0, dusk = Math.max(0, 1 - Math.abs(s.el - 1) / 7) * (1 - cloud * 0.7);
-    const wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95, snowy = (code >= 71 && code <= 77) || code === 85 || code === 86, storm = code >= 95;
+    const wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95, snowy = (code >= 71 && code <= 77) || code === 85 || code === 86, storm = code >= 95; RG.wxNow.wet = wet;
     // Himmel
     tmpC.copy(base0.bg).lerp(skyCloud, Math.min(1, cloud * 0.8 + (wet ? 0.3 : 0))); tmpC.lerp(skyNight, 1 - day); tmpC.lerp(skyDusk, dusk * 0.45);
     if (flashT > 0) { flashT -= dt; tmpC.lerp(new T.Color(0xffffff), Math.max(0, flashT) * 3); }
@@ -1350,7 +1350,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (bx > 1.63 && bx < 3.70 && by > 3.62 && by < 5.6 && h > 4.1 && h < 6.65) z = 2;
     if (z == 0) {
       if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.3 && by < 0.5) z = 1;                 // Treppenhaus West
-      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5) z = 1;                   // Treppenhaus Ost
+      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5 && !(by > -0.94 && by < 0.095)) z = 1;   // Treppenhaus Ost (ehem. Tür zum Koppler: weiß bis zur Decke)
       if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.6 && h > 4.0) z = 1;           // Lounge West
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 1.8 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
@@ -1608,16 +1608,18 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
   addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: -0.4, y: 8.1, z: 0, yaw: 1.3, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
-  RG.extraReset = () => { if (SK.on) skOff(true); skHome(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
+  RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
+  const WET = { value: 0 }, TIME = { value: 0 };
   /* ---------- Rasen hinter dem Gebäude (Nordseite), sonst Pflaster ---------- */
   const NWALL = (() => { const o = RG.b2t(-0.4, 14, 1), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(0, 0, 1))); return r ? 14 - r.distance : 6.0; })();
   each(/^Asphalt/, m => {
     m.color = new T.Color(0xffffff); m.roughness = 0.9;
     m.onBeforeCompile = sh => {
-      sh.uniforms.tTri = { value: paveTex }; sh.uniforms.uNW = { value: NWALL };
+      sh.uniforms.tTri = { value: paveTex }; sh.uniforms.uNW = { value: NWALL }; sh.uniforms.uWet = WET;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float uNW; varying vec3 vTriP;' + GL_NOISE)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float uNW; uniform float uWet; varying vec3 vTriP;' + GL_NOISE)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{ vec2 wq = vec2(vTriP.x, -vTriP.z); float pud = smoothstep(0.62, 0.75, rgN(wq * 0.35)); roughnessFactor = mix(roughnessFactor, mix(0.35, 0.04, pud), uWet); }')
         .replace('#include <map_fragment>', `#include <map_fragment>
 { vec2 bp = vec2(vTriP.x, -vTriP.z);
   if (bp.y > uNW + 0.02) {   // Rasen
@@ -1627,6 +1629,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     g *= 0.78 + 0.3 * n3 + 0.12 * (n4 - 0.5);
     diffuseColor.rgb = g;
   } else diffuseColor.rgb *= pow(texture2D(tTri, vec2(vTriP.x, -vTriP.z)).rgb, vec3(2.2));
+  diffuseColor.rgb *= mix(1.0, 0.62, uWet);
 }`);
     };
     m.customProgramCacheKey = () => 'ground2'; m.needsUpdate = true;
@@ -1634,14 +1637,31 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   /* ---------- Geister-Skateboard hinter dem Haus: fahren, Ollie, Kickflip, 360 Shove-it, Grinden ---------- */
   const SKH = RG.b2t(1.1, NWALL + 2.5, 0); SKH.y = groundAt(SKH.x, SKH.z, 1);
   const skB = new T.Group(), skDeck = new T.Group(); skB.add(skDeck); scene.add(skB);
-  {
-    const grip = mat(0x1b1c1e, 0.95), wood = mat(0xb8875a, 0.6), truck = mat(0xa9adb2, 0.35, 0.85), whl = mat(0xf0ead8, 0.5), add = (geo, m, x, y, z, p) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (p || skDeck).add(o); o.castShadow = true; return o; };
-    add(new T.BoxGeometry(0.205, 0.012, 0.56), wood, 0, 0.088, 0); add(new T.BoxGeometry(0.2, 0.002, 0.56), grip, 0, 0.095, 0);
-    for (const s of [-1, 1]) { const t = new T.Group(); t.position.set(0, 0.088, s * 0.28); t.rotation.x = s * 0.32; skDeck.add(t);
-      add(new T.CylinderGeometry(0.1025, 0.1025, 0.012, 20, 1, false, 0, Math.PI), wood, 0, 0, s * 0.05, t).rotation.y = s > 0 ? 0 : Math.PI;
-      add(new T.BoxGeometry(0.205, 0.012, 0.1), wood, 0, 0, s * 0.0, t); add(new T.BoxGeometry(0.2, 0.002, 0.1), grip, 0, 0.007, 0, t); }
-    for (const s of [-1, 1]) { add(new T.BoxGeometry(0.16, 0.018, 0.03), truck, 0, 0.045, s * 0.2); add(new T.BoxGeometry(0.04, 0.035, 0.04), truck, 0, 0.068, s * 0.2);
-      for (const w of [-1, 1]) add(new T.CylinderGeometry(0.027, 0.027, 0.032, 16), whl, w * 0.095, 0.027, s * 0.2).rotation.z = Math.PI / 2; }
+  {   // normales Trick-Skateboard: Popsicle-Form, beide Kicktails, leicht konkav, schwarzes Griptape, Ahorn-Kanten, Achsen + weiße Rollen
+    const L = 0.80, W = 0.205, R = W / 2, K = 0.255, KA = 0.34, DY = 0.074;
+    const outline = () => { const s = new T.Shape(), N = 14; s.moveTo(-R, -(L / 2 - R));
+      for (let i = 1; i <= N; i++) s.lineTo(-R, -(L / 2 - R) + (L - 2 * R) * i / N);
+      s.absarc(0, L / 2 - R, R, Math.PI, 0, true);
+      for (let i = 1; i <= N; i++) s.lineTo(R, (L / 2 - R) - (L - 2 * R) * i / N);
+      s.absarc(0, -(L / 2 - R), R, 0, Math.PI, true); return s; };
+    const bend = (g, y0) => { g.rotateX(-Math.PI / 2); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), az = Math.abs(z); let y = p.getY(i) + y0 + (x * x) * 0.5;
+        if (az > K) y += (az - K) * Math.tan(KA); p.setY(i, y); } g.computeVertexNormals(); return g; };
+    const deckG = bend(new T.ExtrudeGeometry(outline(), { depth: 0.011, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: 18 }), DY);
+    const gripS = outline(); const gripG = bend(new T.ExtrudeGeometry(gripS, { depth: 0.0012, bevelEnabled: false, curveSegments: 18 }), DY + 0.0128);
+    gripG.scale(0.985, 1, 0.99);
+    const maple = mat(0xd9b98a, 0.55), bottom = mat(0x2a4f7a, 0.5), grip = new T.MeshStandardMaterial({ color: 0x141414, roughness: 1 });
+    const metal = mat(0xb9bdc2, 0.32, 0.9), bush = mat(0xd8c24a, 0.6), whl = mat(0xf4f1e8, 0.45), brg = mat(0x2b2b2e, 0.4, 0.6);
+    const dk = new T.Mesh(deckG, [bottom, maple]); dk.castShadow = true; skDeck.add(dk);
+    const gp = new T.Mesh(gripG, grip); gp.castShadow = true; skDeck.add(gp);
+    const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; skDeck.add(o); return o; };
+    for (const s of [-1, 1]) { const z = s * 0.205;
+      add(new T.BoxGeometry(0.058, 0.008, 0.085), metal, 0, DY - 0.004, z);                         // Grundplatte
+      add(new T.CylinderGeometry(0.012, 0.012, 0.014, 10), bush, 0, DY - 0.015, z + s * 0.004);      // Lenkgummi
+      add(new T.BoxGeometry(0.11, 0.02, 0.026), metal, 0, 0.04, z);                                 // Achskörper
+      add(new T.CylinderGeometry(0.0045, 0.0045, 0.205, 8), metal, 0, 0.027, z).rotation.z = Math.PI / 2;   // Achse
+      for (const w of [-1, 1]) { add(new T.CylinderGeometry(0.0265, 0.0265, 0.031, 20), whl, w * 0.085, 0.027, z).rotation.z = Math.PI / 2;
+        add(new T.CylinderGeometry(0.011, 0.011, 0.032, 12), brg, w * 0.085, 0.027, z).rotation.z = Math.PI / 2; } }
   }
   // Grind-Rail und Ledge auf dem Rasen
   const RAILS = [];
@@ -1672,7 +1692,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const bSk = document.createElement('button'); bSk.id = 'rgSk'; bSk.hidden = true; document.body.appendChild(bSk);
   { const s = document.createElement('style'); s.textContent = '#rgTrick{position:fixed;left:50%;top:22%;transform:translateX(-50%);color:#fff;font:800 28px system-ui,sans-serif;letter-spacing:.02em;text-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none;z-index:15;text-align:center}#rgTrick small{display:block;font-size:14px;font-weight:600;opacity:.85}' +
     '#rgSk{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#6a3fb5;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgSk.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgSk.on{left:auto;right:calc(20px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));bottom:auto;transform:none;min-height:40px}#rgSk kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}' +
-    'html.rgSkate #bRun{display:none}#bPush{right:calc(24px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(106,63,181,.45);border-color:#9b74e0;font-size:14px}#bFlip{right:calc(124px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}#bShov{right:calc(124px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}';
+    'html.rgSkate #bRun{display:none}html.rgSkate #bJump{right:calc(36px + env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom))}#bPush{right:calc(24px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(106,63,181,.45);border-color:#9b74e0;font-size:14px}#bFlip{right:calc(124px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}#bShov{right:calc(124px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}';
     document.head.appendChild(s); }
   let trickT = 0; const showTrick = (t, sub) => { trickEl.innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); trickEl.hidden = false; trickT = 1.6; };
   const tb = (id, txt) => { const b = document.createElement('div'); b.className = 'tbtn'; b.id = id; b.textContent = txt; b.hidden = true; (document.getElementById('touch') || document.body).appendChild(b); return b; };
@@ -1697,7 +1717,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const sLand = v => { if (!ok()) return; burst(0.14, 0.45 * v, 'lowpass', 400, 1); burst(0.05, 0.25 * v, 'bandpass', 1800, 1.2); };
   function skMount() {
     if (SK.on || !RG.active || RG.drive) return;
-    buildWorldOct(); SK.on = true; SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -3.5).setY(SK.pos.y + 1.6);
+    buildWorldOct(); SK.on = true; SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95);
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
@@ -1794,10 +1814,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
     offYaw = Math.max(-Math.PI, Math.min(Math.PI, offYaw + dY)); offPitch = Math.max(-0.35, Math.min(0.5, offPitch + dP)); if (Math.abs(SK.v) > 1.5) offYaw *= Math.exp(-1.5 * dt);
     const yw = SK.th + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
-    const tgt = SK.pos.clone().setY(SK.pos.y + 0.55), want = SK.pos.clone().setY(SK.pos.y + 1.55 - offPitch * 2).addScaledVector(back, 3.4);
+    const tgt = SK.pos.clone().setY(SK.pos.y + 0.2), want = SK.pos.clone().setY(SK.pos.y + 1.2 - offPitch * 1.4).addScaledVector(back, 1.8);
     SK.cam.lerp(want, 1 - Math.exp(-8 * dt));
     const dir = SK.cam.clone().sub(tgt), L = dir.length(); dir.normalize(); const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
-    cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.4, hit.distance - 0.25)) : SK.cam);
+    cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.3, hit.distance - 0.2)) : SK.cam);
     cam.lookAt(tgt); lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
     skSound(true, Math.abs(SK.v), !!SK.grind, grass);
   }
@@ -1836,7 +1856,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }` });
-  const sky = new T.Mesh(new T.SphereGeometry(250, 32, 16), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+  const sky = new T.Mesh(new T.SphereGeometry(250, 32, 16), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; sky.userData.noAO = true; scene.add(sky);
   const farG = new T.Mesh(new T.RingGeometry(30, 280, 48, 1), new T.MeshStandardMaterial({ color: 0x46563a, roughness: 1 })); farG.rotation.x = -Math.PI / 2; farG.position.y = -0.04; farG.receiveShadow = true; scene.add(farG);
   const zen = new T.Color();
   function skyTick(dt) {
@@ -1846,33 +1866,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     sky.position.copy(cam.position);
     farG.material.color.setRGB(0.28, 0.34, 0.22).multiplyScalar(0.35 + 0.65 * w.day);
   }
-  // Bäume (Laubbäume im Spätherbst + ein paar Kiefern) und Doppelstabmattenzaun hinter dem Grundstück
-  {
-    const bark = mat(0x4a3a2c, 0.95), leafA = mat(0x5d6b2e, 0.9), leafB = mat(0x8a6a2a, 0.9), pine = mat(0x2e4a2c, 0.9), trunks = new T.Group();
-    const tree = (bx, by, s, kind) => {
-      const p = RG.b2t(bx, by, 0); p.y = groundAt(p.x, p.z, 2); const g = new T.Group(); g.position.copy(p);
-      const tr = new T.Mesh(new T.CylinderGeometry(0.12 * s, 0.2 * s, 3.2 * s, 8), bark); tr.position.y = 1.6 * s; tr.castShadow = true; trunks.add(tr.clone()); trunks.children[trunks.children.length - 1].position.add(p);
-      g.add(tr);
-      if (kind === 'pine') for (let i = 0; i < 4; i++) { const c = new T.Mesh(new T.ConeGeometry((1.7 - i * 0.35) * s, 2.0 * s, 9), pine); c.position.y = (2.4 + i * 1.15) * s; c.castShadow = true; g.add(c); }
-      else for (let i = 0; i < 6; i++) { const c = new T.Mesh(new T.IcosahedronGeometry((0.9 + Math.random() * 0.7) * s, 1), Math.random() < 0.45 ? leafB : leafA); c.position.set((Math.random() - 0.5) * 2.2 * s, (3.6 + Math.random() * 1.6) * s, (Math.random() - 0.5) * 2.2 * s); c.scale.y = 0.8; c.castShadow = true; g.add(c);
-        const br = new T.Mesh(new T.CylinderGeometry(0.04 * s, 0.07 * s, 1.6 * s, 5), bark); br.position.set(c.position.x * 0.5, c.position.y - 0.9 * s, c.position.z * 0.5); br.lookAt(c.position.clone().add(new T.Vector3(0, 10, 0))); g.add(br); }
-      g.rotation.y = Math.random() * 6.28; scene.add(g);
-    };
-    const NY = NWALL;
-    [[-16, NY + 6, 1.1, 'leaf'], [-11, NY + 9, 1.25, 'leaf'], [-3, NY + 9.5, 1.0, 'pine'], [5, NY + 8.6, 1.3, 'leaf'], [12, NY + 9.2, 1.15, 'leaf'], [17, NY + 6.5, 1.0, 'pine'], [-19, NY + 1, 1.2, 'leaf'], [19.5, NY - 2, 1.1, 'leaf'],
-     [-24, NY + 12, 1.4, 'leaf'], [-6, NY + 14, 1.3, 'pine'], [9, NY + 15, 1.5, 'leaf'], [24, NY + 11, 1.3, 'leaf'], [-30, -2, 1.3, 'leaf'], [30, 4, 1.2, 'pine']].forEach(t => tree(...t));
-    scene.add(trunks); trunks.visible = false; addStatic(trunks);
-    // Zaun: anthrazit, 1,6 m, Felder 2,5 m (Gitter als Textur)
-    const fTex = canvasTex(256, 256, (x, W, H) => { x.clearRect(0, 0, W, H); x.fillStyle = '#2f3336'; for (let i = 0; i < 6; i++) x.fillRect(i * W / 6 + 2, 0, 5, H); for (const y of [10, H / 2, H - 14]) { x.fillRect(0, y, W, 6); x.fillRect(0, y + 9, W, 6); } });
-    const fMat = new T.MeshStandardMaterial({ map: fTex, alphaTest: 0.5, transparent: false, side: T.DoubleSide, roughness: 0.6, metalness: 0.4 }); fTex.colorSpace = T.SRGBColorSpace;
-    const postM = mat(0x2f3336, 0.5, 0.5), FY = NY + 11, X0 = -21, X1 = 21, fz = RG.b2t(0, FY, 0).z;
-    for (let x = X0; x < X1; x += 2.5) {
-      const gy = groundAt(x + 1.25, fz, 1), pnl = new T.Mesh(new T.PlaneGeometry(2.5, 1.6), fMat.clone()); pnl.material.map = fTex.clone(); pnl.material.map.repeat.set(2.5 / 0.9, 1); pnl.material.map.wrapS = T.RepeatWrapping; pnl.material.map.needsUpdate = true;
-      pnl.position.set(x + 1.25, gy + 0.8, fz); pnl.castShadow = true; scene.add(pnl);
-      const po = new T.Mesh(new T.BoxGeometry(0.06, 1.7, 0.06), postM); po.position.set(x, gy + 0.85, fz); po.castShadow = true; scene.add(po);
-      const col = new T.Mesh(new T.BoxGeometry(2.5, 1.6, 0.05)); col.position.copy(pnl.position); col.visible = false; scene.add(col); statics.push(col);
-    }
-  }
+  // (Bäume + Zaun am 29.11. wieder entfernt)
   // Steckdosen, Lichtschalter, Heizkörper (Positionen per Strahl an die echten Wände)
   {
     const white = mat(0xf2f1ec, 0.4), dkS = mat(0x3a3a3a, 0.6), rad = mat(0xf4f4f2, 0.35, 0.1);
@@ -1909,11 +1903,12 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
     ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     comp.addPass(rp); comp.addPass(ao); comp.addPass(bl); comp.addPass(op);
+    { const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO || (o.material && o.material.transparent && !o.material.depthWrite)) o.visible = false; }); }; }   // Lichtstrahlen, Himmel, Glas nicht in die Verdeckung
     scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
     const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
     fx = { comp, ao, bl, on: true };
     R.render = (s, c) => {
-      if (inside || !fx.on || s !== scene) return orig(s, c);
+      if (inside || !fx.on || s !== scene || c !== cam) return orig(s, c);
       inside = true; try { rp.camera = c; ao.camera = c; comp.render(); } finally { inside = false; }
       if (++frames === 120) { const fps = 120000 / (performance.now() - t0); if (fps < 32) { ao.enabled = false; } }   // zu langsam -> AO aus, Glühen bleibt
     };
@@ -2008,13 +2003,179 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     }; }
   // Filmkorn + leichte Vignette (CSS-Ebene, kostet fast nichts)
   { const v = document.createElement('div'); v.id = 'rgVig'; document.body.appendChild(v);
-    const gc = document.createElement('canvas'); gc.id = 'rgGrain'; gc.width = gc.height = 160; document.body.appendChild(gc);
-    const s = document.createElement('style'); s.textContent = '#rgVig{position:fixed;inset:0;pointer-events:none;z-index:9;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(0,0,0,.28) 100%)}#rgGrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9;opacity:.06;mix-blend-mode:overlay;image-rendering:pixelated}';
+    const gc = document.createElement('canvas'); gc.id = 'rgGrain'; gc.width = gc.height = 256; document.body.appendChild(gc);
+    const s = document.createElement('style'); s.textContent = '#rgVig{position:fixed;inset:0;pointer-events:none;z-index:9;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(0,0,0,.28) 100%)}#rgGrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9;opacity:.0075;mix-blend-mode:overlay}';
     document.head.appendChild(s);
-    const gx = gc.getContext('2d'), img = gx.createImageData(160, 160); let gT = 0;
+    const gx = gc.getContext('2d'), img = gx.createImageData(256, 256); let gT = 0;
     RG.grain = dt => { v.hidden = gc.hidden = !RG.active; if (!RG.active || (gT += dt) < 0.08) return; gT = 0; const d = img.data; for (let i = 0; i < d.length; i += 4) { const n = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = n; d[i + 3] = 255; } gx.putImageData(img, 0, 0); };
   }
-  function real2Tick(dt) { exposureTick(dt); probeTick(dt); bobTick(dt); RG.grain(dt); }
+  function real2Tick(dt) { exposureTick(dt); probeTick(dt); bobTick(dt); RG.grain(dt); real3Tick(dt); }
+  /* ---------- 29.11. (3): Sonnenstrahlen + Staub, Licht je Raum + flackernde Röhre, echte Spiegel, Regen auf Scheiben, Goblin ---------- */
+  // Sonnenstrahlen durch die Fenster (leicht sichtbar) + Staub in der Luft
+  const shaftMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false,
+    uniforms: { uA: { value: 0 }, uT: { value: 0 } },
+    vertexShader: 'attribute float aT; varying float vT; varying vec3 vP; void main(){ vT = aT; vP = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform float uA; uniform float uT; varying float vT; varying vec3 vP;' + GL_NOISE + 'void main(){ float n = rgN(vP.xz * 2.0 + vec2(uT * 0.05, 0.0)) * 0.5 + 0.5; gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * uA * (1.0 - vT) * n, 1.0); }' });
+  const shafts = [];
+  { const inRoom = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return RG.DATA.rooms.find(r => !r.hidden && r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
+    for (const w of wins) { if (!w.geometry) continue; const b = new T.Box3().setFromObject(w), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
+      const nx = sz.x < sz.z, n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); if ((nx ? sz.z : sz.x) < 0.4 || sz.y < 0.4) continue;
+      let ok_ = false; for (const s of [1, -1]) if (inRoom(c.clone().addScaledVector(n, s * 0.6))) { n.multiplyScalar(s); ok_ = true; break; } if (!ok_) continue;
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(8 * 3), 3)); geo.setAttribute('aT', new T.BufferAttribute(new Float32Array([0, 0, 0, 0, 1, 1, 1, 1]), 1));
+      geo.setIndex([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+      const m = new T.Mesh(geo, shaftMat); m.frustumCulled = false; m.visible = false; m.renderOrder = 5; m.userData.noAO = true; scene.add(m);
+      const q = nx ? [[c.x, b.min.y, b.min.z], [c.x, b.min.y, b.max.z], [c.x, b.max.y, b.max.z], [c.x, b.max.y, b.min.z]] : [[b.min.x, b.min.y, c.z], [b.max.x, b.min.y, c.z], [b.max.x, b.max.y, c.z], [b.min.x, b.max.y, c.z]];
+      shafts.push({ m, q: q.map(a => new T.Vector3(...a)), n }); } }
+  const dustN = 500, dustP = new Float32Array(dustN * 3), dustG = new T.BufferGeometry(); dustG.setAttribute('position', new T.BufferAttribute(dustP, 3));
+  const dust = new T.Points(dustG, new T.PointsMaterial({ color: 0xfff1d6, size: 0.012, transparent: true, opacity: 0, depthWrite: false })); dust.frustumCulled = false; scene.add(dust);
+  const dustV = Array.from({ length: dustN }, () => new T.Vector3((Math.random() - 0.5) * 8, Math.random() * 3, (Math.random() - 0.5) * 8));
+  let shaftT = 9; const sunDir = new T.Vector3();
+  function sunTick(dt) {
+    const w = RG.wxNow || { day: 1, cloud: 0.3 }, p = cam.position, inB = p.x > BLD.x0 && p.x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
+    const on = sunL && sunL.intensity > 0.8 && w.cloud < 0.65; shaftMat.uniforms.uT.value += dt;
+    shaftMat.uniforms.uA.value += (((on && inB) ? 0.035 * (1 - w.cloud) : 0) - shaftMat.uniforms.uA.value) * Math.min(1, dt * 2);
+    if ((shaftT += dt) > 1.5 && sunL) { shaftT = 0; sunDir.copy(sunL.target.position).sub(sunL.position).normalize();
+      for (const s of shafts) { const facing = sunDir.dot(s.n); s.m.visible = on && facing > 0.15; if (!s.m.visible) continue; const a = s.m.geometry.attributes.position;
+        s.q.forEach((v, i) => { a.setXYZ(i, v.x, v.y, v.z); const e = v.clone().addScaledVector(sunDir, 4.5); a.setXYZ(i + 4, e.x, e.y, e.z); }); a.needsUpdate = true; } }
+    const dOn = inB && RG.active; dust.material.opacity += ((dOn ? (on ? 0.55 : 0.18) : 0) - dust.material.opacity) * Math.min(1, dt * 2); dust.visible = dust.material.opacity > 0.01;
+    if (dust.visible) { const fl = p.y > 3.9 ? 4.1 : 0;
+      for (let i = 0; i < dustN; i++) { const v = dustV[i]; v.x += Math.sin(shaftMat.uniforms.uT.value * 0.3 + i) * 0.02 * dt; v.y += (Math.sin(i * 1.7 + shaftMat.uniforms.uT.value * 0.2) * 0.03 - 0.004) * dt; v.z += Math.cos(shaftMat.uniforms.uT.value * 0.25 + i) * 0.02 * dt;
+        if (v.y < 0.1) v.y = 2.9; if (v.y > 3) v.y = 0.2; dustP[i * 3] = p.x + v.x; dustP[i * 3 + 1] = fl + v.y; dustP[i * 3 + 2] = p.z + v.z;
+        if (Math.abs(v.x) > 4) v.x = -Math.sign(v.x) * 3.9; if (Math.abs(v.z) > 4) v.z = -Math.sign(v.z) * 3.9; }
+      dustG.attributes.position.needsUpdate = true; }
+  }
+  // Licht je Raum: Regien/Lounge warm, Flur/Treppenhaus/Küche kühler; eine Röhre im Treppenhaus flackert ab und zu
+  const LCOL = { 'EG-L2': 0xffcf9e, 'EG-R1': 0xffcf9e, 'OG-R3': 0xffcf9e, 'OG-R1': 0xffc993, 'EG-L1': 0xffe0bd, 'EG-R3': 0xffe0bd, 'OG-R4': 0xffe0bd, 'EG-R2': 0xffd8ae, 'OG-R2': 0xfff0dc,
+    'EG-M1': 0xe6efff, 'OG-M1': 0xe6efff, 'EG-M2': 0xe9f0ff, 'OG-M2': 0xf3f5ff };
+  for (const rl of roomLights) { const c = LCOL[rl.room]; if (c != null) rl.L.color.set(c); if (rl.panel) rl.pm0 = new T.Color(c != null ? c : 0xfff6e8).multiplyScalar(3.0); }   // Panels HDR-hell -> glühen (Desktop)
+  const flick = roomLights.find(rl => rl.room === 'EG-M1'); let flT = 0, flOn = 1, flNext = 4 + Math.random() * 8;
+  function lightTick(dt) {
+    if (!flick) return; flT += dt;
+    if (flT > flNext) { flOn = Math.random() < 0.5 ? 0.15 : 0.55; if (flT > flNext + 0.06 + Math.random() * 0.12) { flOn = 1; flNext = flT + (Math.random() < 0.35 ? 0.15 : 5 + Math.random() * 12); if (ok() && flick.L.intensity > 5) tone(120, 0.04, 0.01, 'square'); } }
+    flick.L.intensity *= flOn; if (flick.panel) flick.panel.material.color.multiplyScalar(flOn < 1 ? 0.35 : 1);
+  }
+  // Echte Spiegel im Bad (nur in der Nähe aktiv)
+  const mirrors = [];
+  import('three/addons/objects/Reflector.js').then(({ Reflector }) => {
+    each(/^Spiegel/, () => {});
+    scene.traverse(o => { if (!o.isMesh || !o.material || !/^Spiegel/.test(o.material.name || '') || o.userData.rgMirror) return; o.userData.rgMirror = true;
+      const b = new T.Box3().setFromObject(o), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()), nx = sz.x < sz.z, w = nx ? sz.z : sz.x;
+      let n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); const r1 = (RG.octW || RG.octree).rayIntersect(new T.Ray(c.clone().addScaledVector(n, 0.05), n)), r2 = (RG.octW || RG.octree).rayIntersect(new T.Ray(c.clone().addScaledVector(n, -0.05), n.clone().negate()));
+      if ((r2 ? r2.distance : 99) > (r1 ? r1.distance : 99)) n.negate();
+      const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: RG.touch ? 256 : 512, textureHeight: RG.touch ? 256 : 512, color: 0xcfd3d6 });
+      rf.position.copy(c).addScaledVector(n, (nx ? sz.x : sz.z) / 2 + 0.002); rf.lookAt(rf.position.clone().add(n)); rf.visible = false; rf.userData.noAO = true; scene.add(rf); mirrors.push(rf); });
+  }).catch(() => {});
+  function mirrorTick() { for (const m of mirrors) { const d = cam.position.distanceTo(m.position); m.visible = RG.active && d < 5 && Math.abs(cam.position.y - m.position.y) < 2.2; } }
+  // Regen: Tropfen auf den Scheiben, nasse Flächen draußen (WET kommt aus dem Wetter)
+  each(/^Glas$/, m => {
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = sh => { sh.uniforms.uWet = WET; sh.uniforms.uTm = TIME;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = (modelMatrix * vec4(transformed, 1.0)).xyz; vGN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet; uniform float uTm; varying vec3 vGP; varying vec3 vGN;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+if (uWet > 0.01) { vec3 n = normalize(vGN); vec2 p = (abs(n.x) > abs(n.z) ? vec2(-vGP.z, vGP.y) : vec2(vGP.x, vGP.y)) * 28.0;
+  vec2 c = floor(p), f = fract(p) - 0.5; float h = rgH(c); float d1 = h > 0.62 ? smoothstep(0.22 + 0.15 * h, 0.05, length(f * vec2(1.0, 0.85))) : 0.0;
+  float col = floor(p.x / 2.0), sp = 0.15 + rgH(vec2(col, 3.0)) * 0.35, y = fract(p.y / 30.0 + uTm * sp + rgH(vec2(col, 9.0)));
+  float run = smoothstep(0.04, 0.0, abs(fract(p.x / 2.0) - 0.5) - 0.06) * smoothstep(0.0, 0.03, y) * smoothstep(0.25, 0.03, y) * step(0.55, rgH(vec2(col, 1.0)));
+  float drop = clamp(d1 + run, 0.0, 1.0) * uWet; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), drop * 0.55); diffuseColor.a = max(diffuseColor.a, drop * 0.55); }`); if (prev) prev(sh); };
+    m.customProgramCacheKey = () => 'glasrain'; m.needsUpdate = true;
+  });
+  /* ---------- Goblin: läuft vorm Gebäude rum, nervt beim Ansprechen, lässt sich verprügeln ---------- */
+  const GOB = { home: RG.b2t(4.5, -8.6, 0), pos: new T.Vector3(), tgt: new T.Vector3(), yaw: 0, hp: 100, dead: false, flee: 0, hurtT: 0, walkPh: 0, wait: 0, talkT: 0, lastLine: -1, fallK: 0, kb: new T.Vector3() };
+  GOB.home.y = groundAt(GOB.home.x, GOB.home.z, 1);
+  const gob = new T.Group(); scene.add(gob);
+  const gParts = {};
+  { const skin = mat(0x6f9a3a, 0.75), skinD = mat(0x56782c, 0.8), cloth = mat(0x5b4632, 0.95), belt = mat(0x2e241a, 0.8), eyeW = mat(0xf2e9b8, 0.4), pup = mat(0x1a0f08, 0.3), tooth = mat(0xe8e2c8, 0.5);
+    const add = (geo, m, x, y, z, p) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (p || gob).add(o); o.castShadow = true; return o; };
+    const body = new T.Group(); body.position.y = 0.42; gob.add(body); gParts.body = body;
+    add(new T.SphereGeometry(0.17, 16, 12), cloth, 0, 0.1, 0, body).scale.set(1, 1.15, 0.85);                 // Bauch/Kittel
+    add(new T.CylinderGeometry(0.15, 0.17, 0.05, 14), belt, 0, 0.02, 0, body);
+    const head = new T.Group(); head.position.set(0, 0.38, 0.02); body.add(head); gParts.head = head;
+    add(new T.SphereGeometry(0.15, 18, 14), skin, 0, 0, 0, head).scale.set(1, 0.92, 0.95);
+    add(new T.ConeGeometry(0.035, 0.13, 10), skinD, 0, -0.01, 0.16, head).rotation.x = Math.PI / 2 + 0.25;       // lange Nase
+    for (const s of [-1, 1]) { const ear = add(new T.ConeGeometry(0.045, 0.24, 8), skin, s * 0.17, 0.04, -0.01, head); ear.rotation.z = -s * (Math.PI / 2 - 0.25); ear.scale.z = 0.4;
+      add(new T.SphereGeometry(0.032, 12, 10), eyeW, s * 0.055, 0.035, 0.125, head); add(new T.SphereGeometry(0.014, 8, 8), pup, s * 0.055, 0.035, 0.153, head);
+      add(new T.BoxGeometry(0.06, 0.012, 0.01), skinD, s * 0.055, 0.075, 0.13, head).rotation.z = s * 0.35; }   // Augenbrauen
+    add(new T.BoxGeometry(0.09, 0.012, 0.01), pup, 0, -0.07, 0.135, head);                                        // Mund
+    for (const s of [-1, 1]) add(new T.ConeGeometry(0.008, 0.02, 4), tooth, s * 0.025, -0.06, 0.14, head).rotation.x = Math.PI;
+    for (const s of [-1, 1]) { const arm = new T.Group(); arm.position.set(s * 0.17, 0.22, 0); body.add(arm); gParts['arm' + s] = arm;
+      add(new T.CylinderGeometry(0.028, 0.024, 0.28, 8), skin, 0, -0.14, 0, arm); add(new T.SphereGeometry(0.035, 10, 8), skin, 0, -0.29, 0.01, arm);
+      const leg = new T.Group(); leg.position.set(s * 0.075, 0.43, 0); gob.add(leg); gParts['leg' + s] = leg;
+      add(new T.CylinderGeometry(0.035, 0.03, 0.4, 8), skinD, 0, -0.2, 0, leg); add(new T.BoxGeometry(0.07, 0.04, 0.13), belt, 0, -0.41, 0.03, leg); }
+    const phone = add(new T.BoxGeometry(0.04, 0.075, 0.008), mat(0x111111, 0.3, 0.4), 0, -0.3, 0.05, gParts['arm1']); phone.rotation.x = -0.6;   // Handy (mit KI-App …)
+  }
+  const gHit = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.0, 10), new T.MeshBasicMaterial({ visible: false })); gHit.position.y = 0.5; gob.add(gHit); hitExtra.push(gHit);
+  const gobCap = new (RG.player.constructor)(); gobCap.radius = 0.25;
+  function gobReset() { GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
+  gobReset();
+  const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
+  const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
+  const bGob = document.createElement('button'); bGob.id = 'rgGob'; bGob.hidden = true; document.body.appendChild(bGob);
+  { const s = document.createElement('style'); s.textContent = '#rgBubble{position:fixed;z-index:15;transform:translate(-50%,-100%);max-width:240px;padding:8px 12px;border-radius:14px;background:#fff;color:#1c1b19;font:700 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none;text-align:center}#rgBubble:after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#fff}' +
+    '#rgGob{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#5f8f2e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgGob kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}';
+    document.head.appendChild(s); }
+  const gobVoice = (n, pitch) => { if (!ok()) return; for (let i = 0; i < n; i++) { const f = pitch * (0.8 + Math.random() * 0.6); tone(f, 0.06, 0.035, 'square', i * 0.075); tone(f * 1.5, 0.05, 0.015, 'sawtooth', i * 0.075 + 0.01); } };
+  let gobNear = false;
+  function gobTalk() {
+    if (!gobNear) return; let txt;
+    if (GOB.dead) { txt = 'Aua.'; gobVoice(2, 260); }
+    else { let i; do { i = Math.random() * LINES.length | 0; } while (i === GOB.lastLine && LINES.length > 1); GOB.lastLine = i; txt = LINES[i]; gobVoice(Math.min(12, 3 + txt.length / 6 | 0), 620); GOB.wait = 2.5; }
+    bubble.textContent = txt; GOB.talkT = 3.2; play('menu');
+  }
+  bGob.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); });
+  bGob.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); }, { passive: false });
+  bGob.addEventListener('mousedown', e => e.stopPropagation());
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && gobNear && bPick.hidden && bCar.hidden && !(typeof skNear !== 'undefined' && skNear)) gobTalk(); });
+  gHit.userData.onHit = (h, d, pw) => {
+    if (GOB.dead) { if (ok()) burst(0.1, 0.2, 'lowpass', 300, 1); return; }
+    GOB.hp -= 34 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);
+    spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { burst(0.12, 0.35, 'lowpass', 260, 1); }
+    if (GOB.hp <= 0) { GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; }
+    else { GOB.flee = 6; gobVoice(3, 900); bubble.textContent = ['Hey!', 'Aua! Lass das!', 'Ich sag’s Suno!', 'Hilfe!'][Math.random() * 4 | 0]; GOB.talkT = 1.4; }
+  };
+  const gV = new T.Vector3();
+  function gobTick(dt) {
+    const p = RG.player.start;
+    if (!GOB.dead) {
+      const toP = new T.Vector3(GOB.pos.x - p.x, 0, GOB.pos.z - p.z), dP = toP.length();
+      let speed = 0;
+      if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); speed = 4.2; }
+      else if (GOB.wait > 0) GOB.wait -= dt;
+      else { if (GOB.pos.distanceTo(GOB.tgt) < 0.3) { GOB.wait = 1 + Math.random() * 3; const a = Math.random() * 6.28, r = 1 + Math.random() * 5; GOB.tgt.set(GOB.home.x + Math.cos(a) * r, 0, GOB.home.z + Math.sin(a) * r); } speed = 1.3; }
+      if (gobNear && GOB.flee <= 0) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
+      gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
+      if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * dt) / L); const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
+      else gV.set(0, 0, 0);
+      gV.addScaledVector(GOB.kb, dt); GOB.kb.multiplyScalar(Math.exp(-6 * dt));
+      const np = GOB.pos.clone().add(gV); gobCap.start.set(np.x, GOB.pos.y + 0.3, np.z); gobCap.end.set(np.x, GOB.pos.y + 0.75, np.z);
+      let blocked = false; for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(gobCap); if (r && Math.abs(r.normal.y) < 0.6) { np.x += r.normal.x * r.depth; np.z += r.normal.z * r.depth; blocked = true; } }
+      if (blocked && GOB.flee <= 0 && GOB.wait <= 0) GOB.tgt.copy(GOB.pos);
+      if (np.distanceTo(GOB.home) > 14) np.copy(GOB.pos);
+      GOB.pos.x = np.x; GOB.pos.z = np.z; GOB.pos.y += (groundAt(GOB.pos.x, GOB.pos.z, GOB.pos.y) - GOB.pos.y) * Math.min(1, dt * 12);
+      const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? 6 + mv * 3 : 0);
+      const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
+      gParts['leg-1'].rotation.x = sw; gParts['leg1'].rotation.x = -sw; gParts['arm-1'].rotation.x = -sw * 0.8; gParts['arm1'].rotation.x = sw * 0.8 - (gobNear ? 0.6 : 0);
+      gParts.body.position.y = 0.42 + Math.abs(Math.sin(GOB.walkPh)) * 0.03 * (mv > 0.2 ? 1 : 0);
+      gParts.head.rotation.y = gobNear ? Math.sin(performance.now() / 300) * 0.15 : 0;
+      gob.position.copy(GOB.pos); gob.rotation.set(0, GOB.yaw, 0);
+    } else {
+      GOB.fallK = Math.min(1, GOB.fallK + dt * 2.5); const e = GOB.fallK * GOB.fallK;
+      gob.position.copy(GOB.pos); gob.rotation.set(-e * Math.PI / 2, GOB.fallDir || GOB.yaw, 0, 'YXZ'); gob.position.y = GOB.pos.y + e * 0.08;
+    }
+    // Farbblitz bei Treffer
+    if (GOB.hurtT > 0) { GOB.hurtT -= dt; gob.scale.set(1 + GOB.hurtT * 0.3, 1 - GOB.hurtT * 0.3, 1 + GOB.hurtT * 0.3); } else gob.scale.set(1, 1, 1);
+    gobNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z) < 2.0 && Math.abs(p.y - RG.R - GOB.pos.y) < 1.2;
+    bGob.hidden = !gobNear || !bPick.hidden || !bCar.hidden; bGob.innerHTML = (GOB.dead ? 'Goblin ansprechen' : 'Goblin ansprechen') + (RG.touch ? '' : '<kbd>E</kbd>');
+    if (GOB.talkT > 0) { GOB.talkT -= dt; const hp = GOB.pos.clone().setY(GOB.pos.y + (GOB.dead ? 0.5 : 1.15)).project(cam);
+      const vis = hp.z < 1 && Math.abs(hp.x) < 1.2 && Math.abs(hp.y) < 1.2 && cam.position.distanceTo(GOB.pos) < 14; bubble.hidden = !vis || !RG.active;
+      if (vis) { bubble.style.left = ((hp.x + 1) / 2 * innerWidth) + 'px'; bubble.style.top = ((1 - hp.y) / 2 * innerHeight) + 'px'; } }
+    else bubble.hidden = true;
+  }
+  RG.goblin = { GOB, talk: () => { gobNear = true; gobTalk(); }, reset: gobReset };
+  function real3Tick(dt) { TIME.value += dt; const w = RG.wxNow || {}; WET.value += ((w.wet ? 1 : 0) - WET.value) * Math.min(1, dt * 0.15); sunTick(dt); lightTick(dt); mirrorTick(); gobTick(dt); }
+  // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
+  RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
+
 
   function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
   /* ---------- Schleife ---------- */
