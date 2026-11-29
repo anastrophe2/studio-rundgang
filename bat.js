@@ -183,7 +183,7 @@ export function init(RG) {
   }
   function impact(h, d, pw) {          // Treffer an Auto/Einrichtung/Fenster (Keule: pw 1, geworfene Gitarre: je nach Tempo)
     if (h.object.userData.onHit) { h.object.userData.onHit(h, d, pw); return; }   // Dosen u. ä.
-    if (wins.includes(h.object)) { hitWindow(h); return; }
+    if (wins.includes(h.object)) { hitWindow(h, pw); return; }
     const m = h.object, car = carOf(m), k = kind(m), s = st8(car); RG.bat.last = m.name + '|' + k + '|' + h.distance.toFixed(2);
     if (fragile(car) && k !== 'glass') { hitFragile(car, h, d); return; }
     prep(m); s.hits += 1 / armorOf(car);
@@ -235,8 +235,8 @@ export function init(RG) {
     if (!n || !RG.Octree) { RG.winOct = null; return; }
     g.updateMatrixWorld(true); const o = new RG.Octree(); o.fromGraphNode(g); RG.winOct = o;
   }
-  function hitWindow(h) {
-    const w = h.object; RG.bat.last = w.name + '|fenster|' + h.distance.toFixed(2);
+  function hitWindow(h, pw = 1) {
+    const w = h.object; if (pw >= 2) w.userData.cracked = true; RG.bat.last = w.name + '|fenster|' + h.distance.toFixed(2);   // Schwerter (pw 2): ein Hieb reicht
     if (!w.userData.rgPrep) { w.userData.rgPrep = true; w.material = w.material.clone(); }
     if (!w.userData.cracked) {
       w.userData.cracked = true; w.material.color.set(0xe3ecf2); w.material.transparent = true; w.material.opacity = 0.75; w.material.roughness = 1;
@@ -420,7 +420,7 @@ export function init(RG) {
     const yG = 0.05 + GL;
     add(new T.BoxGeometry(0.40, 0.05, 0.07), gold, 0, yG + 0.02, 0);   // gerade, kurze Parierstange
     add(new T.BoxGeometry(0.12, 0.08, 0.07), gold, 0, yG + 0.03, 0);
-    const sh = new T.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, BL * 0.5); sh.quadraticCurveTo(hw * 1.2, BL * 0.93, -hw, BL); sh.lineTo(-hw, 0);   // Falchion-Form: Schneide schwingt bauchig zur Spitze am Rücken
+    const sh = new T.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, BL - 0.20); sh.lineTo(-hw, BL); sh.closePath();   // Schneide gerade, 20 cm vor der Spitze eine gerade Schräge zur Spitze am Rücken
     const bg = new T.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 1 }); bg.translate(0, 0, -0.013);
     add(bg, steel, 0, yG + 0.06, 0);
     for (const z of [-0.0215, 0.0215]) add(new T.BoxGeometry(0.035, BL - 0.45, 0.004), dk, -hw + 0.05, yG + 0.06 + (BL - 0.45) / 2 + 0.03, z);   // Hohlkehle am Rücken
@@ -438,11 +438,17 @@ export function init(RG) {
     add(new T.CylinderGeometry(0.019, 0.021, GL, 10), wrap, 0, 0.035 + GL / 2, 0);                  // Griff
     for (let i = 0; i < 9; i++) add(new T.TorusGeometry(0.021, 0.003, 6, 12), gold, 0, 0.08 + i * (GL - 0.07) / 8, 0).rotation.x = Math.PI / 2;
     const yG = 0.035 + GL; add(new T.CylinderGeometry(0.085, 0.085, 0.016, 8), gold, 0, yG + 0.008, 0);   // Stichblatt
-    const sh = new T.Shape(), hw = BW / 2;
-    sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw * 0.8, BL - 0.42); sh.quadraticCurveTo(hw * 0.5, BL - 0.1, -hw, BL); sh.lineTo(-hw, 0);   // Schneide rechts, Spitze am Rücken (links)
+    const hw = BW / 2, bend = y => y < BL / 2 ? 0 : -0.20 * ((y - BL / 2) / (BL / 2)) ** 2;   // leichte Krümmung ab der Hälfte, Spitze ca. 20 cm zum Rücken versetzt
+    const pts = [], N = 40;
+    for (let i = 0; i <= N; i++) { const y = (BL - 0.42) * i / N; pts.push([hw + (hw * 0.8 - hw) * i / N, y]); }   // Schneide rechts
+    for (let i = 1; i <= 12; i++) { const t = i / 12, a0 = [hw * 0.8, BL - 0.42], c = [hw * 0.5, BL - 0.1], b = [-hw, BL]; pts.push([(1 - t) ** 2 * a0[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) ** 2 * a0[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]]); }
+    for (let i = 1; i < N; i++) pts.push([-hw, BL * (1 - i / N)]);   // Rücken links
+    const sh = new T.Shape(); pts.forEach(([x, y], i) => { const X = x + bend(y); i ? sh.lineTo(X, y) : sh.moveTo(X, y); }); sh.closePath();
     const bg = new T.ExtrudeGeometry(sh, { depth: 0.009, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 10 }); bg.translate(0, 0, -0.0045);
     add(bg, steel, 0, yG + 0.016, 0);
-    add(new T.BoxGeometry(0.007, BL - 0.1, 0.014), spine, -hw + 0.0035, yG + 0.016 + (BL - 0.1) / 2, 0);   // Rücken
+    const sg = new T.BoxGeometry(0.007, BL - 0.1, 0.014, 1, 40, 1), sp_ = sg.attributes.position;
+    for (let i = 0; i < sp_.count; i++) { const y = sp_.getY(i) + (BL - 0.1) / 2; sp_.setX(i, sp_.getX(i) + bend(y)); } sg.computeVertexNormals();
+    add(sg, spine, -hw + 0.0035, yG + 0.016 + (BL - 0.1) / 2, 0);   // Rücken (mitgekrümmt)
     return g;
   };
   const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -2.2; g.add(b); return g; };
@@ -647,7 +653,7 @@ export function init(RG) {
   const ext = (c, n) => c.hx * Math.abs(n.dot(rightOf(c))) + c.hz * Math.abs(n.dot(fwdOf(c)));
 
   // Rampe hinter dem Gebäude (Nordseite, Ostteil): 2 m hoch, 40°, schräg Richtung Westsüdwest über das lange Dach -> mit ca. 72–80 km/h landet man oben
-  const RAMP = { xT: 31.4, yT: 15.2, h: 2.0, w: 4.2, th: 2.007 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);
+  const RAMP = { xT: 11.0, yT: 15.2, h: 2.0, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
   RAMP.dx = -Math.sin(RAMP.th); RAMP.dy = Math.cos(RAMP.th);   // Fahrtrichtung in Blender-Koordinaten
   const ramp = (() => {
     const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(RAMP.L, 0); sh.lineTo(RAMP.L, RAMP.h); sh.closePath();
@@ -1669,7 +1675,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     m.customProgramCacheKey = () => 'ground2'; m.needsUpdate = true;
   });
   /* ---------- Geister-Skateboard hinter dem Haus: fahren, Ollie, Kickflip, 360 Shove-it, Grinden ---------- */
-  const SKH = RG.b2t(1.1, NWALL + 2.5, 0); SKH.y = groundAt(SKH.x, SKH.z, 1);
+  const SKH = RG.b2t(-4.0, 2.4, 4.1); SKH.y = groundAt(SKH.x, SKH.z, 4.5);   // Skateboard in der geheimen OG-Fläche
   const skB = new T.Group(), skDeck = new T.Group(); skB.add(skDeck); scene.add(skB);
   {   // normales Trick-Skateboard: Popsicle-Form, beide Kicktails, leicht konkav, schwarzes Griptape, Ahorn-Kanten, Achsen + weiße Rollen
     const L = 0.80, W = 0.205, R = W / 2, K = 0.255, KA = 0.34, DY = 0.074;
@@ -1697,20 +1703,16 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       for (const w of [-1, 1]) { add(new T.CylinderGeometry(0.0265, 0.0265, 0.031, 20), whl, w * 0.085, 0.027, z).rotation.z = Math.PI / 2;
         add(new T.CylinderGeometry(0.011, 0.011, 0.032, 12), brg, w * 0.085, 0.027, z).rotation.z = Math.PI / 2; } }
   }
-  // Grind-Rail und Ledge auf dem Rasen
+  // Grind-Rail (Stange) in der geheimen OG-Fläche; Box-Ledge entfernt
   const RAILS = [];
   {
-    const steel = mat(0x8c939b, 0.3, 0.9), conc = mat(0x8a8780, 0.85), g = new T.Group();
-    const ra = RG.b2t(3.6, NWALL + 3.6, 0), rb = RG.b2t(8.6, NWALL + 3.6, 0), gy = groundAt(ra.x, ra.z, 1), RH = gy + 0.38;
+    const steel = mat(0x8c939b, 0.3, 0.9), g = new T.Group();
+    const ra = RG.b2t(-5.8, -1.0, 4.1), rb = RG.b2t(-2.6, -1.0, 4.1), gy = groundAt(ra.x, ra.z, 4.5), RH = gy + 0.38;
     const tube = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, ra.distanceTo(rb), 12), steel); tube.rotation.z = Math.PI / 2; tube.position.set((ra.x + rb.x) / 2, RH, ra.z); g.add(tube);
     for (const x of [ra.x + 0.3, (ra.x + rb.x) / 2, rb.x - 0.3]) { const p = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.38, 8), steel); p.position.set(x, gy + 0.19, ra.z); g.add(p);
       const f = new T.Mesh(new T.BoxGeometry(0.3, 0.02, 0.08), steel); f.position.set(x, gy + 0.01, ra.z); g.add(f); }
     RAILS.push({ a: new T.Vector3(ra.x, RH + 0.02, ra.z), b: new T.Vector3(rb.x, RH + 0.02, rb.z), name: 'Rail' });
-    const l0 = RG.b2t(-8.4, NWALL + 3.0, 0), l1 = RG.b2t(-4.6, NWALL + 3.6, 0), ly = groundAt(l0.x, l0.z, 1), LT = ly + 0.42;
-    const box = new T.Mesh(new T.BoxGeometry(l1.x - l0.x, 0.42, Math.abs(l1.z - l0.z)), conc); box.position.set((l0.x + l1.x) / 2, ly + 0.21, (l0.z + l1.z) / 2); g.add(box);
-    for (const z of [l0.z, l1.z]) { const e = new T.Mesh(new T.BoxGeometry(l1.x - l0.x, 0.02, 0.02), steel); e.position.set(box.position.x, LT, z + (z === l0.z ? -0.01 : 0.01)); g.add(e);
-      RAILS.push({ a: new T.Vector3(l0.x, LT, z), b: new T.Vector3(l1.x, LT, z), name: 'Ledge' }); }
-    RAILS.ledge = { x0: l0.x, x1: l1.x, z0: Math.min(l0.z, l1.z), z1: Math.max(l0.z, l1.z), top: LT };
+    RAILS.ledge = { x0: 1, x1: 0, z0: 1, z1: 0, top: -99 };   // keine Ledge mehr
     scene.add(g); addStatic(g);
   }
   const SK = { on: false, pos: new T.Vector3(), th: 0, v: 0, vy: 0, air: false, grind: null, flip: -1, shov: -1, done: [], apex: 0, slope: 0, prevJ: false, prevF: false, prevS: false, cam: new T.Vector3(), bail: 0 };
@@ -2192,7 +2194,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && gobNear && bPick.hidden && bCar.hidden && !(typeof skNear !== 'undefined' && skNear)) gobTalk(); });
   gHit.userData.onHit = (h, d, pw) => {
     if (GOB.dead) { if (ok()) burst(0.1, 0.2, 'lowpass', 300, 1); return; }
-    GOB.hp -= 6 * Math.max(0.5, pw);   // wie der X1: ~17 Keulenschläge GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);
+    GOB.hp -= 6 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);   // wie der X1: ~17 Keulenschläge
     spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { burst(0.12, 0.35, 'lowpass', 260, 1); }
     if (RG.shake) RG.shake(0.08);
     if (GOB.hp <= 0) { GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; }
