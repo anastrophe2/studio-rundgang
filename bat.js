@@ -2482,7 +2482,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.xmas = { on: xmasOn };
   /* ---------- Ansicht: 1. Person oder 3. Person (nah / mittel / weit), Kamera weicht Wänden aus ---------- */
   const VIEWS = [0, 1.5, 2.5, 3.8], VNAME = ['1. Person', '3. Person nah', '3. Person mittel', '3. Person weit'];
-  let view = 0; try { view = Math.max(0, Math.min(3, +localStorage.getItem('rg_view') || 0)); } catch (e) {}
+  const TP_ENABLED = false;   // 29.11. 22:15: alternative Ansichten vorerst deaktiviert (auf true setzen zum Einschalten)
+  let view = 0; if (TP_ENABLED) try { view = Math.max(0, Math.min(3, +localStorage.getItem('rg_view') || 0)); } catch (e) {}
   const fig = new T.Group(); scene.add(fig); fig.visible = false;
   const FP = {};
   { const shirt = mat(0xf2f2f0, 0.85), pants = mat(0x161618, 0.9), boot = mat(0x0c0c0c, 0.55), skin = mat(0xe0b49a, 0.7), hair = mat(0xcdb78e, 0.85), beard = mat(0x7d6346, 0.9), dark = mat(0x222222, 0.6);
@@ -2514,7 +2515,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   const camBtn = document.createElement('button'); camBtn.id = 'rgView'; camBtn.textContent = '👁'; document.body.appendChild(camBtn);
   { const st = document.createElement('style'); st.textContent = '#rgView{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(86px + env(safe-area-inset-right));z-index:16;width:46px;height:46px;border-radius:23px;background:rgba(20,19,18,.55);border:1px solid rgba(255,255,255,.35);color:#fff;font:600 20px system-ui;cursor:pointer;touch-action:manipulation}'; document.head.appendChild(st); }
-  const setView = v => { view = (v + 4) % 4; try { localStorage.setItem('rg_view', view); } catch (e) {} toast('Ansicht: ' + VNAME[view] + (RG.touch ? '' : ' (Taste V)'), 1600); tpAttach(view > 0); };
+  const setView = v => { if (!TP_ENABLED) return; view = (v + 4) % 4; try { localStorage.setItem('rg_view', view); } catch (e) {} toast('Ansicht: ' + VNAME[view] + (RG.touch ? '' : ' (Taste V)'), 1600); tpAttach(view > 0); };
   camBtn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setView(view + 1); });
   camBtn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); setView(view + 1); }, { passive: false });
   camBtn.addEventListener('mousedown', e => e.stopPropagation());
@@ -2527,7 +2528,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   const tpV = new T.Vector3(), tpDir = new T.Vector3(), tpRay = new T.Ray(); let tpDist = 0, figPh = 0, figYaw = null, spS = 0, ampS = 0, airT = 0, airK = 0;
   function tpTick(dt) {
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[11] && gp.buttons[11].pressed); if (b && !padV) setView(view + 1); padV = b; }
-    camBtn.hidden = !RG.active;
+    camBtn.hidden = !RG.active || !TP_ENABLED;
     const on = view > 0 && RG.active && !RG.drive; tpAttach(view > 0 && !RG.drive);
     fig.visible = on; if (!on) { tpV.set(0, 0, 0); tpDist = 0; return; }
     const p = RG.player.start, feet = p.y - RG.R; cam.getWorldDirection(tpDir);
