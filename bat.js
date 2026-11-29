@@ -1474,10 +1474,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     ventG.gain.value = RG.active ? 0.22 * k * k : 0;
   }
   // Lebenspunkte: Sturz aus über 2 m = 20 % Schaden; leer = Game over
-  let hp = 100, apex = null, lastFP = null;
+  let hp = 100, apex = null, lastFP = null, hpUntil = 0, hpWasActive = false;
   const hpBox = document.createElement('div'); hpBox.id = 'rgHp'; hpBox.innerHTML = '<i></i>'; document.body.appendChild(hpBox);
   const flash = document.createElement('div'); flash.id = 'rgHurt'; document.body.appendChild(flash);
-  { const s = document.createElement('style'); s.textContent = '#rgHp{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);width:150px;height:9px;border-radius:5px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);z-index:15;overflow:hidden;pointer-events:none}#rgHp i{display:block;height:100%;width:100%;background:#4ccf6a;transition:width .3s,background .3s}' +
+  { const s = document.createElement('style'); s.textContent = '#rgHp{transition:opacity .6s;position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);width:150px;height:9px;border-radius:5px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);z-index:15;overflow:hidden;pointer-events:none}#rgHp i{display:block;height:100%;width:100%;background:#4ccf6a;transition:width .3s,background .3s}' +
     '#rgHurt{position:fixed;inset:0;pointer-events:none;z-index:14;box-shadow:inset 0 0 160px 40px rgba(220,20,20,.75);opacity:0;transition:opacity .5s}' +
     '#rgCross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;z-index:15}#rgCross:before,#rgCross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}#rgCross:before{left:10px;top:0;width:2px;height:22px}#rgCross:after{top:10px;left:0;height:2px;width:22px}' +
     '#rgAmmo{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);color:#fff;font:700 13px system-ui,sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:15}' +
@@ -1486,13 +1486,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const hpDraw = () => { const i = hpBox.firstChild; i.style.width = hp + '%'; i.style.background = hp > 50 ? '#4ccf6a' : hp > 20 ? '#f0b429' : '#e5483b'; };
   function hurt(n) {
     if (RG.shake) RG.shake(0.55);
-    if (overT || hp <= 0) return; hp = Math.max(0, hp - n); hpDraw();
+    if (overT || hp <= 0) return; hp = Math.max(0, hp - n); hpDraw(); hpUntil = performance.now() + 5000;
     flash.style.transition = 'none'; flash.style.opacity = 1; requestAnimationFrame(() => { flash.style.transition = 'opacity .6s'; flash.style.opacity = 0; });
     if (ok()) { burst(0.25, 0.45, 'lowpass', 160, 1); tone(110, 0.25, 0.06, 'sine'); }
     if (hp <= 0) gameOver();
   }
   function fallTick() {
-    hpBox.hidden = !RG.active;
+    { const nw = performance.now(); if (RG.active && !hpWasActive) hpUntil = nw + 5000; hpWasActive = RG.active; hpBox.hidden = !RG.active; hpBox.style.opacity = nw < hpUntil ? '1' : '0'; }   // nur 5 s am Anfang und 5 s nach Schaden
     const p = RG.player.start;
     if (!RG.active || RG.frozen || RG.drive || overT || (lastFP && lastFP.distanceTo(p) > 2.5)) { apex = null; lastFP = p.clone(); return; }
     lastFP = p.clone();
