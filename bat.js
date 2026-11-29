@@ -2096,9 +2096,14 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     m.customProgramCacheKey = () => 'glasrain'; m.needsUpdate = true;
   });
   /* ---------- Goblin: läuft vorm Gebäude rum, nervt beim Ansprechen, lässt sich verprügeln ---------- */
-  const GOB = { home: RG.b2t(4.5, -8.6, 0), pos: new T.Vector3(), tgt: new T.Vector3(), yaw: 0, hp: 100, dead: false, flee: 0, hurtT: 0, walkPh: 0, wait: 0, talkT: 0, lastLine: -1, fallK: 0, kb: new T.Vector3() };
+  const GOB = { home: RG.b2t(-7.5, 2.2, 4.1), free: false, escape: null, vy: 0, pos: new T.Vector3(), tgt: new T.Vector3(), yaw: 0, hp: 100, dead: false, flee: 0, hurtT: 0, walkPh: 0, wait: 0, talkT: 0, lastLine: -1, fallK: 0, kb: new T.Vector3() };
   buildWorldOct();   // Welt ohne Autos (Autos dann in RG.winOct) – Goblin läuft nicht aufs Autodach
-  GOB.home.y = groundAt(GOB.home.x, GOB.home.z, 1);
+  GOB.home.y = floorAt(GOB.home.x, 5.5, GOB.home.z);   // spawnt in der leeren OG-Fläche (West)
+  const OGL = { x0: -13.3, x1: -1.6, y0: -3.6, y1: 4.6 };   // Blender-Koordinaten der Leerfläche
+  const inOGL = p => p.x > OGL.x0 && p.x < OGL.x1 && -p.z > OGL.y0 && -p.z < OGL.y1;
+  const clampOGL = p => { p.x = Math.max(OGL.x0, Math.min(OGL.x1, p.x)); p.z = -Math.max(OGL.y0, Math.min(OGL.y1, -p.z)); return p; };
+  const roamTarget = () => { for (let i = 0; i < 20; i++) { const x = -22 + Math.random() * 42, y = -15 + Math.random() * 29; const p = RG.b2t(x, y, 0);
+    if (p.x > BLD.x0 - 1.2 && p.x < BLD.x1 + 1.2 && p.z > BLD.z0 - 1.2 && p.z < BLD.z1 + 1.2) continue; return p; } return RG.b2t(4.5, -9, 0); };
   const gob = new T.Group(); scene.add(gob);
   const gParts = {};
   { const skin = mat(0x6f9a3a, 0.75), skinD = mat(0x56782c, 0.8), cloth = mat(0x5b4632, 0.95), belt = mat(0x2e241a, 0.8), eyeW = mat(0xf2e9b8, 0.4), pup = mat(0x1a0f08, 0.3), tooth = mat(0xe8e2c8, 0.5);
@@ -2122,7 +2127,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   const gHit = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.0, 10), new T.MeshBasicMaterial({ visible: false })); gHit.position.y = 0.5; gob.add(gHit); hitExtra.push(gHit);
   const gobCap = new (RG.player.constructor)(); gobCap.radius = 0.25;
-  function gobReset() { GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
+  function gobReset() { GOB.free = false; GOB.escape = null; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
   const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
   const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
@@ -2156,19 +2161,25 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     if (!GOB.dead) {
       const toP = new T.Vector3(GOB.pos.x - p.x, 0, GOB.pos.z - p.z), dP = toP.length();
       let speed = 0;
-      if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); speed = 4.2; }
+      // Ausbruch: erst wenn eine Scheibe der Leerfläche kaputt ist
+      if (!GOB.free) { const b = broken.find(b => b.max.x < -1.0 && b.min.y > 3.5); if (b) { GOB.free = true; const c = b.getCenter(new T.Vector3()); GOB.escape = [new T.Vector3(c.x, 0, c.z - 0.9), new T.Vector3(c.x, 0, c.z + 1.6)]; GOB.flee = 0; GOB.wait = 0; bubble.textContent = 'Freiheit!'; GOB.talkT = 2; gobVoice(4, 700); } }
+      if (GOB.escape) { const e = GOB.escape[0]; GOB.tgt.copy(e); speed = 2.6; if (Math.hypot(GOB.pos.x - e.x, GOB.pos.z - e.z) < 0.35) GOB.escape.shift(); if (!GOB.escape.length || GOB.pos.y < 1) { GOB.escape = null; GOB.tgt.copy(roamTarget()); } }
+      else if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); if (!GOB.free) clampOGL(GOB.tgt); speed = 4.2; }
       else if (GOB.wait > 0) GOB.wait -= dt;
-      else { if (GOB.pos.distanceTo(GOB.tgt) < 0.3) { GOB.wait = 1 + Math.random() * 3; const a = Math.random() * 6.28, r = 1 + Math.random() * 5; GOB.tgt.set(GOB.home.x + Math.cos(a) * r, 0, GOB.home.z + Math.sin(a) * r); } speed = 1.3; }
-      if (gobNear && GOB.flee <= 0) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
+      else { if (Math.hypot(GOB.pos.x - GOB.tgt.x, GOB.pos.z - GOB.tgt.z) < 0.3) { GOB.wait = 1 + Math.random() * 3;
+          if (GOB.free) GOB.tgt.copy(roamTarget()); else { const a = Math.random() * 6.28, r = 1 + Math.random() * 5; GOB.tgt.set(GOB.home.x + Math.cos(a) * r, 0, GOB.home.z + Math.sin(a) * r); clampOGL(GOB.tgt); } } speed = 1.3; }
+      if (gobNear && GOB.flee <= 0 && !GOB.escape) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
       gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
       if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * dt) / L); const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
       else gV.set(0, 0, 0);
       gV.addScaledVector(GOB.kb, dt); GOB.kb.multiplyScalar(Math.exp(-6 * dt));
       const np = GOB.pos.clone().add(gV); gobCap.start.set(np.x, GOB.pos.y + 0.3, np.z); gobCap.end.set(np.x, GOB.pos.y + 0.75, np.z);
       let blocked = false; for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(gobCap); if (r && Math.abs(r.normal.y) < 0.6) { np.x += r.normal.x * r.depth; np.z += r.normal.z * r.depth; blocked = true; } }
-      if (blocked && GOB.flee <= 0 && GOB.wait <= 0) GOB.tgt.copy(GOB.pos);
-      if (np.distanceTo(GOB.home) > 14) np.copy(GOB.pos);
-      GOB.pos.x = np.x; GOB.pos.z = np.z; GOB.pos.y += (groundAt(GOB.pos.x, GOB.pos.z, GOB.pos.y) - GOB.pos.y) * Math.min(1, dt * 12);
+      if (blocked && GOB.flee <= 0 && GOB.wait <= 0 && !GOB.escape) GOB.tgt.copy(GOB.pos);
+      if (!GOB.free && !inOGL(np)) { np.x = GOB.pos.x; np.z = GOB.pos.z; GOB.tgt.copy(GOB.pos); }
+      GOB.pos.x = np.x; GOB.pos.z = np.z;
+      { const gy = groundAt(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 9.8 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -6) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
+        else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
       const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? 6 + mv * 3 : 0);
       const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
       gParts['leg-1'].rotation.x = sw; gParts['leg1'].rotation.x = -sw; gParts['arm-1'].rotation.x = -sw * 0.8; gParts['arm1'].rotation.x = sw * 0.8 - (gobNear ? 0.6 : 0);
