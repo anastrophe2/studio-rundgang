@@ -1438,7 +1438,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     g.position.copy(VENT); scene.add(g); addStatic(g);
   }
   let ventSrc = null, ventG = null;
+  let outK = 1;
+  function outMix() {   // 1 draußen, 0,3 im Treppenhaus, 0 in allen anderen Räumen
+    const p = cam.position, x = p.x, y = -p.z, inB = p.x > BLD.x0 && p.x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1; if (!inB || p.y > 8.4) return 1;
+    const fl = p.y > 3.9 ? 'OG' : 'EG', r = RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
+    return r && /-M1$/.test(r.id) ? 0.3 : 0; }
   function ventTick() {
+    outK += (outMix() - outK) * 0.08;
     if (!ok()) { if (ventG) ventG.gain.value = 0; return; }
     if (!ventSrc) {
       ventSrc = ac.createBufferSource(); ventSrc.buffer = noise(); ventSrc.loop = true;
@@ -1447,7 +1453,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const hum = ac.createOscillator(), hg = ac.createGain(); hum.frequency.value = 100; hg.gain.value = 0.18; hum.connect(hg).connect(ventG); hum.start();
     }
     const d = RG.player.end.distanceTo(new T.Vector3(VENT.x, VENT.y + 0.5, VENT.z)), k = Math.max(0, 1 - d / 10);
-    ventG.gain.value = RG.active ? 0.22 * k * k : 0;
+    ventG.gain.value = RG.active ? 0.22 * k * k * outK : 0;
   }
   // Lebenspunkte: Sturz aus über 2 m = 20 % Schaden; leer = Game over
   let hp = 100, apex = null, lastFP = null;
@@ -1882,22 +1888,9 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
       const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, fz2 = r.z + (r.fl === 'OG' ? 0.07 : 0);
       const o1 = RG.b2t(cx, cy, fz2 + 0.3);
       for (const d of [new T.Vector3(-1, 0, 0), new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 1)]) { const h = onWall(o1, d); if (h) put(socket(d.z ? 3 : 2), h, 0.006); }
-      const o2 = RG.b2t(r.x0 + 0.35, cy, fz2 + 1.05), h2 = onWall(o2, new T.Vector3(0, 0, -1)); if (h2) put(swtch(), h2, 0.006);
-    }
-    // Heizkörper unter den Gebäudefenstern (nur wo eine Brüstung ist)
-    const inRoom = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return RG.DATA.rooms.find(r => !r.hidden && r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
-    for (const w of wins) {
-      if (!w.geometry) continue; w.geometry.computeBoundingBox(); const b = w.geometry.boundingBox.clone().applyMatrix4(w.matrixWorld), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
-      const nx = sz.x < sz.z, n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1), wd = nx ? sz.z : sz.x; if (wd < 0.5 || sz.y < 0.5) continue;
-      let room = null; for (const s of [1, -1]) { const q = c.clone().addScaledVector(n, s * 0.6); const r = inRoom(q); if (r) { room = r; n.multiplyScalar(s); break; } } if (!room) continue;
-      const floor = room.z + (room.fl === 'OG' ? 0.07 : 0), sill = b.min.y - floor; if (sill < 0.7) continue;
-      const hy = floor + Math.min(0.62, sill - 0.12) / 2 + 0.12, o = new T.Vector3(c.x, hy, c.z).addScaledVector(n, 0.8), hit = onWall(o, n.clone().negate()); if (!hit) continue;
-      const W = Math.min(1.6, wd * 0.85), Hh = Math.min(0.6, sill - 0.2), g = new T.Group();
-      for (let i = 0, N = Math.round(W / 0.05); i < N; i++) { const fin = new T.Mesh(new T.BoxGeometry(0.035, Hh, 0.07), rad); fin.position.x = -W / 2 + (i + 0.5) * W / N; g.add(fin); }
-      const vlv = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.09, 10), rad); vlv.position.set(W / 2 + 0.03, Hh / 2 - 0.05, 0); g.add(vlv);
-      put(g, { p: new T.Vector3(hit.p.x, floor + 0.12 + Hh / 2, hit.p.z), n: hit.n }, 0.06); g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     }
   }
+  // (Heizkörper + Lichtschalter am 29.11. wieder entfernt)
   // Nachbearbeitung (Desktop): Umgebungsverdeckung (GTAO) + leichtes Glühen heller Lichtquellen
   let fx = null;
   if (!RG.touch) Promise.all(['EffectComposer', 'RenderPass', 'GTAOPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'SSRPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([E, Rp, G, B, O, SP, SR]) => {
@@ -2019,7 +2012,8 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const gx = gc.getContext('2d'), img = gx.createImageData(256, 256); let gT = 0;
     RG.grain = dt => { v.hidden = gc.hidden = !RG.active; if (!RG.active || (gT += dt) < 0.08) return; gT = 0; const d = img.data; for (let i = 0; i < d.length; i += 4) { const n = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = n; d[i + 3] = 255; } gx.putImageData(img, 0, 0); };
   }
-  function real2Tick(dt) { exposureTick(dt); probeTick(dt); bobTick(dt); RG.grain(dt); real3Tick(dt); }
+  function real2Tick(dt) { exposureTick(dt); bobTick(dt);   // probeTick aus (Ruckler beim Raumwechsel)
+    RG.grain(dt); real3Tick(dt); }
   /* ---------- 29.11. (3): Sonnenstrahlen + Staub, Licht je Raum + flackernde Röhre, echte Spiegel, Regen auf Scheiben, Goblin ---------- */
   // Sonnenstrahlen durch die Fenster (leicht sichtbar) + Staub in der Luft
   const shaftMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false,
@@ -2127,7 +2121,20 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   const gHit = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.0, 10), new T.MeshBasicMaterial({ visible: false })); gHit.position.y = 0.5; gob.add(gHit); hitExtra.push(gHit);
   const gobCap = new (RG.player.constructor)(); gobCap.radius = 0.25;
-  function gobReset() { GOB.free = false; GOB.escape = null; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
+  const gRay3 = new T.Ray(), gD = new T.Vector3();
+  function gobClear(from, to) { gD.set(to.x - from.x, 0, to.z - from.z); const L = gD.length(); if (L < 0.2) return true; gD.divideScalar(L);
+    for (const hgt of [0.3, 0.8]) { gRay3.origin.set(from.x, from.y + hgt, from.z); gRay3.direction.copy(gD);
+      for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(gRay3); if (r && r.distance < L + 0.35) return false; }
+      for (const side of [-0.22, 0.22]) { gRay3.origin.set(from.x - gD.z * side, from.y + hgt, from.z + gD.x * side); const r = (RG.octW || RG.octree).rayIntersect(gRay3); if (r && r.distance < L + 0.3) return false; } }
+    return true; }
+  function gobPick() { let best = null;
+    for (let i = 0; i < 24; i++) { const t = GOB.free ? roamTarget() : clampOGL(new T.Vector3(OGL.x0 + Math.random() * (OGL.x1 - OGL.x0), 0, -(OGL.y0 + Math.random() * (OGL.y1 - OGL.y0))));
+      const d = Math.hypot(t.x - GOB.pos.x, t.z - GOB.pos.z); if (d < 2) continue; if (gobClear(GOB.pos, t)) { best = t; if (d > 4) break; } }
+    if (!best) { const a = Math.random() * 6.28; best = GOB.pos.clone().add(new T.Vector3(Math.cos(a), 0, Math.sin(a))); }
+    GOB.tgt.copy(best); GOB.stuck = 0; }
+  function gobAhead() { const L = Math.hypot(GOB.tgt.x - GOB.pos.x, GOB.tgt.z - GOB.pos.z); if (L < 0.5) return false; gD.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z).divideScalar(L);
+    gRay3.origin.set(GOB.pos.x, GOB.pos.y + 0.5, GOB.pos.z); gRay3.direction.copy(gD); for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(gRay3); if (r && r.distance < 0.55) return true; } return false; }
+  function gobReset() { GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
   const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
   const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
@@ -2166,8 +2173,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       if (GOB.escape) { const e = GOB.escape[0]; GOB.tgt.copy(e); speed = 2.6; if (Math.hypot(GOB.pos.x - e.x, GOB.pos.z - e.z) < 0.35) GOB.escape.shift(); if (!GOB.escape.length || GOB.pos.y < 1) { GOB.escape = null; GOB.tgt.copy(roamTarget()); } }
       else if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); if (!GOB.free) clampOGL(GOB.tgt); speed = 4.2; }
       else if (GOB.wait > 0) GOB.wait -= dt;
-      else { if (Math.hypot(GOB.pos.x - GOB.tgt.x, GOB.pos.z - GOB.tgt.z) < 0.3) { GOB.wait = 1 + Math.random() * 3;
-          if (GOB.free) GOB.tgt.copy(roamTarget()); else { const a = Math.random() * 6.28, r = 1 + Math.random() * 5; GOB.tgt.set(GOB.home.x + Math.cos(a) * r, 0, GOB.home.z + Math.sin(a) * r); clampOGL(GOB.tgt); } } speed = 1.3; }
+      else { GOB.walkT -= dt;
+        if (Math.hypot(GOB.pos.x - GOB.tgt.x, GOB.pos.z - GOB.tgt.z) < 0.3 || GOB.stuck > 0.3 || gobAhead()) {
+          if (GOB.walkT <= 0) { GOB.wait = 0.5 + Math.random() * 2.5; GOB.walkT = 16 + Math.random() * 8; } gobPick(); }
+        speed = 1.5; }
       if (gobNear && GOB.flee <= 0 && !GOB.escape) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
       gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
       if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * dt) / L); const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
@@ -2175,8 +2184,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       gV.addScaledVector(GOB.kb, dt); GOB.kb.multiplyScalar(Math.exp(-6 * dt));
       const np = GOB.pos.clone().add(gV); gobCap.start.set(np.x, GOB.pos.y + 0.3, np.z); gobCap.end.set(np.x, GOB.pos.y + 0.75, np.z);
       let blocked = false; for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(gobCap); if (r && Math.abs(r.normal.y) < 0.6) { np.x += r.normal.x * r.depth; np.z += r.normal.z * r.depth; blocked = true; } }
-      if (blocked && GOB.flee <= 0 && GOB.wait <= 0 && !GOB.escape) GOB.tgt.copy(GOB.pos);
-      if (!GOB.free && !inOGL(np)) { np.x = GOB.pos.x; np.z = GOB.pos.z; GOB.tgt.copy(GOB.pos); }
+      GOB.stuck = blocked && gV.lengthSq() > 1e-8 ? (GOB.stuck || 0) + dt : 0; if (GOB.flee > 0 && GOB.stuck > 0.3) { GOB.flee = 0; gobPick(); }
+      if (!GOB.free && !inOGL(np)) { np.x = GOB.pos.x; np.z = GOB.pos.z; gobPick(); }
       GOB.pos.x = np.x; GOB.pos.z = np.z;
       { const gy = groundAt(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 9.8 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -6) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
         else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
@@ -2231,10 +2240,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const out = ac.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = 18000; const og = ac.createGain(); og.gain.value = 1; out.connect(og).connect(OUTB());
       s.connect(lp).connect(g).connect(out); s.start(); ambN = { g, lp, out, og }; }
     const p = cam.position, inB = p.x > BLD.x0 && p.x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1, w = RG.wxNow || { day: 1 }, act = RG.active;
-    ambN.out.frequency.value += ((inB ? 700 : 16000) - ambN.out.frequency.value) * Math.min(1, dt * 3); ambN.og.gain.value += ((inB ? 0.35 : 1) - ambN.og.gain.value) * Math.min(1, dt * 3);
+    ambN.out.frequency.value += ((inB ? 700 : 16000) - ambN.out.frequency.value) * Math.min(1, dt * 3); ambN.og.gain.value = outK;
     ambN.g.gain.value = act ? 0.035 * (0.75 + 0.25 * Math.sin(performance.now() / 4300)) * (0.5 + 0.5 * w.day) : 0;
     if (!act) return;
     const t = ac.currentTime, dst = ambN.out;
+    if (outK < 0.02) return;
     if (w.day > 0.5 && !(w.wet) && (ambT.bird -= dt) < 0) { ambT.bird = 2 + Math.random() * 7; const n = 2 + Math.random() * 5 | 0, f0 = 2600 + Math.random() * 2400;
       for (let i = 0; i < n; i++) { const o = ac.createOscillator(), g = ac.createGain(), t0 = t + i * (0.09 + Math.random() * 0.06); o.type = 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * (0.7 + Math.random() * 0.8), t0 + 0.07);
         g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.012, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08); o.connect(g).connect(dst); o.start(t0); o.stop(t0 + 0.1); } }
