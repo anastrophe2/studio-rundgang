@@ -408,7 +408,7 @@ export function init(RG) {
     add(new T.SphereGeometry(0.045, 14, 10), dk, 0, 0.03, 0);                                  // Knauf
     add(new T.CylinderGeometry(0.026, 0.028, GL, 12), leather, 0, 0.05 + GL / 2, 0);            // Griff
     const yG = 0.05 + GL;
-    const cg = new T.TorusGeometry(0.26, 0.03, 8, 24, Math.PI); add(cg, gold, 0, yG + 0.02, 0).rotation.z = Math.PI;   // gebogene Parierstange (nach unten)
+    add(new T.BoxGeometry(0.40, 0.05, 0.07), gold, 0, yG + 0.02, 0);   // gerade, kurze Parierstange
     add(new T.BoxGeometry(0.12, 0.08, 0.07), gold, 0, yG + 0.03, 0);
     const sh = new T.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, BL * 0.5); sh.quadraticCurveTo(hw * 1.2, BL * 0.93, -hw, BL); sh.lineTo(-hw, 0);   // Falchion-Form: Schneide schwingt bauchig zur Spitze am Rücken
     const bg = new T.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 1 }); bg.translate(0, 0, -0.013);
@@ -933,7 +933,7 @@ export function init(RG) {
     const bez = new T.Mesh(new T.BoxGeometry(0.03, 0.4, 0.69), dark); bez.position.set(0.017, 0.33, 0); mon.add(bez);
     const neck = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.05), dark); neck.position.set(0.06, 0.1, 0); mon.add(neck);
     const foot = new T.Mesh(new T.BoxGeometry(0.2, 0.012, 0.26), dark); foot.position.set(0.06, 0.006, 0); mon.add(foot);
-    mon.position.copy(RG.b2t(11.55, 3.24, 0.81)); scene.add(mon); }
+    mon.position.copy(RG.b2t(11.55, 3.24, 0.875)); scene.add(mon); }   // Schreibtisch steht auf 13,5 cm Studioboden
   const esc = s => String(s == null ? '' : s);
   // Pro-Q-Gesicht (aus der Anwendung „Ich Bin Pro Q“): Ruhe-Gesicht mit Blinzeln und Blickwechseln
   const PQ = (() => {
@@ -1358,8 +1358,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
   if (abs(n.y) < 0.5) {
     // Fliesen: EG-WC und OG-Bad (Innenseiten)
-    if (bx > 2.75 && bx < 3.70 && by > 3.46 && by < 5.6 && h < 2.6) z = 2;
-    if (bx > 1.63 && bx < 3.70 && by > 3.62 && by < 5.6 && h > 4.1 && h < 6.65) z = 2;
+    if (bx > 2.60 && bx < 3.92 && by > 3.30 && by < 5.65 && h < 2.5) z = 2;                    // EG-Bad inkl. Ostwand
+    if (bx > -0.85 && bx < 2.62 && by > 3.30 && by < 5.65 && h < 2.5) z = 2;                   // Werkstatt (ehem. Bad) bis Höhe Bad-Decke
+    if (bx > 1.50 && bx < 3.92 && by > 3.50 && by < 5.65 && h > 4.1 && h < 6.65) z = 2;        // OG-Bad inkl. Ostwand
     if (z == 0) {
       if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.3 && by < 0.5) z = 1;                 // Treppenhaus West
       if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5) z = 1;                   // Treppenhaus Ost
@@ -1463,8 +1464,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       ventG = ac.createGain(); ventG.gain.value = 0; ventSrc.connect(lp).connect(bp).connect(ventG).connect(OUTB()); ventSrc.start();
       const hum = ac.createOscillator(), hg = ac.createGain(); hum.frequency.value = 100; hg.gain.value = 0.18; hum.connect(hg).connect(ventG); hum.start();
     }
-    const d = RG.player.end.distanceTo(new T.Vector3(VENT.x, VENT.y + 0.5, VENT.z)), k = Math.max(0, 1 - d / 10);
-    ventG.gain.value = RG.active ? 0.22 * k * k * outK : 0;
+    const pf = RG.player.start, fx_ = pf.x, fy_ = -pf.z, feet = pf.y - RG.R;
+    const onTop = feet > 7.3 || (feet > 6.55 && feet < 7.2 && fx_ > 1.4 && fx_ < 3.9 && fy_ > 3.4 && fy_ < 5.7);   // Dach oder OG-Bad-Box
+    const d = RG.player.end.distanceTo(new T.Vector3(VENT.x, VENT.y + 0.5, VENT.z)), k = onTop ? Math.max(0.15, 1 - d / 10) : 0;
+    ventG.gain.value = RG.active ? 0.22 * k * k : 0;
   }
   // Lebenspunkte: Sturz aus über 2 m = 20 % Schaden; leer = Game over
   let hp = 100, apex = null, lastFP = null;
@@ -1894,12 +1897,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const socket = n2 => { const g = new T.Group(); for (let i = 0; i < n2; i++) { const f = new T.Mesh(new T.BoxGeometry(0.08, 0.08, 0.012), white); f.position.x = (i - (n2 - 1) / 2) * 0.081; g.add(f); const c = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 0.006, 16), white); c.rotation.x = Math.PI / 2; c.position.set(f.position.x, 0, 0.008); g.add(c);
       for (const s of [-1, 1]) { const h = new T.Mesh(new T.CylinderGeometry(0.003, 0.003, 0.004, 6), dkS); h.rotation.x = Math.PI / 2; h.position.set(f.position.x + s * 0.0095, 0, 0.011); g.add(h); } } return g; };
     const swtch = () => { const g = new T.Group(), f = new T.Mesh(new T.BoxGeometry(0.08, 0.08, 0.012), white), w = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.008), white); w.position.z = 0.009; w.rotation.x = 0.06; g.add(f, w); return g; };
-    for (const r of RG.DATA.rooms) {
-      if (r.hidden) continue;
-      const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, fz2 = r.z + (r.fl === 'OG' ? 0.07 : 0);
-      const o1 = RG.b2t(cx, cy, fz2 + 0.3);
-      for (const d of [new T.Vector3(-1, 0, 0), new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 1)]) { const h = onWall(o1, d); if (h) put(socket(d.z ? 3 : 2), h, 0.006); }
-    }
+    // (Steckdosen am 29.11. entfernt – Positionen kommen später)
   }
   // (Heizkörper + Lichtschalter am 29.11. wieder entfernt)
   // Nachbearbeitung (Desktop): Umgebungsverdeckung (GTAO) + leichtes Glühen heller Lichtquellen
@@ -2080,7 +2078,11 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
       const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: RG.touch ? 256 : 512, textureHeight: RG.touch ? 256 : 512, color: 0xcfd3d6 });
       rf.position.copy(c).addScaledVector(n, (nx ? sz.x : sz.z) / 2 + 0.002); rf.lookAt(rf.position.clone().add(n)); rf.visible = false; rf.userData.noAO = true; scene.add(rf); mirrors.push(rf); });
   }).catch(() => {});
-  function mirrorTick() { for (const m of mirrors) { const d = cam.position.distanceTo(m.position); m.visible = RG.active && d < 5 && Math.abs(cam.position.y - m.position.y) < 2.2; } }
+  let mirT = 0; const mirRay = new T.Ray();
+  function mirrorTick() { if ((mirT += 1 / 60) < 0.2) return; mirT = 0;
+    for (const m of mirrors) { const cp = cam.position, d = cp.distanceTo(m.position); let vis = RG.active && d < 3.2 && Math.abs(cp.y - m.position.y) < 1.8;
+      if (vis) { const dir = m.position.clone().sub(cp).normalize(); mirRay.set(cp.clone(), dir); const r = (RG.octW || RG.octree).rayIntersect(mirRay); if (r && r.distance < d - 0.15) vis = false; }
+      m.visible = vis; } }
   // Regen: Tropfen auf den Scheiben, nasse Flächen draußen (WET kommt aus dem Wetter)
   each(/^Glas$/, m => {
     const prev = m.onBeforeCompile;
@@ -2301,10 +2303,86 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const rel = Math.atan2(Math.sin(toB - camYaw), Math.cos(toB - camYaw));
     navEl.firstChild.style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)'; navEl.lastChild.textContent = 'Studio · ' + Math.round(d + 12) + ' m';
   }
-  function real4Tick(dt) { blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
+  { const foil = new T.MeshStandardMaterial({ color: 0x5bbfb8, roughness: 0.95, emissive: 0x0c2a28, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
+    for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // West (zu Regie 1) und Ost (zu Dennis)
+      const o = RG.b2t(ox, -3.75, 2.3), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(dir, 0, 0))); if (!r) continue;
+      const g = new T.Group(); g.position.set(o.x + dir * (r.distance - 0.005), 2.3, o.z); g.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), foil); pane.position.z = 0.002; g.add(pane);
+      for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, 0.02); g.add(f); }
+      scene.add(g); } }
+  // Spint: Rost-Flecken
+  each(/^Spint Metall/, m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;' + GL_NOISE).replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q = vec2(vRP.z * 1.3 + vRP.x, vRP.y); float n = rgN(q * 4.0) * 0.6 + rgN(q * 17.0) * 0.4; float rust = smoothstep(0.55, 0.8, n) + smoothstep(0.35, 0.0, vRP.y - 4.1) * 0.5 * rgN(q * 9.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.13, 0.05), clamp(rust, 0.0, 0.85)); }'); };
+    m.customProgramCacheKey = () => 'rust'; m.needsUpdate = true; });
+  /* ---------- OG-Türen: je zwei Türen pro Durchgang (eine je Raumschale), per Aktionsknopf auf/zu ---------- */
+  // Blender-Koordinaten: Wanddicke [a, b], Öffnung [s0, s1]; Achse 'x' = Wand läuft Nord-Süd; side = Richtung des eigenen Raums; hinge = Scharnierseite
+  const DOORDEF = [
+    { id: 'Lounge ↔ Julian', axis: 'x', span: [1.32, 2.33], hinge: 0, glass: false, walls: [[8.258, 8.378, -1], [8.532, 8.655, 1]] },     // Scharniere Süd
+    { id: 'Lounge ↔ Regie 2', axis: 'y', span: [6.76, 7.77], hinge: 1, glass: false, walls: [[0.256, 0.376, 1], [0.102, 0.225, -1]] },   // Scharniere Ost
+    { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
+    { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] } // Scharniere Nord
+  ];
+  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x3b2a20, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }) };
+  const colMat = new T.MeshBasicMaterial({ visible: false });
+  const DOORS = [];
+  for (const D of DOORDEF) {
+    const leaves = [], W = D.span[1] - D.span[0] - 0.02, Hh = 2.07, z0 = 4.11;
+    for (const [a, b, side] of D.walls) {
+      const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -0.01 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
+      const hp = D.axis === 'x' ? RG.b2t(mid, hs, z0) : RG.b2t(hs, mid, z0);
+      const piv = new T.Group(); piv.position.copy(hp); scene.add(piv);
+      const along = D.axis === 'x' ? new T.Vector3(0, 0, -dirS) : new T.Vector3(dirS, 0, 0);      // Richtung des Blatts (three)
+      const leaf = new T.Group(); piv.add(leaf);
+      const ctr = along.clone().multiplyScalar(W / 2), rotY = D.axis === 'x' ? Math.PI / 2 : 0;
+      const box = (w, h, d, m, ox, oy) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.copy(ctr).addScaledVector(along, ox); o.position.y = oy; o.rotation.y = rotY; o.castShadow = true; leaf.add(o); return o; };
+      if (!D.glass) { box(W, Hh, 0.04, doorMats.grey, 0, Hh / 2); }
+      else { const F = 0.07; box(F, Hh, 0.045, doorMats.wood, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.045, doorMats.wood, -W / 2 + F / 2, Hh / 2); box(W, F, 0.045, doorMats.wood, 0, Hh - F / 2); box(W, 0.12, 0.045, doorMats.wood, 0, 0.06);
+        box(W - 2 * F, Hh - F - 0.12, 0.012, doorMats.glass, 0, 0.12 + (Hh - F - 0.12) / 2); }
+      for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
+      const col = new T.Mesh(new T.BoxGeometry(W, Hh, 0.05), colMat); col.position.copy(ctr); col.position.y = Hh / 2; col.rotation.y = rotY; leaf.add(col);
+      // Öffnungsrichtung: in den eigenen Raum
+      const sideV = D.axis === 'x' ? new T.Vector3(side, 0, 0) : new T.Vector3(0, 0, -side);
+      const test = along.clone().applyAxisAngle(new T.Vector3(0, 1, 0), 1.0), sgn = test.dot(sideV) > 0 ? 1 : -1;
+      leaves.push({ piv, col, open: sgn * 1.65 });
+    }
+    const c = D.axis === 'x' ? RG.b2t((D.walls[0][0] + D.walls[1][1]) / 2, (D.span[0] + D.span[1]) / 2, 4.1) : RG.b2t((D.span[0] + D.span[1]) / 2, (D.walls[0][0] + D.walls[1][1]) / 2, 4.1);
+    const dr = { D, leaves, center: c, k: 0, target: 0 }; DOORS.push(dr);
+    scene.updateMatrixWorld(true); for (const l of leaves) statics.push(l.col);
+  }
+  rebuildWinOct();
+  const bDoor = document.createElement('button'); bDoor.id = 'rgDoor'; bDoor.hidden = true; document.body.appendChild(bDoor);
+  { const s = document.createElement('style'); s.textContent = '#rgDoor{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#5d6a75;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgDoor kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}'; document.head.appendChild(s); }
+  let doorNear = null, doorChk = 0, padDoor = false;
+  const sDoor = open => { if (!ok()) return; burst(0.08, 0.25, 'bandpass', open ? 900 : 600, 1.5); tone(open ? 240 : 180, 0.06, 0.03, 'triangle'); if (!open) burst(0.12, 0.35, 'lowpass', 220, 1, 0.4); };
+  function toggleDoor() {
+    const d = doorNear; if (!d) return; d.target = d.target ? 0 : 1; sDoor(!!d.target);
+    if (d.target) { for (const l of d.leaves) { const i = statics.indexOf(l.col); if (i >= 0) statics.splice(i, 1); } rebuildWinOct(); }
+  }
+  bDoor.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleDoor(); });
+  bDoor.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); toggleDoor(); }, { passive: false });
+  bDoor.addEventListener('mousedown', e => e.stopPropagation());
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && doorNear && !bDoor.hidden) toggleDoor(); });
+  function doorTick(dt) {
+    for (const d of DOORS) {
+      if (d.k === d.target) continue;
+      d.k += Math.sign(d.target - d.k) * dt / 0.6; d.k = Math.max(0, Math.min(1, d.k));
+      const e = d.k * d.k * (3 - 2 * d.k); for (const l of d.leaves) l.piv.rotation.y = l.open * e;
+      if (d.k === 0 && d.target === 0) { scene.updateMatrixWorld(true); for (const l of d.leaves) if (!statics.includes(l.col)) statics.push(l.col); rebuildWinOct(); }
+    }
+    if ((doorChk += dt) > 0.12) {
+      doorChk = 0; const p = RG.player.start; doorNear = null; let best = 1.9;
+      if (RG.active && !RG.drive && !RG.frozen && p.y > 3.9) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd < best) { best = dd; doorNear = d; } }
+      const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
+      bDoor.hidden = !doorNear || other; if (doorNear) bDoor.innerHTML = (doorNear.target ? 'Tür schließen' : 'Tür öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
+    }
+    const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padDoor && doorNear && !bDoor.hidden) toggleDoor(); padDoor = b; }
+  }
+  RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
+  function real4Tick(dt) { doorTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
-  RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
+  RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
+      try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
 
 
   function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
