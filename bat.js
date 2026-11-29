@@ -1378,6 +1378,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.6 && h > 4.0) z = 1;           // Lounge West
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 1.8 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
+      if (n.x > 0.7 && bx < -12.6) z = 1;                                                        // Westgiebel innen (Aufnahme 1 + OG-Leerfläche)
     }
   }
   float fh = h < 3.0 ? h : h - 4.1; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z != 2;
