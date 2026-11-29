@@ -73,11 +73,11 @@ export function init(RG) {
   /* eigene Sounds von Alex (MP3 im Repo, über jsDelivr) */
   const VOICE_OFF = true;   // Alex' Stimm-Sounds (Attack, Power Attack, Jump, Power Up, Oh Yeah, Game Over) aus – auf false setzen, um sie wieder einzuschalten
   const isVoice = n => /^(attack\d|powerattack|jump|powerup|ohyeah|gameover)$/.test(n);
-  const SND_BASE = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@c5d290cdc9a6556ad3108343084978cf54ccac9d/sounds/';
+  const SND_BASE = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@5cadb9ecc805064b21ce273b269e4e39c2a135dc/sounds/';
   const SFX = {}, sRaw = {}, ATK = ['attack1', 'attack2', 'attack3', 'powerattack'], YEAH = ['powerup', 'ohyeah'];
   function decode(n) { if (!ac || !sRaw[n] || SFX[n]) return; const b = sRaw[n]; delete sRaw[n]; SFX[n] = 'pending'; ac.decodeAudioData(b).then(x => { SFX[n] = x; }, () => { delete SFX[n]; }); }
   function decodeAll() { for (const n in sRaw) decode(n); }
-  ['menu', 'jump', 'explosion', 'gameover', ...ATK, ...YEAH].filter(n => !(VOICE_OFF && isVoice(n))).forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
+  ['menu', 'jump', 'explosion', 'gameover', 'proq', ...ATK, ...YEAH].filter(n => !(VOICE_OFF && isVoice(n))).forEach(n => fetch(SND_BASE + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) { sRaw[n] = b; decode(n); } }).catch(() => {}));
   const play = (names, vol = 0.85) => {
     if (!sndOn() || !ac) return false;
     if (VOICE_OFF && (Array.isArray(names) ? names.every(isVoice) : isVoice(names))) return false;
@@ -186,7 +186,7 @@ export function init(RG) {
     }
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
     if (pct >= 100 && !s.boom && /^Parkplatz/.test(car)) { s.boom = true; explode(car, d); }
-    toast(label(car) + ': ' + (fragile(car) ? 'Spiegel kaputt' : pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : '')), 1800);
+    
   }
 
   /* ---------- Klos + Waschbecken: 3 Schläge, dann zerspringen ---------- */
@@ -198,7 +198,7 @@ export function init(RG) {
     if (s.hits < 3) {
       for (const o of parts_) { if (!o.userData.rgPrep) { o.userData.rgPrep = true; o.material = o.material.clone(); } if (kind(o) === 'porcelain') o.material.color.multiplyScalar(0.9); }
       spray(h.point, 0xffffff, 30, 2.6, 0.03); sPorc(false); shakes.push({ car: g, t: 0.25 });
-      toast(label(g) + ': ' + s.hits + ' / 3', 1300);
+      
     } else {
       s.gone = true; let floorY = Infinity; const box = new T.Box3();
       for (const o of parts_) { box.expandByObject(o); o.visible = false; }
@@ -210,7 +210,7 @@ export function init(RG) {
         chunks.push({ m, v: new T.Vector3((Math.random() - 0.5) * 3 + d.x * 1.5, Math.random() * 2.5, (Math.random() - 0.5) * 3 + d.z * 1.5), w: new T.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8), floor: floorY + 0.02, life: 6 });
       }
       spray(h.point, 0xffffff, 120, 4, 0.03); sPorc(true); rebuildWinOct();
-      toast(label(g) + ' zersprungen!', 1800);
+      
     }
   }
 
@@ -226,11 +226,11 @@ export function init(RG) {
     if (!w.userData.rgPrep) { w.userData.rgPrep = true; w.material = w.material.clone(); }
     if (!w.userData.cracked) {
       w.userData.cracked = true; w.material.color.set(0xe3ecf2); w.material.transparent = true; w.material.opacity = 0.75; w.material.roughness = 1;
-      spray(h.point, 0xd8f0ff, 45, 3, 0.035); sGlass(); toast('Fenster gesprungen – nochmal!', 1500);
+      spray(h.point, 0xd8f0ff, 45, 3, 0.035); sGlass();
     } else {
       w.visible = false; spray(h.point, 0xd8f0ff, 140, 4.5, 0.03); sGlass();
       broken.push(new T.Box3().setFromObject(w)); rebuildWinOct();
-      toast('Fenster kaputt – hier kommst du jetzt durch', 2000);
+
     }
   }
   let lastBoost = 0;
@@ -293,7 +293,7 @@ export function init(RG) {
     for (let i = 0; i < N; i++) { const p = {}; spawnF(p); p.life *= Math.random(); f.fl.push(p); }
     for (let i = 0; i < M; i++) { const p = {}; spawnS(p); p.life *= Math.random(); f.sm.push(p); }
     f.spawnF = spawnF; f.spawnS = spawnS; fires.push(f);
-    toast(label(car) + ': Totalschaden – brennt!', 2500);
+    
   }
   function fireTick(dt, now) {
     for (const f of fires) {
@@ -607,7 +607,7 @@ export function init(RG) {
     dent(c.name, new V3(c.x, c.y + 0.1, c.z), new V3(0, 1, 0), 1.1, 0.14);
     spray(new V3(c.x, c.y + 0.3, c.z), 0xffd36b, 40, 4, 0.04);
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
-    toast(label(c.name) + ': Absturz! ' + pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : ''), 1800);
+    
     if (pct >= 100) { s.boom = true; explode(c.name, new V3(0, 1, 0)); if (c === drv) gameOver(); }
   }
 
@@ -685,7 +685,7 @@ export function init(RG) {
     spray(pt, 0xffd36b, 22, 3.5, 0.03); spray(pt, /Bus/.test(c.name) ? 0xb4b8bd : 0x2a2b2e, 20, 2.5, 0.03); sClang(); sThud();
     if (sp > 9) for (const o of c.ms) if (kind(o) === 'glass' && Math.random() < 0.35) { prep(o); if (!o.userData.cracked) { o.userData.cracked = true; o.material.color.set(0xcfdbe3); o.material.transparent = true; o.material.opacity = 0.62; } }
     const pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
-    toast(label(c.name) + ': ' + pct + ' % Schaden' + (pct >= 100 ? ' – Totalschaden!' : ''), 1500);
+    
     if (pct >= 100 && !s.boom) { s.boom = true; explode(c.name, n); if (c === drv) gameOver(); }
   }
   function gameOver() { if (overT) return; overT = performance.now(); over.hidden = false; engStop(); setTimeout(() => play('gameover', 1), 650); setTimeout(() => softReset(), 3000); }
@@ -836,7 +836,9 @@ export function init(RG) {
   let alexObj = null; scene.traverse(o => { if (!alexObj && /^Alex/.test(o.name) && /Scan/i.test(o.name)) alexObj = o; });
   const alexM0 = alexObj ? alexObj.matrix.clone() : null;   // Seite: matrixAutoUpdate aus, Matrix = Weltmatrix
   const ALEX_DESK = { x: 10.6, y: 3.24, yaw: 2.57 };   // vor dem Schreibtisch (Rückkante x 11,85), Blick nach Osten
+  RG.alexPos = { x: 10.63, y: 4.5 };
   function setAlex(work) {
+    RG.alexPos = work ? { x: ALEX_DESK.x, y: ALEX_DESK.y } : { x: 10.63, y: 4.5 };
     if (!alexObj) return;
     alexObj.matrixAutoUpdate = false;
     if (work) { const p0 = new V3().setFromMatrixPosition(alexM0), p = RG.b2t(ALEX_DESK.x, ALEX_DESK.y, 0);
@@ -845,10 +847,11 @@ export function init(RG) {
     alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true);
   }
   // Bildschirm auf Alex' Schreibtisch
+  let monScr = null;
   const mon = new T.Group(), monCv = document.createElement('canvas'); monCv.width = 640; monCv.height = 360;
   const monTex = new T.CanvasTexture(monCv); monTex.colorSpace = T.SRGBColorSpace;
   { const dark = mat(0x111214, 0.4, 0.3);
-    const scr = new T.Mesh(new T.PlaneGeometry(0.66, 0.37), new T.MeshBasicMaterial({ map: monTex, toneMapped: false })); scr.position.set(0, 0.33, 0); scr.rotation.y = -Math.PI / 2; mon.add(scr);
+    const scr = new T.Mesh(new T.PlaneGeometry(0.66, 0.37), new T.MeshBasicMaterial({ map: monTex, toneMapped: false })); scr.position.set(0, 0.33, 0); scr.rotation.y = -Math.PI / 2; mon.add(scr); monScr = scr;
     const bez = new T.Mesh(new T.BoxGeometry(0.03, 0.4, 0.69), dark); bez.position.set(0.017, 0.33, 0); mon.add(bez);
     const neck = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.05), dark); neck.position.set(0.06, 0.1, 0); mon.add(neck);
     const foot = new T.Mesh(new T.BoxGeometry(0.2, 0.012, 0.26), dark); foot.position.set(0.06, 0.006, 0); mon.add(foot);
@@ -862,6 +865,7 @@ export function init(RG) {
     const DB_TOP = 13, DB_BOT = -23, X0 = 125.6 / 1745, XS = 11.86 / 1745, OCT = Math.log2(3000) / 127, N = 200;
     const COL = { eyeR: [116, 186, 74], eyeL: [86, 132, 214], pup: [150, 110, 230], lip: [214, 120, 150], jaw: [196, 72, 86], tot: [233, 210, 110] };
     const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+    let talkEnv = null, talkT0 = 0, talkM = 0;
     let G = null, blinkQ = [], nextBlink = 0, gazeFrom = [0, 0], gazeTo = [0, 0], gazeT0 = 0, nextGaze = 0, mouth = 0, mouthT = 0;
     const xOfCC = c => G.xo + (X0 + XS * c) * G.xk, ccOfX = x => ((x - G.xo) / G.xk - X0) / XS, yOf = d => G.yo + (DB_TOP - d) / (DB_TOP - DB_BOT) * G.PH;
     const bell = (cx, c0, g, q) => { if (Math.abs(g) < 1e-3) return 0; const A = Math.pow(10, g / 40), w = Math.pow(2, (cx - c0) * OCT), re = 1 - w * w; return 10 * Math.log10((re * re + Math.pow(w * A / q, 2)) / (re * re + Math.pow(w / (A * q), 2))); };
@@ -877,8 +881,12 @@ export function init(RG) {
       if (now > nextBlink) { blinkQ.push({ t: now, depth: Math.random() < 0.12 ? 0.5 : 1 }); if (Math.random() < 0.3) blinkQ.push({ t: now + 240, depth: 1 }); nextBlink = now + 900 + Math.random() * 2600; }
       if (now > nextGaze) { gazeFrom = [sm(now, 0), sm(now, 1)]; gazeTo = Math.random() < 0.35 ? [0, 0] : [(Math.random() * 2 - 1) * 6, (Math.random() * 2 - 1) * 1.2]; gazeT0 = now; nextGaze = now + 600 + Math.random() * 1800; }
       if (now > mouthT) { mouthT = now + 2500 + Math.random() * 5000; }
-      const m = Math.max(0, Math.sin(Math.min(1, (now - (mouthT - 2500)) / 600) * Math.PI)) * 0.25; mouth += (m - mouth) * 0.1;   // ab und zu ein kleines Lächeln/Öffnen
-      const eye = blinkVal(now), gx = sm(now, 0), gy = sm(now, 1), eg = EYE_G * eye, edr = EYE_DR * eye, v = {};
+      let m = Math.max(0, Math.sin(Math.min(1, (now - (mouthT - 2500)) / 600) * Math.PI)) * 0.25;   // ab und zu ein kleines Lächeln/Öffnen
+      let talking = false;
+      if (talkEnv) { const i = Math.floor((now - talkT0) / 12); if (i >= 0 && i < talkEnv.length) { m = talkEnv[i]; talking = true; } else if (i >= talkEnv.length) talkEnv = null; }
+      mouth += (m - mouth) * (talking ? 0.55 : 0.1); talkM += ((talking ? Math.min(1, mouth * 1.6) : 0) - talkM) * 0.08;
+      const open = 1.3 * talkM;
+      const eye = blinkVal(now), gx = talking ? 0 : sm(now, 0), gy = talking ? 0 : sm(now, 1), eg = Math.min(EYE_G + open, 11.8) * eye, edr = (EYE_DR - open) * eye, v = {};
       v[20] = dB2cc(eg); v[22] = dB2cc(eg); v[21] = dB2cc(edr); v[23] = dB2cc(edr);
       v[24] = Math.round(EYE_R_CC + gx); v[26] = Math.round(EYE_L_CC + gx); v[35] = Math.round(EYE_R_CC + gx * 0.25); v[36] = Math.round(EYE_L_CC + gx * 0.25);
       v[25] = dB2cc(gy); v[27] = dB2cc(gy);
@@ -907,7 +915,12 @@ export function init(RG) {
       X.save(); X.shadowColor = rgba(COL.tot, .6); X.shadowBlur = 6; line(tot, rgba(COL.tot, 1), 2.3); X.restore();
       dot(v[35], eRg, COL.eyeR); dot(v[36], eLg, COL.eyeL); dot(v[24], pRg, COL.pup); dot(v[26], pLg, COL.pup); dot(MOUTH_CC, lipG, COL.lip); dot(MOUTH_CC, jawG, COL.jaw);
     }
-    return { render };
+    function say(buf) {      // Lautstärke-Hüllkurve (12 ms) der Aufnahme -> Mundöffnung 0..1
+      const d = buf.getChannelData(0), win = Math.round(buf.sampleRate * 0.012), env = [];
+      let mx = 1e-4; for (let i = 0; i < d.length; i += win) { let s = 0; for (let j = i; j < Math.min(d.length, i + win); j++) s += d[j] * d[j]; const r = Math.sqrt(s / win); env.push(r); mx = Math.max(mx, r); }
+      talkEnv = env.map(r => { const x = r / mx; return x < 0.12 ? 0 : Math.min(1, Math.pow((x - 0.12) / 0.88, 0.8) * 1.15); }); talkT0 = performance.now(); nextBlink = performance.now() + 1500;
+    }
+    return { render, say, get talking() { return !!talkEnv; } };
   })();
   // Projektseite (nur für eingeloggte Artists mit laufendem Projekt)
   const STEPS = ['Vorbereitung', 'Produktion', 'Mix', 'Feedback', 'Freigabe', 'Release'], PH2 = { prep: 0, production: 1, edit: 1, mix: 2, feedback: 3, revision: 3, approved: 4, distributor: 5, released: 5 };
@@ -945,6 +958,28 @@ export function init(RG) {
     monTex.needsUpdate = true;
   }
   drawMonitor();
+  const bPq = document.createElement('button'); bPq.id = 'rgPq'; bPq.hidden = true; document.body.appendChild(bPq);
+  { const s4 = document.createElement('style'); s4.textContent = '#rgPq{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c99a2e;border:0;color:#1b1407;font:800 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}#rgPq kbd{background:rgba(0,0,0,.12);border:1px solid rgba(0,0,0,.25);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}'; document.head.appendChild(s4); }
+  const pqShown = () => !(LIVE.screen && LIVE.screen.kind === 'artist' && LIVE.screen.project);
+  function pqTalk() {
+    if (!pqShown() || PQ.talking) return;
+    const b = SFX.proq; if (!b || b === 'pending' || !ac) return;
+    if (sndOn()) { const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 1; src.buffer = b; src.connect(g).connect(ac.destination); src.start(); }
+    PQ.say(b);
+  }
+  bPq.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); pqTalk(); });
+  bPq.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); pqTalk(); }, { passive: false });
+  bPq.addEventListener('mousedown', e => e.stopPropagation());
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && RG.proqAim) pqTalk(); }, true);
+  const pqRay = new T.Raycaster(); let pqChk = 0, padPq = false;
+  function pqTick(dt) {
+    if ((pqChk += dt) > 0.12) {
+      pqChk = 0; let aim = false;
+      if (monScr && RG.active && !RG.drive && pqShown()) { const o = cam.getWorldPosition(new V3()), d = cam.getWorldDirection(new V3()); pqRay.set(o, d); pqRay.far = 3.2; aim = pqRay.intersectObject(monScr, false).length > 0; }
+      RG.proqAim = aim; bPq.hidden = !aim; bPq.innerHTML = 'Pro Q ansprechen' + (RG.touch ? '' : '<kbd>E</kbd>');
+    }
+    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), x = !!(gp && gp.buttons[2] && gp.buttons[2].pressed); if (x && !padPq && RG.proqAim) pqTalk(); padPq = x;
+  }
 
   // Highscore-Fernseher in der Lounge (Retro-Look), „Einschalten“ davor
   const tvObj = true, TVB = { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
@@ -1120,8 +1155,8 @@ export function init(RG) {
   let tvChk = 0;
   let monT = 0;
   function liveTick(dt, now) {
-    worldTick(dt, now); uiTick(now);
-    if (!(LIVE.screen && LIVE.screen.kind === 'artist' && LIVE.screen.project) && (monT += dt) > 0.05) { monT = 0; const e = RG.player.end; if (Math.hypot(e.x - mon.position.x, e.z - mon.position.z) < 9 && Math.abs(e.y - mon.position.y) < 3) drawMonitor(now); }
+    worldTick(dt, now); uiTick(now); pqTick(dt);
+    if (!(LIVE.screen && LIVE.screen.kind === 'artist' && LIVE.screen.project) && (monT += dt) > 0.05) { monT = 0; const e = RG.player.end; if (PQ.talking || (Math.hypot(e.x - mon.position.x, e.z - mon.position.z) < 9 && Math.abs(e.y - mon.position.y) < 3)) drawMonitor(now); }
     if (tvOn) { tvT += dt; if (tvT > 0.15) { tvT = 0; drawTV(now); } }
     if ((tvChk += dt) > 0.15) {
       tvChk = 0; tvNear = false;
