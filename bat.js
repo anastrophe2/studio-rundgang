@@ -812,10 +812,10 @@ export function init(RG) {
     }
     c.steer += (str - c.steer) * (1 - Math.exp(-7 * dt));
     let f = fwdOf(c), r = rightOf(c), vF = c.vel.dot(f), vR = c.vel.dot(r);
-    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 240 / 3.6 : 180 / 3.6, ACC = 9.6 * fast;   // Höchsttempo: X1 240 km/h, VW 180 km/h; X1 beschleunigt 20 % stärker
+    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 240 / 3.6 : 180 / 3.6, ACC = /SUV/.test(c.name) ? 4.0 : 1.7;   // realistisch: X1 0–100 in ca. 7,5 s, VW-Bus ca. 19 s; nimmt mit dem Tempo ab   // Höchsttempo: X1 240 km/h, VW 180 km/h; X1 beschleunigt 20 % stärker
     c.brake = live && (hb || (thr < 0 && vF > 0.3));
     if (!c.air) {
-      if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC) * dt;
+      if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC * Math.max(0.05, 1 - (vF / VMAX) * (vF / VMAX))) * dt;
       else if (thr < 0) vF += thr * (vF > 0.3 ? 14 : 6) * dt;
       vF = Math.max(-7.2, Math.min(VMAX, vF));
       vF *= Math.exp(-(thr === 0 ? 0.25 : 0.1) * dt) ; if (thr === 0 && Math.abs(vF) < 0.15) vF = 0;
@@ -824,8 +824,8 @@ export function init(RG) {
       vR *= Math.exp(-grip * dt);
     }
     const delta = c.steer * 0.62 * (1 - Math.min(0.55, Math.abs(vF) / 36));
-    let yaw = c.air ? c.w : vF / 2.7 * Math.tan(delta) * (hb ? 1.7 : 1);
-    c.w += (yaw - c.w) * (1 - Math.exp(-(hb ? 4 : 12) * dt));
+    let yaw = c.air ? 0 : vF / 2.7 * Math.tan(delta) * (hb ? 1.7 : 1);
+    c.w += (yaw - c.w) * (1 - Math.exp(-(c.air ? 10 : hb ? 4 : 12) * dt));   // in der Luft: Drehung läuft aus, kein Weiterlenken
     c.th -= c.w * dt;
     f = fwdOf(c); r = rightOf(c);
     c.vel.copy(f).multiplyScalar(vF).addScaledVector(r, vR);
