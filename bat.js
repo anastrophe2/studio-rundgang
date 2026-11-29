@@ -56,6 +56,11 @@ export function init(RG) {
   let hand2 = null;
   const setPose = (a, b, k) => { hand.rotation.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); if (hand2 && gThrowT < 0) hand2.rotation.copy(hand.rotation); };
   setPose(REST, REST, 0);
+  // Schwung-Posen (Position + Drehung der Hand relativ zur Kamera)
+  const SP = { rest: { p: [0.30, -0.36, -0.52], r: [0.35, 0, -0.35] }, wind: { p: [0.44, -0.06, -0.30], r: [0.95, 0.55, -0.85] },
+    hit: { p: [-0.02, -0.30, -0.62], r: [-1.15, 0.35, 1.05] }, follow: { p: [-0.38, -0.48, -0.42], r: [-1.55, 0.65, 1.55] } };
+  const swingPose = (a, b, k) => { const L = (i, A, B) => A[i] + (B[i] - A[i]) * k;
+    for (const g of [hand, hand2]) { if (!g || (g === hand2 && gThrowT >= 0)) continue; g.position.set(L(0, a.p, b.p), L(1, a.p, b.p), L(2, a.p, b.p)); g.rotation.set(L(0, a.r, b.r), L(1, a.r, b.r), L(2, a.r, b.r)); } };
 
   /* ---------- Oberfläche ---------- */
   const st = document.createElement('style');
@@ -262,7 +267,7 @@ export function init(RG) {
 
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
-  const SW = 0.42;
+  const SW = 0.56;   // Ausholen 0,2 s, Hieb 0,1 s, Durchschwung, zurück
   function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
@@ -2013,7 +2018,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   // Kamera: leichtes Kopfwippen beim Gehen (nur beim Zeichnen versetzt)
   let bobPh = 0, bobK = 0; const bobV = new T.Vector3();
   function bobTick(dt) {
-    const sp = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) : 0, on = RG.active && !RG.drive && RG.onFloor && sp > 0.6;
+    const sp = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) : 0, on = RG.active && !RG.drive && RG.onFloor && sp > 0.6 && !(typeof view !== 'undefined' && view > 0);
     bobK += ((on ? Math.min(1, sp / 3) : 0) - bobK) * Math.min(1, dt * 6); bobPh += dt * (4.2 + sp * 1.25);
   }
   { const orig = R0.render.bind(R0);
@@ -2434,7 +2439,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
   }
-  function real4Tick(dt) { xmasTick(dt); doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
+  function real4Tick(dt) { tpTick(dt); xmasTick(dt); doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
   /* ---------- Weihnachtsbaum im Treppenhaus (Südwest-Ecke, links vom Eingang): steht vom 1. Advent bis einschließlich 1. Januar ---------- */
   const xmasOn = (() => { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Berlin' })), y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
@@ -2475,6 +2480,87 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       for (let i = 0; i < NL; i++) { const f = 0.75 + 0.25 * Math.sin(t * 1.7 + bulbPh[i]); bulbIM.setColorAt(i, bulbC.setRGB(2.2 * f, 1.6 * f, 0.8 * f)); } bulbIM.instanceColor.needsUpdate = true; };
   }
   RG.xmas = { on: xmasOn };
+  /* ---------- Ansicht: 1. Person oder 3. Person (nah / mittel / weit), Kamera weicht Wänden aus ---------- */
+  const VIEWS = [0, 1.5, 2.5, 3.8], VNAME = ['1. Person', '3. Person nah', '3. Person mittel', '3. Person weit'];
+  let view = 0; try { view = Math.max(0, Math.min(3, +localStorage.getItem('rg_view') || 0)); } catch (e) {}
+  const fig = new T.Group(); scene.add(fig); fig.visible = false;
+  const FP = {};
+  { const shirt = mat(0xf2f2f0, 0.85), pants = mat(0x161618, 0.9), boot = mat(0x0c0c0c, 0.55), skin = mat(0xe0b49a, 0.7), hair = mat(0xcdb78e, 0.85), beard = mat(0x7d6346, 0.9), dark = mat(0x222222, 0.6);
+    const add = (geo, m, x, y, z, par) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (par || fig).add(o); return o; };
+    const hips = new T.Group(); hips.position.y = 0.94; fig.add(hips); FP.hips = hips;
+    const torso = new T.Group(); hips.add(torso); FP.torso = torso;
+    add(new T.CapsuleGeometry(0.17, 0.36, 4, 12), shirt, 0, 0.30, 0, torso).scale.set(1.08, 1, 0.68);            // Oberkörper (weißes Shirt)
+    add(new T.CylinderGeometry(0.155, 0.17, 0.14, 14), pants, 0, 0.02, 0, torso).scale.z = 0.72;                    // Hosenbund
+    add(new T.CylinderGeometry(0.05, 0.055, 0.08, 10), skin, 0, 0.62, 0, torso);                                    // Hals
+    const head = new T.Group(); head.position.y = 0.76; torso.add(head); FP.head = head;
+    add(new T.SphereGeometry(0.105, 18, 14), skin, 0, 0, 0, head).scale.set(0.92, 1.08, 1);
+    add(new T.SphereGeometry(0.11, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.02, 0.005, head).scale.set(0.97, 1.05, 1.04);   // Haare blond
+    add(new T.BoxGeometry(0.17, 0.08, 0.06), hair, 0, 0.0, 0.075, head);                                             // Hinterkopf
+    add(new T.SphereGeometry(0.098, 16, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.45), beard, 0, -0.012, -0.012, head).scale.set(0.98, 1.0, 1.05);   // Bart (dunkler)
+    for (const sx of [-1, 1]) add(new T.SphereGeometry(0.012, 8, 6), dark, sx * 0.035, 0.02, -0.098, head);       // Augen
+    add(new T.BoxGeometry(0.018, 0.035, 0.03), skin, 0, -0.005, -0.108, head);                                       // Nase
+    for (const sx of [-1, 1]) {
+      const arm = new T.Group(); arm.position.set(sx * 0.215, 0.53, 0); torso.add(arm); FP['arm' + sx] = arm;
+      add(new T.CapsuleGeometry(0.055, 0.14, 4, 10), shirt, 0, -0.1, 0, arm);                                        // Ärmel
+      add(new T.CapsuleGeometry(0.042, 0.42, 4, 10), skin, 0, -0.33, 0, arm);                                        // Arm
+      const hnd = new T.Group(); hnd.position.set(0, -0.58, 0); arm.add(hnd); FP['hand' + sx] = hnd;
+      add(new T.SphereGeometry(0.048, 10, 8), skin, 0, 0, 0, hnd);
+      const leg = new T.Group(); leg.position.set(sx * 0.1, 0.94, 0); fig.add(leg); FP['leg' + sx] = leg;
+      add(new T.CylinderGeometry(0.095, 0.105, 0.82, 12), pants, 0, -0.42, 0, leg);                                 // weite schwarze Hose
+      add(new T.BoxGeometry(0.12, 0.13, 0.27), boot, 0, -0.875, -0.04, leg);                                         // Stiefel
+      add(new T.BoxGeometry(0.125, 0.03, 0.29), boot, 0, -0.925, -0.045, leg);                                       // Sohle
+    }
+    FP.grip = new T.Group(); FP.grip.rotation.set(-Math.PI / 2, 0, 0); FP['hand1'].add(FP.grip);   // Halterung für gehaltene Gegenstände
+  }
+  const camBtn = document.createElement('button'); camBtn.id = 'rgView'; camBtn.textContent = '👁'; document.body.appendChild(camBtn);
+  { const st = document.createElement('style'); st.textContent = '#rgView{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(86px + env(safe-area-inset-right));z-index:16;width:46px;height:46px;border-radius:23px;background:rgba(20,19,18,.55);border:1px solid rgba(255,255,255,.35);color:#fff;font:600 20px system-ui;cursor:pointer;touch-action:manipulation}'; document.head.appendChild(st); }
+  const setView = v => { view = (v + 4) % 4; try { localStorage.setItem('rg_view', view); } catch (e) {} toast('Ansicht: ' + VNAME[view] + (RG.touch ? '' : ' (Taste V)'), 1600); tpAttach(view > 0); };
+  camBtn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setView(view + 1); });
+  camBtn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); setView(view + 1); }, { passive: false });
+  camBtn.addEventListener('mousedown', e => e.stopPropagation());
+  addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && !(e.target && e.target.closest && e.target.closest('input,textarea'))) setView(view + 1); });
+  let padV = false;
+  // gehaltene Gegenstände: in der 3. Person an die rechte Hand der Figur
+  const HANDS = [[hand, new T.Vector3(0.30, -0.36, -0.52)], [hand2, new T.Vector3(0.30, -0.36, -0.52)], [xbHold, new T.Vector3(0.17, -0.2, -0.5)]];
+  let tpOn = false;
+  function tpAttach(on) { if (on === tpOn) return; tpOn = on; for (const [g, p0] of HANDS) { (on ? FP.grip : cam).add(g); g.position.copy(on ? new T.Vector3() : p0); if (on || g === xbHold) g.rotation.set(0, 0, 0); else g.rotation.set(REST.x, REST.y, REST.z); g.scale.setScalar(on ? 1.15 : 1); } }
+  const tpV = new T.Vector3(), tpDir = new T.Vector3(), tpRay = new T.Ray(); let tpDist = 0, figPh = 0;
+  function tpTick(dt) {
+    const gp = gp_(); if (gp) { const b = !!(gp.buttons[11] && gp.buttons[11].pressed); if (b && !padV) setView(view + 1); padV = b; }
+    camBtn.hidden = !RG.active;
+    const on = view > 0 && RG.active && !RG.drive; tpAttach(view > 0 && !RG.drive);
+    fig.visible = on; if (!on) { tpV.set(0, 0, 0); tpDist = 0; return; }
+    const p = RG.player.start, feet = p.y - RG.R; cam.getWorldDirection(tpDir);
+    const yaw = Math.atan2(-tpDir.x, -tpDir.z); fig.position.set(p.x, feet, p.z); fig.rotation.y = yaw;
+    // Laufen: Beine/Arme pendeln, in der Luft angezogen
+    const sp = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) : 0, run = sp > 4.5, air = !RG.onFloor;
+    figPh += dt * (sp > 0.3 ? 3.2 + sp * 1.3 : 0); const a = air ? 0.5 : Math.min(0.85, sp * 0.16) * Math.sin(figPh);
+    FP['leg1'].rotation.x = air ? -0.6 : a; FP['leg-1'].rotation.x = air ? 0.25 : -a;
+    FP['arm-1'].rotation.x = -a * 0.9; FP.torso.rotation.x = run ? 0.18 : 0.04; FP.hips.position.y = 0.94 + (sp > 0.3 && !air ? Math.abs(Math.sin(figPh)) * 0.03 : 0);
+    const holding = has || gHeld();
+    let ax = holding ? -0.55 : a * 0.9, az = 0, ty = 0;
+    if (swing >= 0) { const t = swing, sm = k => Math.max(0, Math.min(1, k));   // Arm-Schwung passend zur Ego-Ansicht
+      if (t < 0.2) { const k = sm(t / 0.2); ax = -0.55 - 2.2 * k; az = 0.5 * k; ty = 0.5 * k; }
+      else if (t < 0.3) { const k = sm((t - 0.2) / 0.1) ** 2; ax = -2.75 + 1.85 * k; az = 0.5 - 1.4 * k; ty = 0.5 - 1.1 * k; }
+      else if (t < 0.38) { const k = sm((t - 0.3) / 0.08); ax = -0.9 + 0.3 * k; az = -0.9 - 0.3 * k; ty = -0.6 - 0.15 * k; }
+      else { const k = sm((t - 0.38) / (SW - 0.38)); ax = -0.6 + 0.05 * k; az = -1.2 + 1.2 * k; ty = -0.75 + 0.75 * k; } }
+    FP['arm1'].rotation.set(-ax, 0, az);   // positives x = Arm nach vorn FP.torso.rotation.y = ty;
+    // Kamera hinter der Figur (leicht über die rechte Schulter), Kollision mit Wänden/Türen/Autos
+    const want = VIEWS[view], eye = cam.position;
+    const right = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), dir = tpDir.clone().multiplyScalar(-want).addScaledVector(right, 0.35).add(new T.Vector3(0, 0.12, 0));
+    const L = dir.length(); dir.divideScalar(L); tpRay.origin.copy(eye); tpRay.direction.copy(dir); let lim = L;
+    for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(tpRay); if (r && r.distance - 0.25 < lim) lim = Math.max(0.15, r.distance - 0.25); }
+    tpDist = lim < tpDist ? lim : tpDist + (lim - tpDist) * Math.min(1, dt * 4);   // sofort ran, langsam zurück
+    tpV.copy(dir).multiplyScalar(tpDist);
+    FP.head.visible = tpDist > 0.45;
+  }
+  function tpLate() {   // nach der Schwung-Animation: Gegenstände in der Figurenhand gerade halten
+    if (!tpOn) return; for (const [g] of HANDS) { g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); }
+  }
+  { const orig = R0.render.bind(R0);
+    R0.render = (s, c) => { if (s !== scene || c !== cam || tpV.lengthSq() < 1e-6) return orig(s, c);
+      c.position.add(tpV); c.updateMatrixWorld(); try { orig(s, c); } finally { c.position.sub(tpV); c.updateMatrixWorld(); } }; }
+  RG.view = { set: setView, get v() { return view; }, fig };
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
@@ -2497,11 +2583,14 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     liveTick(dt, now);
     extraTick(dt);
     if (swing >= 0) {
-      swing += dt; const k = swing / SW;
-      if (k < 0.3) setPose(REST, UP, k / 0.3);
-      else if (k < 0.55) { setPose(UP, HIT, (k - 0.3) / 0.25); if (!hitDone && k > 0.45) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw, HG.cfg.swing.reach, HG.cfg.snd); else strike(); } }
-      else if (k < 1) setPose(HIT, REST, (k - 0.55) / 0.45);
-      else { setPose(REST, REST, 0); swing = -1; }
+      swing += dt; const t = swing;
+      // realistischer Schwung: über die rechte Schulter ausholen, schnell diagonal durch die Mitte, durchschwingen, zurück
+      const ease = (a, b, k, f) => swingPose(a, b, f(Math.max(0, Math.min(1, k))));
+      if (t < 0.20) ease(SP.rest, SP.wind, t / 0.20, k => 1 - (1 - k) * (1 - k));
+      else if (t < 0.30) { ease(SP.wind, SP.hit, (t - 0.20) / 0.10, k => k * k); if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw, HG.cfg.swing.reach, HG.cfg.snd); else strike(); } }
+      else if (t < 0.38) ease(SP.hit, SP.follow, (t - 0.30) / 0.08, k => 1 - (1 - k) * (1 - k));
+      else if (t < SW) ease(SP.follow, SP.rest, (t - 0.38) / (SW - 0.38), k => k * k * (3 - 2 * k));
+      else { swingPose(SP.rest, SP.rest, 0); swing = -1; }
     } else if (has) { const b = Math.sin(now / 260) * (RG.onFloor ? 0.004 : 0); hand.position.y = -0.36 + b; }
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.life -= dt; const a = q.p.geometry.attributes.position;
@@ -2524,6 +2613,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       }
       if (s.t <= 0) shakes.splice(i, 1);
     }
+    tpLate();
     requestAnimationFrame(tick);
   })();
 }
