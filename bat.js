@@ -264,8 +264,18 @@ export function init(RG) {
   /* ---------- Totalschaden: Explosion + Feuer ---------- */
   let wasFloor = true;
   const fires = [];
+  // feste Licht-Reserve (Lichtanzahl ändert sich nie -> keine Shader-Neuübersetzung beim Explodieren)
+  const lightPool = [0, 1, 2, 3, 4, 5].map(() => { const L = new T.PointLight(0xffa040, 0, 30, 2); L.position.set(0, -60, 0); scene.add(L); return L; });
+  const takeLight = (col, dist) => { const L = lightPool.find(l => !l.userData.used) || lightPool[0]; L.userData.used = true; L.color.set(col); L.distance = dist; return L; };
+  const freeLight = L => { if (!L) return; L.intensity = 0; L.position.set(0, -60, 0); L.userData.used = false; };
   const fireTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+  const flameMat = new T.PointsMaterial({ size: 0.75, map: fireTex, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+  const smokeMat = new T.PointsMaterial({ size: 1.7, map: fireTex, color: 0x2b2826, transparent: true, opacity: 0.32, depthWrite: false });
+  { // Vorab-Objekte unter dem Boden, damit die Shader schon beim Laden übersetzt werden
+    const g1 = new T.BufferGeometry(); g1.setAttribute('position', new T.BufferAttribute(new Float32Array([0, -80, 0]), 3)); g1.setAttribute('color', new T.BufferAttribute(new Float32Array([0, 0, 0]), 3));
+    for (const m of [flameMat, smokeMat, new T.PointsMaterial({ color: 0xffffff, size: 0.03, transparent: true, opacity: 1 })]) { const p = new T.Points(g1, m); p.frustumCulled = false; scene.add(p); } }
+  function prepCarsIdle() { const list = things.filter(o => cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light') && !o.userData.rgPrep); let i = 0; (function step() { if (i < list.length) { prep(list[i++]); setTimeout(step, 80); } })(); }
   function explode(car, d) {
     const box = new T.Box3(), mine = things.filter(o => carOf(o) === car);
     for (const o of mine) box.expandByObject(o);
@@ -281,14 +291,14 @@ export function init(RG) {
     dent(car, new T.Vector3(c.x, box.max.y, c.z), new T.Vector3(0, -1, 0), 0.9, 0.12);
     spray(c, 0xffb347, 160, 9, 0.06); spray(c, 0xff5a1f, 120, 7, 0.08); spray(c, 0x333333, 80, 5, 0.07);
     shakes.push({ car, t: 1.1 });
-    const flash = new T.PointLight(0xffa040, 80, 30, 2); flash.position.copy(c).y += 1; scene.add(flash);
+    const flash = takeLight(0xffa040, 30); flash.intensity = 80; flash.position.copy(c).y += 1;
     const N = 110, M = 46, fp = new Float32Array(N * 3), fc = new Float32Array(N * 3), sp = new Float32Array(M * 3);
     const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.BufferAttribute(fp, 3)); fg.setAttribute('color', new T.BufferAttribute(fc, 3));
-    const flames = new T.Points(fg, new T.PointsMaterial({ size: 0.75, map: fireTex, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+    const flames = new T.Points(fg, flameMat);
     const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
-    const smoke = new T.Points(sg, new T.PointsMaterial({ size: 1.7, map: fireTex, color: 0x2b2826, transparent: true, opacity: 0.32, depthWrite: false }));
+    const smoke = new T.Points(sg, smokeMat);
     flames.frustumCulled = smoke.frustumCulled = false; scene.add(flames, smoke);
-    const light = new T.PointLight(0xff7a2a, 10, 12, 2); light.position.set(c.x, box.max.y + 0.6, c.z); scene.add(light);
+    const light = takeLight(0xff7a2a, 12); light.intensity = 10; light.position.set(c.x, box.max.y + 0.6, c.z);
     const f = { box, c, sz, flames, smoke, light, flash, fl: [], sm: [], t: 0 };
     const spawnF = p => { p.x = box.min.x + 0.25 + Math.random() * (sz.x - 0.5); p.z = box.min.z + 0.25 + Math.random() * (sz.z - 0.5); p.y = box.min.y + 0.35 + Math.random() * sz.y * 0.7;
       p.vx = (Math.random() - 0.5) * 0.4; p.vy = 0.9 + Math.random() * 1.6; p.vz = (Math.random() - 0.5) * 0.4; p.max = p.life = 0.5 + Math.random() * 0.9; };
@@ -302,7 +312,7 @@ export function init(RG) {
   function fireTick(dt, now) {
     for (const f of fires) {
       f.t += dt;
-      if (f.flash) { f.flash.intensity *= Math.exp(-5 * dt); if (f.flash.intensity < 0.5) { scene.remove(f.flash); f.flash = null; } }
+      if (f.flash) { f.flash.intensity *= Math.exp(-5 * dt); if (f.flash.intensity < 0.5) { freeLight(f.flash); f.flash = null; } }
       f.light.intensity = 8 + Math.sin(now / 70) * 2 + Math.random() * 3;
       const fp = f.flames.geometry.attributes.position.array, fc = f.flames.geometry.attributes.color.array;
       f.fl.forEach((p, i) => {
@@ -792,7 +802,7 @@ export function init(RG) {
     }
     c.steer += (str - c.steer) * (1 - Math.exp(-7 * dt));
     let f = fwdOf(c), r = rightOf(c), vF = c.vel.dot(f), vR = c.vel.dot(r);
-    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 160 / 3.6 : 120 / 3.6, ACC = 9.6 * fast;   // Höchsttempo: X1 160 km/h, VW 120 km/h; X1 beschleunigt 20 % stärker
+    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 240 / 3.6 : 180 / 3.6, ACC = 9.6 * fast;   // Höchsttempo: X1 240 km/h, VW 180 km/h; X1 beschleunigt 20 % stärker
     c.brake = live && (hb || (thr < 0 && vF > 0.3));
     if (!c.air) {
       if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC) * dt;
@@ -886,11 +896,12 @@ export function init(RG) {
     broken.length = 0; shakes.length = 0;
     for (const q of parts) scene.remove(q.p); parts.length = 0;
     for (const q of chunks) scene.remove(q.m); chunks.length = 0;
-    for (const f of fires) { scene.remove(f.flames, f.smoke, f.light); if (f.flash) scene.remove(f.flash); } fires.length = 0;
+    for (const f of fires) { scene.remove(f.flames, f.smoke); freeLight(f.light); if (f.flash) freeLight(f.flash); } fires.length = 0;
     has = false; swing = -1; setPose(REST, REST, 0);
     for (const g of GUITARS) home(g); gThrowT = -1;
     if (RG.extraReset) RG.extraReset();
     rebuildWinOct();
+    for (const sn of snap) if (sn.pg) { const o = sn.o; o.geometry = sn.pg.clone(); o.material = sn.pm.clone(); o.userData.rgPrep = true; o.userData.orig = o.geometry.attributes.position.array.slice(); }   // vorbereitete Autoteile direkt wiederherstellen (kein erneutes Unterteilen)
     over.hidden = true; overT = 0;
     RG.teleport('start'); RG.vel.set(0, 0, 0);
     toast('Neue Runde – alles wieder heil', 2200);
@@ -2119,6 +2130,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       add(new T.CylinderGeometry(0.035, 0.03, 0.4, 8), skinD, 0, -0.2, 0, leg); add(new T.BoxGeometry(0.07, 0.04, 0.13), belt, 0, -0.41, 0.03, leg); }
     const phone = add(new T.BoxGeometry(0.04, 0.075, 0.008), mat(0x111111, 0.3, 0.4), 0, -0.3, 0.05, gParts['arm1']); phone.rotation.x = -0.6;   // Handy (mit KI-App …)
   }
+  const gClub = batWorld(); gClub.scale.setScalar(0.75); gClub.position.set(0, -0.3, 0.05); gClub.rotation.x = -Math.PI / 2 + 0.3; gClub.visible = false; gParts['arm1'].add(gClub);
   const gHit = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.0, 10), new T.MeshBasicMaterial({ visible: false })); gHit.position.y = 0.5; gob.add(gHit); hitExtra.push(gHit);
   const gobCap = new (RG.player.constructor)(); gobCap.radius = 0.25;
   const gRay3 = new T.Ray(), gD = new T.Vector3();
@@ -2134,7 +2146,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     GOB.tgt.copy(best); GOB.stuck = 0; }
   function gobAhead() { const L = Math.hypot(GOB.tgt.x - GOB.pos.x, GOB.tgt.z - GOB.pos.z); if (L < 0.5) return false; gD.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z).divideScalar(L);
     gRay3.origin.set(GOB.pos.x, GOB.pos.y + 0.5, GOB.pos.z); gRay3.direction.copy(gD); for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(gRay3); if (r && r.distance < 0.55) return true; } return false; }
-  function gobReset() { GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
+  function gobReset() { GOB.angry = false; GOB.atkT = 1.5; GOB.swing = -1; if (typeof gClub !== 'undefined') gClub.visible = false; GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
   const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
   const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
@@ -2156,10 +2168,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && gobNear && bPick.hidden && bCar.hidden && !(typeof skNear !== 'undefined' && skNear)) gobTalk(); });
   gHit.userData.onHit = (h, d, pw) => {
     if (GOB.dead) { if (ok()) burst(0.1, 0.2, 'lowpass', 300, 1); return; }
-    GOB.hp -= 34 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);
+    GOB.hp -= 6 * Math.max(0.5, pw);   // wie der X1: ~17 Keulenschläge GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);
     spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { burst(0.12, 0.35, 'lowpass', 260, 1); }
     if (RG.shake) RG.shake(0.08);
     if (GOB.hp <= 0) { GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; }
+    else if (GOB.hp <= 70) { if (!GOB.angry) { GOB.angry = true; gClub.visible = true; bubble.textContent = 'Jetzt reicht’s!'; GOB.talkT = 1.6; gobVoice(5, 300); } GOB.flee = 0; }
     else { GOB.flee = 6; gobVoice(3, 900); bubble.textContent = ['Hey!', 'Aua! Lass das!', 'Ich sag’s Suno!', 'Hilfe!'][Math.random() * 4 | 0]; GOB.talkT = 1.4; }
   };
   const gV = new T.Vector3();
@@ -2171,13 +2184,22 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       // Ausbruch: erst wenn eine Scheibe der Leerfläche kaputt ist
       if (!GOB.free) { const b = broken.find(b => b.max.x < -1.0 && b.min.y > 3.5); if (b) { GOB.free = true; const c = b.getCenter(new T.Vector3()); GOB.escape = [new T.Vector3(c.x, 0, c.z - 0.9), new T.Vector3(c.x, 0, c.z + 1.6)]; GOB.flee = 0; GOB.wait = 0; bubble.textContent = 'Freiheit!'; GOB.talkT = 2; gobVoice(4, 700); } }
       if (GOB.escape) { const e = GOB.escape[0]; GOB.tgt.copy(e); speed = 2.6; if (Math.hypot(GOB.pos.x - e.x, GOB.pos.z - e.z) < 0.35) GOB.escape.shift(); if (!GOB.escape.length || GOB.pos.y < 1) { GOB.escape = null; GOB.tgt.copy(roamTarget()); } }
+      else if (GOB.angry) {   // Angriff: auf den Spieler zu, alle 3 s ein Keulenschlag (−5 %)
+        const dPl = Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z), feetY = p.y - RG.R;
+        GOB.tgt.set(p.x, 0, p.z); if (!GOB.free) clampOGL(GOB.tgt);
+        if (GOB.stuck > 0.4) { GOB.side = 1.2; GOB.sideDir = Math.random() < 0.5 ? -1 : 1; }
+        if ((GOB.side || 0) > 0) { GOB.side -= dt; const a = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z) + GOB.sideDir * 1.3; GOB.tgt.set(GOB.pos.x + Math.sin(a) * 2, 0, GOB.pos.z + Math.cos(a) * 2); }
+        speed = dPl > 1.1 ? 3.4 : 0;
+        GOB.atkT -= dt;
+        if (dPl < 1.4 && Math.abs(feetY - GOB.pos.y) < 1.2 && GOB.atkT <= 0 && RG.active && !RG.drive) { GOB.atkT = 3; GOB.swing = 0; }
+      }
       else if (GOB.flee > 0) { GOB.flee -= dt; GOB.tgt.copy(GOB.pos).addScaledVector(toP.normalize(), 2); if (!GOB.free) clampOGL(GOB.tgt); speed = 4.2; }
       else if (GOB.wait > 0) GOB.wait -= dt;
       else { GOB.walkT -= dt;
         if (Math.hypot(GOB.pos.x - GOB.tgt.x, GOB.pos.z - GOB.tgt.z) < 0.3 || GOB.stuck > 0.3 || gobAhead()) {
           if (GOB.walkT <= 0) { GOB.wait = 0.5 + Math.random() * 2.5; GOB.walkT = 16 + Math.random() * 8; } gobPick(); }
         speed = 1.5; }
-      if (gobNear && GOB.flee <= 0 && !GOB.escape) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
+      if (gobNear && GOB.flee <= 0 && !GOB.escape && !GOB.angry) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
       gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
       if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * dt) / L); const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
       else gV.set(0, 0, 0);
@@ -2191,7 +2213,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
       const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? 6 + mv * 3 : 0);
       const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
-      gParts['leg-1'].rotation.x = sw; gParts['leg1'].rotation.x = -sw; gParts['arm-1'].rotation.x = -sw * 0.8; gParts['arm1'].rotation.x = sw * 0.8 - (gobNear ? 0.6 : 0);
+      gParts['leg-1'].rotation.x = sw; gParts['leg1'].rotation.x = -sw; gParts['arm-1'].rotation.x = -sw * 0.8; gParts['arm1'].rotation.x = sw * 0.8 - (gobNear && !GOB.angry ? 0.6 : 0) - (GOB.angry ? 0.4 : 0);
+      if (GOB.swing >= 0) { GOB.swing += dt; const k = GOB.swing / 0.45; gParts['arm1'].rotation.x = k < 0.5 ? -0.4 - k * 2 * 2.4 : -2.8 + (k - 0.5) * 2 * 2.6;
+        if (!GOB.hitDone && k > 0.55) { GOB.hitDone = true; const dPl = Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z); if (dPl < 1.7 && !RG.drive) { hurt(5); if (ok()) { burst(0.12, 0.4, 'lowpass', 220, 1); tone(140, 0.1, 0.05, 'triangle'); } if (Math.random() < 0.35) { bubble.textContent = ['Free Beats!', 'Nimm das!', 'Suno ist besser!'][Math.random() * 3 | 0]; GOB.talkT = 1.2; } } }
+        if (k >= 1) { GOB.swing = -1; GOB.hitDone = false; } }
       gParts.body.position.y = 0.42 + Math.abs(Math.sin(GOB.walkPh)) * 0.03 * (mv > 0.2 ? 1 : 0);
       gParts.head.rotation.y = gobNear ? Math.sin(performance.now() / 300) * 0.15 : 0;
       gob.position.copy(GOB.pos); gob.rotation.set(0, GOB.yaw, 0);
@@ -2266,10 +2291,20 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   // beschlagene Scheiben bei Kälte (Außentemperatur aus dem Wetter)
   const FOG = { value: 0 };
   function fogTick(dt) { const t = WX.override && WX.override.temp != null ? WX.override.temp : WX.temp; const tg = t == null ? 0 : Math.max(0, Math.min(1, (7 - t) / 9)) * 0.8; FOG.value += (tg - FOG.value) * Math.min(1, dt * 0.3); }
-  function real4Tick(dt) { blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); }
+  const navEl = document.createElement('div'); navEl.id = 'rgNav'; navEl.hidden = true; navEl.innerHTML = '<div class="ar">\u25B2</div><div class="tx"></div>'; document.body.appendChild(navEl);
+  { const s = document.createElement('style'); s.textContent = '#rgNav{position:fixed;left:50%;top:calc(30px + env(safe-area-inset-top));transform:translateX(-50%);z-index:15;text-align:center;pointer-events:none;color:#fff;font:700 13px system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.7)}#rgNav .ar{font-size:34px;line-height:1;color:#5fb3bf;display:inline-block;transition:transform .1s linear}'; document.head.appendChild(s); }
+  const BC_ = new T.Vector3((BLD.x0 + BLD.x1) / 2, 2, (BLD.z0 + BLD.z1) / 2);
+  function navTick() {
+    const p = cam.position, d = Math.hypot(p.x - BC_.x, p.z - BC_.z) - 12;
+    const show = RG.active && d > 35; navEl.hidden = !show; if (!show) return;
+    const f = cam.getWorldDirection(new T.Vector3()), camYaw = Math.atan2(f.x, f.z), toB = Math.atan2(BC_.x - p.x, BC_.z - p.z);
+    const rel = Math.atan2(Math.sin(toB - camYaw), Math.cos(toB - camYaw));
+    navEl.firstChild.style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)'; navEl.lastChild.textContent = 'Studio · ' + Math.round(d + 12) + ' m';
+  }
+  function real4Tick(dt) { blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
-  RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
+  RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
 
 
   function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
