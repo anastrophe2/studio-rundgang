@@ -2432,8 +2432,47 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
   }
-  function real4Tick(dt) { doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
+  function real4Tick(dt) { xmasTick(dt); doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
+  /* ---------- Weihnachtsbaum im Treppenhaus (Südwest-Ecke, links vom Eingang): steht vom 1. Advent bis einschließlich 1. Januar ---------- */
+  const xmasOn = (() => { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Berlin' })), y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
+    if (m === 0 && day === 1) return true;
+    const xmas = new Date(y, 11, 25), adv1 = new Date(y, 11, 25 - (xmas.getDay() || 7) - 21);   // 4. Sonntag vor dem 25.12.
+    return d >= adv1 && m === 11 || (m === 10 && d >= adv1); })();
+  let xmasTick = () => {};
+  if (xmasOn) {
+    const TX = RG.b2t(-0.18, -3.62, 0); TX.y = floorAt(TX.x, 2.5, TX.z);
+    const tree = new T.Group(); tree.position.copy(TX); scene.add(tree);
+    const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; tree.add(o); return o; };
+    const needle = new T.MeshStandardMaterial({ color: 0x1f4a2a, roughness: 0.9 }), needle2 = new T.MeshStandardMaterial({ color: 0x2a5c33, roughness: 0.9 });
+    add(new T.CylinderGeometry(0.17, 0.2, 0.16, 16), mat(0x7a1414, 0.5), 0, 0.08, 0);          // Ständer
+    add(new T.CylinderGeometry(0.045, 0.055, 0.35, 10), mat(0x4a2e1c, 0.8), 0, 0.3, 0);         // Stamm
+    const H0 = 0.32, H1 = 1.86, R0 = 0.66, rAt = h => 0.04 + R0 * Math.pow(1 - (h - H0) / (H1 - H0), 1.05);
+    const layers = [[0.32, 0.62, 0.66], [0.55, 0.62, 0.56], [0.80, 0.56, 0.46], [1.05, 0.50, 0.36], [1.30, 0.42, 0.26], [1.52, 0.36, 0.17]];
+    layers.forEach(([y, h, r], i) => { const c = add(new T.ConeGeometry(r, h, 14, 1, true), i % 2 ? needle2 : needle, 0, y + h / 2, 0); c.material.side = T.DoubleSide; c.rotation.y = i * 0.7; });
+    add(new T.ConeGeometry(0.1, 0.22, 10), needle2, 0, 1.76, 0);                                   // Spitze
+    { const sh = new T.Shape(); for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 0.035 : 0.085; k ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      const sg = new T.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false }); sg.translate(0, 0, -0.01);
+      add(sg, new T.MeshStandardMaterial({ color: 0xffd34d, emissive: 0xffb820, emissiveIntensity: 1.4, metalness: 0.6, roughness: 0.3 }), 0, 1.92, 0); }   // Stern, Spitze bei 2,0 m
+    // Kugeln (rot, gold, silber)
+    const NB = 34, ballIM = new T.InstancedMesh(new T.SphereGeometry(0.035, 12, 10), new T.MeshStandardMaterial({ color: 0xffffff, metalness: 0.65, roughness: 0.22 }), NB);
+    const cols = [0xb3121b, 0xd4a017, 0xc9ccd1, 0x8e0f17], m4 = new T.Matrix4();
+    for (let i = 0; i < NB; i++) { const h = H0 + 0.08 + (i / NB) * (H1 - H0 - 0.2), a = i * 2.39996, r = rAt(h) * 0.93;
+      m4.makeTranslation(Math.cos(a) * r, h - 0.02, Math.sin(a) * r); ballIM.setMatrixAt(i, m4); ballIM.setColorAt(i, new T.Color(cols[i % 4])); }
+    ballIM.castShadow = true; tree.add(ballIM);
+    // Lichterkette (warmweiß, funkelt leicht)
+    const NL = 70, bulbIM = new T.InstancedMesh(new T.SphereGeometry(0.012, 6, 5), new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), NL), bulbC = new T.Color(), bulbPh = [];
+    for (let i = 0; i < NL; i++) { const k = i / NL, h = H0 + 0.05 + k * (H1 - H0 - 0.12), a = k * Math.PI * 2 * 7.5, r = rAt(h) * 0.97;
+      m4.makeTranslation(Math.cos(a) * r, h, Math.sin(a) * r); bulbIM.setMatrixAt(i, m4); bulbIM.setColorAt(i, bulbC.setRGB(2.2, 1.6, 0.8)); bulbPh.push(Math.random() * 6.28); }
+    bulbIM.userData.noAO = true; tree.add(bulbIM);
+    const glow = new T.PointLight(0xffc27a, 1.6, 3.2, 2); glow.position.set(0, 1.1, 0); tree.add(glow);
+    // Kollision (unsichtbarer Zylinder)
+    const tcol = new T.Mesh(new T.CylinderGeometry(0.42, 0.55, 1.9, 10), new T.MeshBasicMaterial({ visible: false })); tcol.position.y = 0.95; tree.add(tcol);
+    tree.updateMatrixWorld(true); statics.push(tcol); rebuildWinOct();
+    let xt = 0; xmasTick = dt => { if ((xt += dt) < 0.1) return; const t = (xt = 0, performance.now() / 1000), cp = cam.position; if (cp.distanceTo(TX) > 14) return;
+      for (let i = 0; i < NL; i++) { const f = 0.75 + 0.25 * Math.sin(t * 1.7 + bulbPh[i]); bulbIM.setColorAt(i, bulbC.setRGB(2.2 * f, 1.6 * f, 0.8 * f)); } bulbIM.instanceColor.needsUpdate = true; };
+  }
+  RG.xmas = { on: xmasOn };
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
