@@ -1164,10 +1164,13 @@ export function init(RG) {
     const cpo = cam.position, inB = cpo.x > BLD.x0 && cpo.x < BLD.x1 && cpo.z > BLD.z0 && cpo.z < BLD.z1;
     insideK += ((inB ? 1 : 0) - insideK) * Math.min(1, dt * 3);
     const nIn = (1 - day) * insideK;   // nachts drinnen: Restlicht (Straßenlaternen, Flurlicht, Geräte-LEDs) – man erkennt alles
-    if (hemi) hemi.intensity = base0.hemi * (0.15 + 0.85 * day) * (1 - 0.3 * cloud) + fl + nIn * 0.38;
-    if (amb) amb.intensity = base0.amb * (0.45 + 0.55 * day) + 0.03 + nIn * 0.2;
-    if (sunL) { const c = Math.cos(s.el * Math.PI / 180); sunL.position.set(Math.sin(s.az) * c * 40, Math.max(2, Math.sin(s.el * Math.PI / 180) * 40), -Math.cos(s.az) * c * 40);
-      sunL.intensity = s.el > 0 ? (0.35 + 0.65 * Math.min(1, s.el / 25)) * (1 - 0.75 * cloud) : 0.06; sunL.color.set(s.el > 0 ? (s.el < 8 ? 0xffc28a : 0xfff2e0) : 0x9fb3ff); }
+    const sunShare = (s.el > 0 ? Math.min(1, s.el / 20) : 0) * (1 - cloud) * (1 - insideK);   // draußen bei Sonne: weniger Himmelslicht -> deutliche Schatten
+    if (hemi) hemi.intensity = base0.hemi * (0.15 + 0.85 * day) * (1 - 0.3 * cloud) * (1 - 0.5 * sunShare) + fl + nIn * 0.38;
+    if (amb) amb.intensity = (base0.amb * (0.45 + 0.55 * day) + 0.03) * (1 - 0.6 * sunShare) + nIn * 0.2;
+    scene.environmentIntensity = (0.1 + 0.3 * day) * (1 - 0.3 * cloud) * (1 - 0.35 * sunShare);
+    if (hemi && scene.environment) hemi.intensity *= 0.8;   // Umgebungslicht hellt mit auf
+    if (sunL) { const c = Math.cos(s.el * Math.PI / 180), pc = RG.player.start; sunL.target.position.set(pc.x, 0, pc.z); sunL.position.set(pc.x + Math.sin(s.az) * c * 60, Math.max(3, Math.sin(Math.max(s.el, 8) * Math.PI / 180) * 60), pc.z - Math.cos(s.az) * c * 60);
+      sunL.intensity = s.el > 0 ? (0.6 + 1.8 * Math.min(1, s.el / 25)) * (1 - 0.75 * cloud) : 0.06; sunL.color.set(s.el > 0 ? (s.el < 8 ? 0xffc28a : 0xfff2e0) : 0x9fb3ff); }
     lanterns.set(day < 0.6 || code === 45 || code === 48);
     // Räume: tagsüber alle Lampen an, abends nur belegte (Alex' Timer läuft -> Regie Alex)
     const nightRooms = day < 0.5;
@@ -1230,6 +1233,83 @@ export function init(RG) {
     }
   }
   let tvT = 0;
+  /* ---------- Optik: Klinker-, Pflaster- und Parkett-Struktur, Sonnenschatten, Spiegelungen (29.11.2026) ---------- */
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = RG.renderer.capabilities.getMaxAnisotropy ? Math.min(8, RG.renderer.capabilities.getMaxAnisotropy()) : 1; return t; }
+  const shade = (hex, f) => { const c = new T.Color(hex); c.offsetHSL(rnd(-0.012, 0.012), rnd(-0.06, 0.06), f); return '#' + c.getHexString(); };
+  // Klinker (NF 24 × 7,1 cm, Fuge 1 cm), Kachel 0,5 × 0,486 m = 2 Steine × 6 Schichten, Läuferverband
+  const brickTex = canvasTex(1024, 1024, (x, W, H) => {
+    x.fillStyle = '#8f877c'; x.fillRect(0, 0, W, H);
+    const cw = W / 2, ch = H / 6, j = 20;
+    for (let r = 0; r < 6; r++) for (let k = -1; k < 3; k++) {
+      const off = (r % 2) * cw / 2, x0 = k * cw + off + j / 2, y0 = r * ch + j / 2, bw = cw - j, bh = ch - j;
+      const base = shade(['#7e3828', '#733224', '#86402d', '#6a2f22', '#8c4532', '#5e2a1f'][Math.floor(Math.random() * 5)], rnd(-0.05, 0.04));
+      x.fillStyle = base; x.fillRect(x0, y0, bw, bh);
+      for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '20,10,5' : '255,220,190'},${rnd(0.03, 0.09)})`; x.fillRect(x0 + rnd(0, bw), y0 + rnd(0, bh), rnd(2, 9), rnd(2, 6)); }
+      x.fillStyle = 'rgba(255,230,200,.10)'; x.fillRect(x0, y0, bw, 4);           // Kante oben hell
+      x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(x0, y0 + bh - 5, bw, 5);         // Kante unten dunkel
+    }
+  });
+  // Pflaster beige bis grau (20 × 10 cm, Fuge 4 mm), Kachel 0,8 × 0,4 m
+  const paveTex = canvasTex(1024, 512, (x, W, H) => {
+    x.fillStyle = '#6f6a62'; x.fillRect(0, 0, W, H);
+    const sw = W / 4, sh2 = H / 4, j = 5;
+    for (let r = 0; r < 4; r++) for (let k = -1; k < 5; k++) {
+      const off = (r % 2) * sw / 2, x0 = k * sw + off + j / 2, y0 = r * sh2 + j / 2, bw = sw - j, bh = sh2 - j;
+      x.fillStyle = shade(['#b9ae99', '#a59d90', '#c3b8a3', '#9b968d', '#afa696', '#8f8b84'][Math.floor(Math.random() * 6)], rnd(-0.04, 0.03)); x.fillRect(x0, y0, bw, bh);
+      for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,35,30' : '255,250,240'},${rnd(0.03, 0.08)})`; x.fillRect(x0 + rnd(0, bw), y0 + rnd(0, bh), rnd(1, 4), rnd(1, 4)); }
+      x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(x0, y0, bw, 3); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(x0, y0 + bh - 3, bw, 3);
+    }
+  });
+  // Parkett (Dielen 14 cm × 1,2 m, versetzt), Kachel 1,2 × 0,84 m
+  const parkTex = canvasTex(1024, 717, (x, W, H) => {
+    x.fillStyle = '#5a3d24'; x.fillRect(0, 0, W, H);
+    const ph = H / 6;
+    for (let r = 0; r < 6; r++) {
+      const off = Math.random() * W; for (let k = -1; k < 2; k++) {
+        const x0 = off + k * W + 1, y0 = r * ph + 1, bw = W - 2, bh = ph - 2, base = shade('#9c6f45', rnd(-0.08, 0.04));
+        x.fillStyle = base; x.fillRect(x0, y0, bw, bh);
+        for (let i = 0; i < 14; i++) { x.strokeStyle = `rgba(70,40,20,${rnd(0.05, 0.14)})`; x.lineWidth = rnd(0.6, 1.8); x.beginPath(); const yy = y0 + rnd(3, bh - 3); x.moveTo(x0, yy); x.bezierCurveTo(x0 + bw * 0.3, yy + rnd(-4, 4), x0 + bw * 0.7, yy + rnd(-4, 4), x0 + bw, yy + rnd(-3, 3)); x.stroke(); }
+      }
+    }
+  });
+  // Weltkoordinaten-Projektion (Modelle haben keine UVs): Wände seitlich, Böden von oben
+  function triplanar(m, tex, scale) {
+    m.color = new T.Color(0xffffff);
+    m.onBeforeCompile = sh => {
+      sh.uniforms.tTri = { value: tex }; sh.uniforms.tTriS = { value: scale };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform vec2 tTriS; varying vec3 vTriP; varying vec3 vTriN;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 an = abs(normalize(vTriN)); vec2 tuv = an.y > 0.6 ? vec2(vTriP.x, -vTriP.z) : (an.x > an.z ? vec2(-vTriP.z, vTriP.y) : vec2(vTriP.x, vTriP.y));\n  vec3 tc = texture2D(tTri, tuv * tTriS).rgb; diffuseColor.rgb *= pow(tc, vec3(2.2)); }');
+    };
+    m.customProgramCacheKey = () => 'tri' + tex.uuid; m.needsUpdate = true;
+  }
+  const mats = new Map(); scene.traverse(o => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && m.name) { if (!mats.has(m.name)) mats.set(m.name, []); mats.get(m.name).push(m); } });
+  const each = (re, fn) => { for (const [n, list] of mats) if (re.test(n)) new Set(list).forEach(fn); };
+  each(/^Klinker/, m => triplanar(m, brickTex, new T.Vector2(1 / 0.5, 1 / 0.486)));
+  each(/^Asphalt/, m => triplanar(m, paveTex, new T.Vector2(1 / 0.8, 1 / 0.4)));
+  each(/^Parkett/, m => { triplanar(m, parkTex, new T.Vector2(1 / 1.2, 1 / 0.84)); m.roughness = 0.45; });
+  // Lack, Chrom, Glas: glänzend (für die Umgebungs-Spiegelung)
+  each(/^Autolack schwarz/, m => { m.metalness = 0.35; m.roughness = 0.22; });
+  each(/^Autolack (silber|beige)/, m => { m.metalness = 0.65; m.roughness = 0.3; });
+  each(/^Chrom/, m => { m.metalness = 1; m.roughness = 0.14; });
+  each(/^(Glas|Autoglas)/, m => { m.roughness = 0.04; m.metalness = 0.1; });
+  // Sonnenschatten (folgt dem Spieler), auf dem Handy kleinere Schattenkarte
+  if (sunL) {
+    const R = RG.renderer; R.shadowMap.enabled = true; R.shadowMap.type = RG.touch ? T.PCFShadowMap : T.PCFSoftShadowMap;
+    sunL.castShadow = true; sunL.shadow.mapSize.set(RG.touch ? 1024 : 2048, RG.touch ? 1024 : 2048);
+    const sc = sunL.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 140; sc.updateProjectionMatrix();
+    sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; scene.add(sunL.target);
+    scene.traverse(o => { if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; const glass = ms.some(m => m && (m.transparent || /glas/i.test(m.name || '')));
+      o.castShadow = !glass && o !== rain && o !== snow; o.receiveShadow = true; ms.forEach(m => { if (m) m.needsUpdate = true; }); });
+  }
+  // Umgebungslicht als Spiegelquelle (RoomEnvironment), Stärke folgt Tag/Nacht
+  let envOk = false;
+  import('three/addons/environments/RoomEnvironment.js').then(({ RoomEnvironment }) => {
+    const pm = new T.PMREMGenerator(RG.renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); envOk = true;
+  }).catch(() => {});
+  RG.look = { brickTex, paveTex, parkTex };
   RG.live = { LIVE, WX, setAlex, drawMonitor, tvToggle, sunPos, loadLive, set: o => { WX.override = o; } };
   RG.bat = { strike, state, broken, props, get has() { return has; }, give() { has = true; scene.remove(pick); scene.remove(ring); } };
   /* ---------- Schleife ---------- */
