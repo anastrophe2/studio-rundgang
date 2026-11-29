@@ -591,10 +591,11 @@ export function init(RG) {
     const f = fwdOf(c), lift = Math.sin(c.pitch);
     c.spot.position.set(c.x + f.x * (c.hz - 0.1), c.y + 0.75 + lift * c.hz, c.z + f.z * (c.hz - 0.1));
     c.spot.target.position.set(c.x + f.x * 14, c.y - 0.6 + lift * 14, c.z + f.z * 14); c.spot.target.updateMatrixWorld();
-    const headOk = c.head && !c.head.userData.broken && !st8(c.name).boom; c.spot.intensity = headOk ? 30 : 0;
-    if (c.head && headOk) { c.head.material.emissive && c.head.material.emissive.set(0xfff2d0); c.head.material.emissiveIntensity = 1.6; }
+    const lit = c === drv;   // Licht nur, solange jemand im Auto sitzt
+    const headOk = lit && c.head && !c.head.userData.broken && !st8(c.name).boom; c.spot.intensity = headOk ? 30 : 0;
+    if (c.head && !c.head.userData.broken && c.head.material.emissive) { c.head.material.emissive.set(headOk ? 0xfff2d0 : 0); c.head.material.emissiveIntensity = headOk ? 1.6 : 0; }
     let tailOk = false;
-    for (const o of c.tails || []) { if (o.userData.broken || st8(c.name).boom) continue; tailOk = true; if (o.material.emissive) { o.material.emissive.set(0xff1a0a); o.material.emissiveIntensity = c.brake ? 3.2 : 0.7; } }
+    for (const o of c.tails || []) { if (o.userData.broken || st8(c.name).boom) continue; if (!lit) { if (o.material.emissive) o.material.emissiveIntensity = 0; continue; } tailOk = true; if (o.material.emissive) { o.material.emissive.set(0xff1a0a); o.material.emissiveIntensity = c.brake ? 3.2 : 0.7; } }
     c.tailL.position.set(c.x - f.x * (c.hz + 0.3), c.y + 0.8, c.z - f.z * (c.hz + 0.3)); c.tailL.intensity = tailOk ? (c.brake ? 2.2 : 0.5) : 0;
   };
   const placeCar = c => {
@@ -615,7 +616,6 @@ export function init(RG) {
   const carCap = (c, yc = c.y + 0.95) => { const f = fwdOf(c), r = c.hx * 0.95, L = Math.max(0.05, c.hz - r);
     capC.radius = r; capC.start.set(c.x - f.x * L, yc, c.z - f.z * L); capC.end.set(c.x + f.x * L, yc, c.z + f.z * L); return capC; };
   const ext = (c, n) => c.hx * Math.abs(n.dot(rightOf(c))) + c.hz * Math.abs(n.dot(fwdOf(c)));
-  CARS.forEach(carLights);
 
   // Rampe hinter dem Gebäude (Nordseite, Ostteil): 2 m hoch, 40°, schräg Richtung Westsüdwest über das lange Dach -> mit ca. 72–80 km/h landet man oben
   const RAMP = { xT: 31.4, yT: 15.2, h: 2.0, w: 4.2, th: 2.007 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);
@@ -699,6 +699,7 @@ export function init(RG) {
   const engStop = () => { if (!eng) return; try { eng.o1.stop(); eng.o2.stop(); eng.ns.stop(); } catch (e) {} eng = null; };
 
   let drv = null, near = null, overT = 0, offYaw = 0, offPitch = 0, lastYaw = 0, lastPitch = 0;
+  CARS.forEach(carLights);   // Startzustand: Licht aus
   const camS = new V3();
   function enter(c) {
     if (drv || !RG.active) return;
@@ -708,14 +709,14 @@ export function init(RG) {
     bCar.hidden = true; bPick.hidden = true; hand.visible = false; hand2.visible = false;
     if (RG.onTp && !RG.onTp.__car) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (drv) leave(true); prev(v); }, { __car: true }); }
     else if (!RG.onTp) RG.onTp = Object.assign(() => { if (drv) leave(true); }, { __car: true });
-    RG.drive = driveStep; engStart(); play('menu');
+    RG.drive = driveStep; engStart(); play('menu'); carLights(c);
     const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Handbremse';
     toast('Fahren: ' + (RG.touch ? 'Stick = lenken, <b>Gas</b> / <b>Bremse</b> rechts, <b>Handbremse</b> zum Driften' : '<b>W/S</b> Gas/Bremse, <b>A/D</b> lenken, <b>Leertaste</b> Handbremse, <b>E</b> aussteigen') + (RG.pad ? ' · Controller: RT/LT, Stick, A = Handbremse' : ''), 6000);
   }
   function leave(force) {
     const c = drv; if (!c) return;
     if (!force && Math.hypot(c.vel.x, c.vel.z) > 2.5) { toast('Erst langsamer werden …', 1200); return; }
-    drv = null; RG.drive = null; engStop(); dash.hidden = true;
+    drv = null; RG.drive = null; engStop(); dash.hidden = true; c.brake = false; carLights(c);
     const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen';
     rebuildWinOct();
     if (force) return;
