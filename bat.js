@@ -2523,20 +2523,29 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   // gehaltene Gegenstände: in der 3. Person an die rechte Hand der Figur
   const HANDS = [[hand, new T.Vector3(0.30, -0.36, -0.52)], [hand2, new T.Vector3(0.30, -0.36, -0.52)], [xbHold, new T.Vector3(0.17, -0.2, -0.5)]];
   let tpOn = false;
-  function tpAttach(on) { if (on === tpOn) return; tpOn = on; for (const [g, p0] of HANDS) { (on ? FP.grip : cam).add(g); g.position.copy(on ? new T.Vector3() : p0); if (on || g === xbHold) g.rotation.set(0, 0, 0); else g.rotation.set(REST.x, REST.y, REST.z); g.scale.setScalar(on ? 1.15 : 1); } }
-  const tpV = new T.Vector3(), tpDir = new T.Vector3(), tpRay = new T.Ray(); let tpDist = 0, figPh = 0;
+  function tpAttach(on) { if (on === tpOn) return; tpOn = on; figYaw = null; for (const [g, p0] of HANDS) { (on ? FP.grip : cam).add(g); g.position.copy(on ? new T.Vector3() : p0); if (on || g === xbHold) g.rotation.set(0, 0, 0); else g.rotation.set(REST.x, REST.y, REST.z); g.scale.setScalar(on ? 1.15 : 1); } }
+  const tpV = new T.Vector3(), tpDir = new T.Vector3(), tpRay = new T.Ray(); let tpDist = 0, figPh = 0, figYaw = null, spS = 0, ampS = 0, airT = 0, airK = 0;
   function tpTick(dt) {
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[11] && gp.buttons[11].pressed); if (b && !padV) setView(view + 1); padV = b; }
     camBtn.hidden = !RG.active;
     const on = view > 0 && RG.active && !RG.drive; tpAttach(view > 0 && !RG.drive);
     fig.visible = on; if (!on) { tpV.set(0, 0, 0); tpDist = 0; return; }
     const p = RG.player.start, feet = p.y - RG.R; cam.getWorldDirection(tpDir);
-    const yaw = Math.atan2(-tpDir.x, -tpDir.z); fig.position.set(p.x, feet, p.z); fig.rotation.y = yaw;
-    // Laufen: Beine/Arme pendeln, in der Luft angezogen
-    const sp = RG.vel ? Math.hypot(RG.vel.x, RG.vel.z) : 0, run = sp > 4.5, air = !RG.onFloor;
-    figPh += dt * (sp > 0.3 ? 3.2 + sp * 1.3 : 0); const a = air ? 0.5 : Math.min(0.85, sp * 0.16) * Math.sin(figPh);
-    FP['leg1'].rotation.x = air ? -0.6 : a; FP['leg-1'].rotation.x = air ? 0.25 : -a;
-    FP['arm-1'].rotation.x = -a * 0.9; FP.torso.rotation.x = run ? 0.18 : 0.04; FP.hips.position.y = 0.94 + (sp > 0.3 && !air ? Math.abs(Math.sin(figPh)) * 0.03 : 0);
+    const yaw = Math.atan2(-tpDir.x, -tpDir.z); fig.position.set(p.x, feet, p.z);
+    // Figur schaut in Laufrichtung (Kamera frei drehbar); beim Schlagen in Blickrichtung der Kamera
+    const vx = RG.vel ? RG.vel.x : 0, vz = RG.vel ? RG.vel.z : 0, spRaw = Math.hypot(vx, vz);
+    spS += (spRaw - spS) * Math.min(1, dt * 8); const sp = spS;
+    if (figYaw === null) figYaw = yaw;
+    const tgtYaw = (swing >= 0 || heldG() === XBOW) ? yaw : spRaw > 0.6 ? Math.atan2(-vx, -vz) : figYaw;
+    figYaw += Math.atan2(Math.sin(tgtYaw - figYaw), Math.cos(tgtYaw - figYaw)) * Math.min(1, dt * 10); fig.rotation.y = figYaw;
+    // Laufen: Beine/Arme pendeln (weich ein-/ausgeblendet, kein Zittern im Stand), in der Luft angezogen
+    airT = RG.onFloor ? 0 : airT + dt; const air = airT > 0.18, run = sp > 4.5;
+    ampS += ((sp > 0.6 && !air ? Math.min(0.85, sp * 0.16) : 0) - ampS) * Math.min(1, dt * 6);
+    if (sp > 0.6) figPh += dt * (3.2 + sp * 1.3); else if (ampS < 0.02) figPh = 0;
+    airK += ((air ? 1 : 0) - airK) * Math.min(1, dt * 8);
+    const a = ampS * Math.sin(figPh);
+    FP['leg1'].rotation.x = a * (1 - airK) - 0.6 * airK; FP['leg-1'].rotation.x = -a * (1 - airK) + 0.25 * airK;
+    FP['arm-1'].rotation.x = -a * 0.9; FP.torso.rotation.x = run ? 0.18 : 0.04; FP.hips.position.y = 0.94 + Math.abs(Math.sin(figPh)) * 0.03 * ampS / 0.85;
     const holding = has || gHeld();
     let ax = holding ? -0.55 : a * 0.9, az = 0, ty = 0;
     if (swing >= 0) { const t = swing, sm = k => Math.max(0, Math.min(1, k));   // Arm-Schwung passend zur Ego-Ansicht
@@ -2547,7 +2556,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     FP['arm1'].rotation.set(-ax, 0, az);   // positives x = Arm nach vorn FP.torso.rotation.y = ty;
     // Kamera hinter der Figur (leicht über die rechte Schulter), Kollision mit Wänden/Türen/Autos
     const want = VIEWS[view], eye = cam.position;
-    const right = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), dir = tpDir.clone().multiplyScalar(-want).addScaledVector(right, 0.35).add(new T.Vector3(0, 0.12, 0));
+    const dir = tpDir.clone().multiplyScalar(-want).add(new T.Vector3(0, 0.3, 0));   // Kamera kreist frei um die Figur (Maus/rechter Stick), direkt dahinter, etwas höher
     const L = dir.length(); dir.divideScalar(L); tpRay.origin.copy(eye); tpRay.direction.copy(dir); let lim = L;
     for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(tpRay); if (r && r.distance - 0.25 < lim) lim = Math.max(0.15, r.distance - 0.25); }
     tpDist = lim < tpDist ? lim : tpDist + (lim - tpDist) * Math.min(1, dt * 4);   // sofort ran, langsam zurück
