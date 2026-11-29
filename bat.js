@@ -42,7 +42,8 @@ export function init(RG) {
   const hand = new T.Group(); hand.position.set(0.30, -0.36, -0.52); cam.add(hand);
   const held = makeBat(); hand.add(held); hand.visible = false;
   const REST = { x: 0.35, y: 0.0, z: -0.35 }, UP = { x: 0.75, y: 0.2, z: -0.6 }, HIT = { x: -1.25, y: -0.45, z: 1.1 };
-  const setPose = (a, b, k) => { hand.rotation.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); };
+  let hand2 = null;
+  const setPose = (a, b, k) => { hand.rotation.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); if (hand2 && gThrowT < 0) hand2.rotation.copy(hand.rotation); };
   setPose(REST, REST, 0);
 
   /* ---------- Oberfläche ---------- */
@@ -159,14 +160,14 @@ export function init(RG) {
     }
   };
   const ray = new T.Raycaster();
-  function strike() {
+  function strike(pw = 1, reach = REACH, snd = null) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
-    ray.set(o, d); ray.far = REACH;
+    ray.set(o, d); ray.far = reach;
     const hits = ray.intersectObjects(things.concat(wins).filter(c => c.visible), false);
     const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
     if (!hits.length) { if (wall && wall.distance < REACH) sThud(); return; }
     const h = hits[0]; if (wall && wall.distance < h.distance - (cars.includes(h.object) ? 0.4 : 0.08)) { sThud(); return; }   // Auto: Kollision bleibt an der ursprünglichen Form, Dellen liegen bis 0,28 m dahinter
-    impact(h, d, 1);
+    impact(h, d, pw); if (snd) snd(1);
   }
   function impact(h, d, pw) {          // Treffer an Auto/Einrichtung/Fenster (Keule: pw 1, geworfene Gitarre: je nach Tempo)
     if (wins.includes(h.object)) { hitWindow(h); return; }
@@ -249,7 +250,7 @@ export function init(RG) {
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
   const SW = 0.42;
-  function doSwing() { if (RG.drive) return; if (gHeld()) { doThrow(); return; } if (!has || !RG.active || RG.frozen || swing >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
+  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
@@ -351,7 +352,7 @@ export function init(RG) {
     for (let i = 0; i < 6; i++) add(new T.BoxGeometry(0.0014, 0.75, 0.0014), gm.metal, -0.018 + i * 0.0072, 0.25, GT + 0.015);  // Saiten
     return g;
   };
-  const hand2 = new T.Group(); hand2.position.set(0.28, -0.46, -0.66); cam.add(hand2); hand2.visible = false;
+  hand2 = new T.Group(); hand2.position.set(0.30, -0.36, -0.52); hand2.rotation.set(REST.x, REST.y, REST.z); cam.add(hand2); hand2.visible = false;
   const bPick = document.createElement('button'); bPick.id = 'rgPick'; bPick.hidden = true; document.body.appendChild(bPick);
   const st2 = document.createElement('style');
   st2.textContent = '#rgPick{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}' +
@@ -376,16 +377,69 @@ export function init(RG) {
   const GUITARS = [];
   const floorAt = (x, y, z) => { const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y, z), new T.Vector3(0, -1, 0))); return r ? y - r.distance : 0; };
   const restAt = (g, p, yaw) => { g.state = 'rest'; g.yaw = yaw; g.pos.copy(p); g.w.position.copy(p); g.w.rotation.set(-Math.PI / 2, 0, yaw); g.w.visible = true; };
-  const home = g => { if (g.cfg.isBat) { g.state = 'off'; g.w.visible = false; return; } const c = g.cfg, p = RG.b2t(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); };
+  const home = g => { if (g.cfg.isBat || g.cfg.startOff) { g.state = 'off'; g.w.visible = false; return; } const c = g.cfg, p = RG.b2t(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); };
   function addGuitar(cfg) {
     const w = cfg.make(); scene.add(w);
-    let h; if (cfg.isBat) h = held; else { h = cfg.make(); h.scale.setScalar(0.8); h.position.set(0, -0.05, 0); h.rotation.set(-0.25, -0.35, 0.85); h.visible = false; hand2.add(h); }
+    let h; if (cfg.isBat) h = held; else { h = cfg.make(); if (cfg.hold) cfg.hold(h); else { h.scale.setScalar(0.8); h.rotation.set(0, 0, Math.PI); h.position.set(0, 0.86 * 0.8, 0); } h.visible = false; hand2.add(h); }   // Gitarren: am Kopf gehalten, Korpus oben
     const g = { cfg, w, h, state: 'rest', pos: new T.Vector3(), vel: new T.Vector3(), axis: new T.Vector3(1, 0, 0), spin: 0, fly: 0, yaw: 0, near: false, first: true, lastImp: 0 };
     GUITARS.push(g); home(g); return g;
   }
   addGuitar({ id: 'akustik', name: 'Gitarre', make: makeAcoustic, gt: 0.05, x: -11.3, y: 1.6, z: 0, yaw: 0.7, snd: v => sTwang(v) });
   const sClack = v => { if (!ok()) return; tone(720 + Math.random() * 120, 0.08, 0.06 * v, 'triangle'); tone(1180, 0.05, 0.03 * v, 'square'); burst(0.12, 0.25 * v, 'lowpass', 300, 1); };
   addGuitar({ id: 'egitarre', name: 'E-Gitarre', make: makeElectric, gt: 0.027, x: 11.4, y: 1.5, z: 4.1, yaw: -0.5, snd: v => sMetal(v) });   // Julian (OG-R2), vor der Tür-Seite
+  for (const g of GUITARS) g.cfg.swing = { pw: 1.2, reach: 2.1 };   // Gitarren: schlagen mit dem Korpus
+  // Breitschwert (eigenes Design): bekommt man von Alex
+  const makeSword = () => {
+    const g = new T.Group(), steel = mat(0xc9ced4, 0.28, 0.85), dk = mat(0x3a3d42, 0.4, 0.7), leather = mat(0x4a2e1c, 0.75), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new T.SphereGeometry(0.035, 14, 10), dk, 0, 0.02, 0);                                   // Knauf
+    add(new T.CylinderGeometry(0.02, 0.022, 0.28, 12), leather, 0, 0.18, 0);                    // Griff
+    add(new T.BoxGeometry(0.36, 0.045, 0.06), dk, 0, 0.345, 0);                                 // Parierstange
+    const sh = new T.Shape(); sh.moveTo(-0.085, 0); sh.lineTo(0.085, 0); sh.lineTo(0.075, 1.1); sh.lineTo(0, 1.3); sh.lineTo(-0.075, 1.1); sh.closePath();
+    const bg = new T.ExtrudeGeometry(sh, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.008, bevelSegments: 1 }); bg.translate(0, 0, -0.009);
+    add(bg, steel, 0, 0.37, 0);                                                                  // Klinge
+    for (const z of [-0.0145, 0.0145]) add(new T.BoxGeometry(0.03, 0.95, 0.004), dk, 0, 0.37 + 0.52, z);   // Hohlkehle
+    return g;
+  };
+  const swordWorld = () => { const g = new T.Group(), b = makeSword(); b.position.y = -0.8; g.add(b); return g; };
+  // Breitschwert liegt in der geheimen OG-Fläche neben der Keule; doppelte Schlagkraft der Keule
+  addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.03, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 2.6 },
+    hold: h => { h.scale.setScalar(0.75); h.position.set(0, 0.8 * 0.75, 0); }, snd: v => sClang() });
+  // Langschwert (eigenes Design: schlanke lange Klinge, goldenes Stichblatt, dunkelroter Griff) – bekommt man von Alex; doppelte Schlagkraft der Keule
+  const makeLong = () => {
+    const g = new T.Group(), steel = mat(0xdfe4ea, 0.2, 0.9), spine = mat(0x8c939b, 0.35, 0.8), gold = mat(0xc9a03a, 0.3, 0.9), wrap = mat(0x5a1414, 0.7), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new T.CylinderGeometry(0.02, 0.02, 0.03, 12), gold, 0, 0.015, 0);                         // Endkappe
+    add(new T.CylinderGeometry(0.017, 0.019, 0.42, 10), wrap, 0, 0.24, 0);                        // Griff
+    for (let i = 0; i < 7; i++) add(new T.TorusGeometry(0.019, 0.003, 6, 12), gold, 0, 0.07 + i * 0.055, 0).rotation.x = Math.PI / 2;
+    add(new T.CylinderGeometry(0.075, 0.075, 0.014, 8), gold, 0, 0.46, 0);                        // Stichblatt (achteckig)
+    const sh = new T.Shape(); sh.moveTo(-0.019, 0); sh.lineTo(0.019, 0); sh.lineTo(0.016, 1.75); sh.quadraticCurveTo(0.012, 1.86, -0.019, 1.93); sh.lineTo(-0.019, 0);
+    const bg = new T.ExtrudeGeometry(sh, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }); bg.translate(0, 0, -0.004);
+    add(bg, steel, 0, 0.47, 0);                                                                    // Klinge
+    add(new T.BoxGeometry(0.006, 1.8, 0.013), spine, -0.018, 0.47 + 0.9, 0);                     // Rücken
+    return g;
+  };
+  const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -1.2; g.add(b); return g; };
+  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.025, startOff: true, swing: { pw: 2, reach: 3.0 },
+    hold: h => { h.scale.setScalar(0.6); h.position.set(0, 1.2 * 0.6, 0); }, snd: v => sClang() });
+  // Mikrofon auf Alex' Schreibtisch (klassisches dynamisches Mikro, ohne Marke) – nur werfen
+  const makeMic = () => {
+    const g = new T.Group(), body = mat(0x2b2e32, 0.45, 0.5), metal = mat(0xc4c8cc, 0.3, 0.85), meshM = mat(0x8e9398, 0.5, 0.7), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    add(new T.CylinderGeometry(0.0145, 0.0145, 0.012, 16), metal, 0, -0.083, 0);                 // Stecker-Ende
+    add(new T.CylinderGeometry(0.016, 0.0145, 0.1, 18), body, 0, -0.027, 0);                    // Schaft
+    add(new T.CylinderGeometry(0.02, 0.016, 0.022, 18), body, 0, 0.034, 0);                      // Übergang
+    add(new T.CylinderGeometry(0.0205, 0.0205, 0.042, 20), meshM, 0, 0.066, 0);                  // Korb
+    for (const y of [0.048, 0.066, 0.084]) add(new T.CylinderGeometry(0.0212, 0.0212, 0.003, 20), metal, 0, y, 0);   // Ringe
+    add(new T.CylinderGeometry(0.019, 0.0205, 0.004, 20), metal, 0, 0.089, 0);                   // Deckel
+    return g;
+  };
+  addGuitar({ id: 'mikro', name: 'Mikrofon', make: makeMic, gt: 0.021, x: 11.35, y: 2.35, z: 0.81, yaw: 1.1, hold: h => { h.scale.setScalar(1.6); h.rotation.set(-0.5, 0, 0.15); h.position.set(0, 0.05, 0); },
+    snd: v => { if (!ok()) return; burst(0.1, 0.3 * v, 'lowpass', 500, 1); tone(240, 0.12, 0.05 * v, 'triangle'); } });
+  function giveSword() {
+    const H = heldG(); if (H === SWORD) return;
+    if (H) { const p = RG.player.start.clone(); p.y = floorAt(p.x, p.y + 0.5, p.z) + H.cfg.gt; restAt(H, p, cam.rotation.y); }
+    SWORD.state = 'held'; SWORD.w.visible = false; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
+    if (ok()) [523, 784, 1047].forEach((f, i) => tone(f, 0.2, 0.05, 'triangle', i * 0.07));
+  }
+  RG.giveSword = giveSword;
   const batWorld = () => { const g = new T.Group(), b = makeBat(); b.position.y = -0.42; g.add(b); return g; };   // Mitte der Keule = Ursprung
   const BATG = addGuitar({ id: 'keule', name: 'Baseballkeule', make: batWorld, gt: 0.034, isBat: true, snd: v => sClack(v) });
   function throwBat() {
@@ -400,8 +454,9 @@ export function init(RG) {
   const bThrow = document.createElement('div'); bThrow.className = 'tbtn'; bThrow.id = 'bThrow'; bThrow.textContent = 'Werfen'; bThrow.hidden = true;
   (document.getElementById('touch') || document.body).appendChild(bThrow);
   { const s2 = document.createElement('style'); s2.textContent = '#bThrow{right:calc(28px + env(safe-area-inset-right));bottom:calc(204px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e}'; document.head.appendChild(s2); }
-  bThrow.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); throwBat(); }, { passive: false });
-  addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) throwBat(); });
+  bThrow.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); throwItem(); }, { passive: false });
+  const throwItem = () => { if (heldG()) doThrow(); else throwBat(); };
+  addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) throwItem(); });
   let padY = false;
   let gThrowT = -1;
   const heldG = () => GUITARS.find(g => g.state === 'held');
@@ -413,7 +468,7 @@ export function init(RG) {
     g.state = 'held'; g.w.visible = false; bPick.hidden = true; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
     if (!play(YEAH) && ok()) [392, 494, 587].forEach((f, i) => tone(f, 0.16, 0.05, 'triangle', i * 0.06));
   }
-  function doThrow() { if (RG.drive || !RG.active || RG.frozen || gThrowT >= 0 || !heldG()) return; gThrowT = 0; play(ATK); }
+  function doThrow() { if (RG.drive || !RG.active || RG.frozen || gThrowT >= 0 || swing >= 0 || !heldG()) return; gThrowT = 0; play(ATK); }
   function release(g) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     g.pos.copy(o).addScaledVector(d, 0.25); g.pos.y -= 0.12;
@@ -478,8 +533,8 @@ export function init(RG) {
   const gTick = dt => {
     for (const g of GUITARS) if (g.state === 'fly') step(g, dt);
     const H = heldG();
-    bThrow.hidden = !(has && !H && RG.active && RG.touch && !RG.drive);
-    { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padY && !tvNear) throwBat(); padY = y; }
+    bThrow.hidden = !((has || H) && RG.active && RG.touch && !RG.drive);
+    { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padY && !tvNear) throwItem(); padY = y; }
     if ((gChk += dt) > 0.12) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
@@ -501,10 +556,10 @@ export function init(RG) {
     hand2.visible = !!H && RG.active && !RG.drive;
     if (gThrowT >= 0) {
       gThrowT += dt; const k = gThrowT;
-      if (k < 0.16) { const a = k / 0.16; hand2.position.set(0.28 + 0.04 * a, -0.46 + 0.2 * a, -0.66 + 0.24 * a); hand2.rotation.set(-0.7 * a, 0, 0.2 * a); }
-      else if (H) { release(H); hand2.position.set(0.28, -0.46, -0.66); hand2.rotation.set(0, 0, 0); }
+      if (k < 0.16) { const a = k / 0.16; hand2.position.set(0.30 + 0.04 * a, -0.36 + 0.2 * a, -0.52 + 0.24 * a); hand2.rotation.set(REST.x - 0.9 * a, REST.y, REST.z + 0.2 * a); }
+      else if (H) { release(H); hand2.position.set(0.30, -0.36, -0.52); hand2.rotation.set(REST.x, REST.y, REST.z); }
       if (k > 0.4) gThrowT = -1;
-    } else if (H) hand2.position.y = -0.46 + Math.sin(performance.now() / 260) * (RG.onFloor ? 0.004 : 0);
+    } else if (H && swing < 0) hand2.position.y = -0.36 + Math.sin(performance.now() / 260) * (RG.onFloor ? 0.004 : 0);
   };
   RG.guitar = { list: GUITARS, get state() { return GUITARS.map(g => g.cfg.id + ':' + g.state).join(' '); }, pickUp(id) { const g = GUITARS.find(g => g.cfg.id === (id || 'akustik')); if (g && g.state === 'rest') { g.near = true; pickUp(); } }, throwNow: doThrow, home: () => GUITARS.forEach(home) };
 
@@ -1186,7 +1241,7 @@ export function init(RG) {
       }
     }
     hand.visible = has && RG.active && !gHeld() && !RG.drive;
-    bHit.hidden = !((has || gHeld()) && RG.active && RG.touch && !RG.drive); bHit.textContent = gHeld() ? 'Werfen' : 'Schlagen';
+    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = 'Schlagen'; }
     const ph = padHit(); if (ph && !padPrev) doSwing(); padPrev = ph;
     climbBoost(now);
     if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
@@ -1197,7 +1252,7 @@ export function init(RG) {
     if (swing >= 0) {
       swing += dt; const k = swing / SW;
       if (k < 0.3) setPose(REST, UP, k / 0.3);
-      else if (k < 0.55) { setPose(UP, HIT, (k - 0.3) / 0.25); if (!hitDone && k > 0.45) { hitDone = true; strike(); } }
+      else if (k < 0.55) { setPose(UP, HIT, (k - 0.3) / 0.25); if (!hitDone && k > 0.45) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw, HG.cfg.swing.reach, HG.cfg.snd); else strike(); } }
       else if (k < 1) setPose(HIT, REST, (k - 0.55) / 0.45);
       else { setPose(REST, REST, 0); swing = -1; }
     } else if (has) { const b = Math.sin(now / 260) * (RG.onFloor ? 0.004 : 0); hand.position.y = -0.36 + b; }
