@@ -15,10 +15,16 @@ function armorOf(n) { return /Bus/.test(n) ? 1.2 : 1; }   // VW-Bus hält 20 % m
 export function init(RG) {
   const T = RG.THREE, cam = RG.camera, scene = RG.scene;
   if (!cam.parent) scene.add(cam);
-  // Aktionsknöpfe nur, wenn man dem Objekt zugewandt ist (waagerechter Blickwinkel)
-  const _fp = new T.Vector3(), _fd = new T.Vector3(), _fv = new T.Vector3();
-  const facing = (x, y, z, cosMin = 0.55) => { cam.getWorldPosition(_fp); cam.getWorldDirection(_fd); _fv.set(x - _fp.x, 0, z - _fp.z); const L = _fv.length(); if (L < 0.3) return true; _fd.y = 0; if (_fd.lengthSq() < 1e-6) return true; _fd.normalize(); return _fd.dot(_fv.divideScalar(L)) > cosMin; };
-  RG.facing = facing;            // damit die Keule in der Hand mitgerendert wird
+  // Aktionsknöpfe nur, wenn das Fadenkreuz (Bildmitte) auf dem Objekt liegt – und man im jeweiligen Radius steht
+  const _ao = new T.Vector3(), _ad = new T.Vector3(), _av = new T.Vector3(), _ar = new T.Raycaster(), _aRay = new T.Ray();
+  const aimRay = () => { cam.getWorldPosition(_ao); cam.getWorldDirection(_ad); };
+  const aimBlocked = t => { _aRay.origin.copy(_ao); _aRay.direction.copy(_ad); const r = (RG.octW || RG.octree).rayIntersect(_aRay); return !!(r && r.distance < t - 0.05); };
+  const aimSphere = (x, y, z, r) => { aimRay(); _av.set(x - _ao.x, y - _ao.y, z - _ao.z); const t = _av.dot(_ad); if (t < 0 || _av.lengthSq() - t * t > r * r) return false; return !aimBlocked(t - r); };
+  const aimCyl = (x, z, y0, y1, r) => { aimRay(); const h2 = _ad.x * _ad.x + _ad.z * _ad.z; let t = h2 < 1e-6 ? 0 : ((x - _ao.x) * _ad.x + (z - _ao.z) * _ad.z) / h2; if (t < 0) return false;
+    const px = _ao.x + _ad.x * t - x, pz = _ao.z + _ad.z * t - z; if (px * px + pz * pz > r * r) return false; const y = _ao.y + _ad.y * t; if (y < y0 || y > y1) return false; return !aimBlocked(t - r); };
+  const aimHit = objs => { aimRay(); _ar.set(_ao, _ad); _ar.far = 8; const h = _ar.intersectObjects(objs, true)[0]; return h && !aimBlocked(h.distance) ? h.distance : 0; };
+  const facing = (x, y, z) => aimCyl(x, z, y - 0.9, y + 0.6, 0.45);   // für Personen (Coin-Modul: Alex, y = Brusthöhe)
+  RG.facing = facing; RG.aim = { sphere: aimSphere, cyl: aimCyl, hit: aimHit };            // damit die Keule in der Hand mitgerendert wird
   const cars = (RG.cars || []).filter(o => o.isMesh);
   const wins = (RG.windows || []).filter(o => o.isMesh);       // Gebäudefenster (einzeln geladen, eigene Kollision RG.winOct)
   const props = (RG.props || []).filter(o => o.isMesh);       // Kühlschrank, Klos, Waschbecken (einzeln, Kollision in RG.winOct)
@@ -562,7 +568,7 @@ export function init(RG) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
         const dy = g.pos.y - feet;
-        g.near = !H && !RG.drive && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0 && facing(g.pos.x, g.pos.y, g.pos.z, 0.5);
+        g.near = !H && !RG.drive && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0 && (() => { const bb = new T.Box3().setFromObject(g.w), c = bb.getCenter(new T.Vector3()); return aimSphere(c.x, c.y, c.z, Math.max(0.2, bb.getSize(new T.Vector3()).length() * 0.4)); })();
         if (g.near) {   // nicht durch Wände hindurch aufheben
           const eye = RG.player.end, d = g.pos.clone().sub(eye), L = d.length(), r = RG.octree.rayIntersect(new T.Ray(eye.clone(), d.normalize()));
           if (r && r.distance < L - 0.25) g.near = false;
@@ -874,7 +880,7 @@ export function init(RG) {
         for (const c of CARS) {
           if (st8(c.name).boom) continue;
           const door = new V3(c.x, 0, c.z).addScaledVector(rightOf(c), -(c.hx + 0.25)).addScaledVector(fwdOf(c), 0.25);
-          if (Math.hypot(p.x - door.x, p.z - door.z) < 1.25 && feet - c.y < 0.8 && feet - c.y > -0.5 && facing(c.x, 0, c.z, 0.35)) { near = c; break; }
+          if (Math.hypot(p.x - door.x, p.z - door.z) < 1.25 && feet - c.y < 0.8 && feet - c.y > -0.5 && aimHit(c.ms)) { near = c; break; }
         }
       }
       const talk = document.getElementById('rgTalk'), up = (talk && !talk.hidden) || !bPick.hidden;
@@ -1067,11 +1073,12 @@ export function init(RG) {
   const tvObj = true, TVB = { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
   const tvCv = document.createElement('canvas'); tvCv.width = 320; tvCv.height = 180;
   const tvTex = new T.CanvasTexture(tvCv); tvTex.magFilter = T.NearestFilter; tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
-  let tvScr = null, tvOn = false, tvScores = null, tvLight = null, tvPos = null;
+  const tvObjMesh = () => tvAim; let tvAim = null; let tvScr = null, tvOn = false, tvScores = null, tvLight = null, tvPos = null;
   if (tvObj) {
     const bb = TVB, sz = new V3().subVectors(bb.max, bb.min), w = sz.x - 0.05, scrH = sz.y, cy = (bb.min.y + bb.max.y) / 2;
     tvScr = new T.Mesh(new T.PlaneGeometry(w, scrH - 0.04), new T.MeshBasicMaterial({ map: tvTex, toneMapped: false }));
     tvScr.position.set((bb.min.x + bb.max.x) / 2, cy, bb.min.z - 0.004); tvScr.rotation.y = Math.PI; tvScr.visible = false; scene.add(tvScr);
+    tvAim = new T.Mesh(new T.PlaneGeometry(w, scrH), new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide })); tvAim.position.copy(tvScr.position); tvAim.rotation.y = Math.PI; scene.add(tvAim);   // Ziel fürs Fadenkreuz (auch wenn aus)
     tvLight = new T.PointLight(0x6aa8ff, 0, 5, 2); tvLight.position.set(tvScr.position.x, cy, bb.min.z - 0.6); scene.add(tvLight);
     tvPos = tvScr.position.clone();
   }
@@ -1246,7 +1253,7 @@ export function init(RG) {
     if ((tvChk += dt) > 0.15) {
       tvChk = 0; tvNear = false;
       if (tvPos && RG.active && !RG.drive) { const e = RG.player.end, dx = e.x - tvPos.x, dz = e.z - tvPos.z;
-        if (dz < -0.3 && Math.hypot(dx, dz) < 4.5 && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = (!r || r.distance > L - 0.2) && facing(tvPos.x, tvPos.y, tvPos.z, 0.6); } }
+        if (dz < -0.3 && Math.hypot(dx, dz) < 4.5 && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = (!r || r.distance > L - 0.2) && !!aimHit([tvObjMesh()]); } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Coin-Jagd starten' + (RG.touch ? '' : '<kbd>Enter</kbd>');
@@ -1629,7 +1636,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   function canUiTick(dt) {
     if ((cChk += dt) < 0.15) return; cChk = 0;
     const p = RG.player.start; canNear = null;
-    if (RG.active && !RG.drive && !RG.frozen) for (const t of TABLES) if (Math.hypot(p.x - t.cx, p.z - t.cz) < 2.2 && Math.abs(p.y - RG.R - t.fl) < 1 && t.cans.some(c => c.state !== 'stand') && facing(t.cx, 0, t.cz, 0.5)) canNear = t;
+    if (RG.active && !RG.drive && !RG.frozen) for (const t of TABLES) if (Math.hypot(p.x - t.cx, p.z - t.cz) < 2.2 && Math.abs(p.y - RG.R - t.fl) < 1 && t.cans.some(c => c.state !== 'stand') && aimSphere(t.cx, t.top + 0.15, t.cz, 0.75)) canNear = t;
     bCans.hidden = !canNear || !bPick.hidden; if (canNear) bCans.innerHTML = 'Dosen aufbauen' + (RG.touch ? '' : '<kbd>T</kbd>');
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
@@ -1857,7 +1864,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if ((trickT -= dt) <= 0) trickEl.hidden = true;
     if ((skChk += dt) > 0.12) {
       skChk = 0; const p = RG.player.start, feet = p.y - RG.R;
-      skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8 && facing(SK.pos.x, SK.pos.y, SK.pos.z, 0.5);
+      skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8 && aimSphere(SK.pos.x, SK.pos.y + 0.08, SK.pos.z, 0.45);
       bSk.hidden = !(SK.on || skNear) || (!SK.on && (!bPick.hidden || !bCar.hidden)); bSk.classList.toggle('on', SK.on);
       bSk.innerHTML = (SK.on ? 'Absteigen' : 'Skateboard fahren') + (RG.touch ? '' : '<kbd>E</kbd>');
       const tOn = SK.on && RG.touch; bPush.hidden = bFlip.hidden = bShov.hidden = !tOn; if (!tOn) pushDown = false;
@@ -2242,7 +2249,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     }
     // Farbblitz bei Treffer
     if (GOB.hurtT > 0) { GOB.hurtT -= dt; gob.scale.set(1 + GOB.hurtT * 0.3, 1 - GOB.hurtT * 0.3, 1 + GOB.hurtT * 0.3); } else gob.scale.set(1, 1, 1);
-    gobNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z) < 2.0 && Math.abs(p.y - RG.R - GOB.pos.y) < 1.2 && facing(GOB.pos.x, GOB.pos.y, GOB.pos.z, 0.55);
+    gobNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - GOB.pos.x, p.z - GOB.pos.z) < 2.0 && Math.abs(p.y - RG.R - GOB.pos.y) < 1.2 && (GOB.dead ? aimSphere(GOB.pos.x, GOB.pos.y + 0.2, GOB.pos.z, 0.6) : aimCyl(GOB.pos.x, GOB.pos.z, GOB.pos.y, GOB.pos.y + 1.05, 0.35));
     bGob.hidden = !gobNear || !bPick.hidden || !bCar.hidden; bGob.innerHTML = (GOB.dead ? 'Goblin ansprechen' : 'Goblin ansprechen') + (RG.touch ? '' : '<kbd>E</kbd>');
     if (GOB.talkT > 0) { GOB.talkT -= dt; const hp = GOB.pos.clone().setY(GOB.pos.y + (GOB.dead ? 0.5 : 1.15)).project(cam);
       const vis = hp.z < 1 && Math.abs(hp.x) < 1.2 && Math.abs(hp.y) < 1.2 && cam.position.distanceTo(GOB.pos) < 14; bubble.hidden = !vis || !RG.active;
@@ -2385,8 +2392,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       if (d.k === 0 && d.target === 0) { scene.updateMatrixWorld(true); for (const l of d.leaves) if (!statics.includes(l.col)) statics.push(l.col); rebuildWinOct(); }
     }
     if ((doorChk += dt) > 0.12) {
-      doorChk = 0; const p = RG.player.start; doorNear = null; let best = 1.5;
-      if (RG.active && !RG.drive && !RG.frozen && p.y > 3.9) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd < best && facing(d.center.x, 0, d.center.z, 0.5)) { best = dd; doorNear = d; } }
+      doorChk = 0; const p = RG.player.start; doorNear = null; let best = 2.6;
+      if (RG.active && !RG.drive && !RG.frozen && p.y > 3.9) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd > 2.0) continue; const h = aimHit([d.leaves[0].col]); if (h && h < best) { best = h; doorNear = d; } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bDoor.hidden = !doorNear || other; if (doorNear) bDoor.innerHTML = (doorNear.target ? 'Tür schließen' : 'Tür öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
     }
@@ -2419,7 +2426,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     iceIM.count = cubes.length;
     cubes.forEach((c, i) => { iceQ.setFromEuler(iceE.set(c.r.x, c.r.y, c.r.z)); iceS.setScalar(Math.min(1, c.life / 2)); iceM4.compose(c.p, iceQ, iceS); iceIM.setMatrixAt(i, iceM4); });
     iceIM.instanceMatrix.needsUpdate = true;
-    if ((iceChk += dt) > 0.12) { iceChk = 0; const p = RG.player.start; iceNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - ICE.p.x, p.z - (ICE.p.z - 0.5)) < 1.3 && Math.abs(p.y - RG.R - 4.1) < 0.6 && facing(ICE.p.x, ICE.p.y, ICE.p.z, 0.55);
+    if ((iceChk += dt) > 0.12) { iceChk = 0; const p = RG.player.start; iceNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - ICE.p.x, p.z - (ICE.p.z - 0.5)) < 1.3 && Math.abs(p.y - RG.R - 4.1) < 0.6 && !!aimHit(props.filter(o => /hlschrank/.test(o.name)));
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
