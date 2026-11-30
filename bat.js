@@ -660,7 +660,7 @@ export function init(RG) {
   const ext = (c, n) => c.hx * Math.abs(n.dot(rightOf(c))) + c.hz * Math.abs(n.dot(fwdOf(c)));
 
   // Rampe hinter dem Gebäude (Nordseite, Ostteil): 2 m hoch, 40°, schräg Richtung Westsüdwest über das lange Dach -> mit ca. 72–80 km/h landet man oben
-  const RAMP = { xT: 11.0, yT: 15.2, h: 2.0, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
+  const RAMP = { xT: 11.0, yT: 19.4, h: 3.5, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
   RAMP.dx = -Math.sin(RAMP.th); RAMP.dy = Math.cos(RAMP.th);   // Fahrtrichtung in Blender-Koordinaten
   const ramp = (() => {
     const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(RAMP.L, 0); sh.lineTo(RAMP.L, RAMP.h); sh.closePath();
@@ -825,10 +825,10 @@ export function init(RG) {
     }
     c.steer += (str - c.steer) * (1 - Math.exp(-7 * dt));
     let f = fwdOf(c), r = rightOf(c), vF = c.vel.dot(f), vR = c.vel.dot(r);
-    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 240 / 3.6 : 180 / 3.6, ACC = /SUV/.test(c.name) ? 4.0 : 1.7;   // realistisch: X1 0–100 in ca. 7,5 s, VW-Bus ca. 19 s; nimmt mit dem Tempo ab   // Höchsttempo: X1 240 km/h, VW 180 km/h; X1 beschleunigt 20 % stärker
+    const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 240 / 3.6 : 180 / 3.6, ACC = /SUV/.test(c.name) ? 6.5 : 4.2;   // realistisch: X1 0–100 in ca. 7,5 s, VW-Bus ca. 19 s; nimmt mit dem Tempo ab   // Höchsttempo: X1 240 km/h, VW 180 km/h; X1 beschleunigt 20 % stärker
     c.brake = live && (hb || (thr < 0 && vF > 0.3));
     if (!c.air) {
-      if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC * Math.max(0.05, 1 - (vF / VMAX) * (vF / VMAX))) * dt;
+      if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC * Math.max(0.3, 1 - (vF / VMAX) ** 4)) * dt;
       else if (thr < 0) vF += thr * (vF > 0.3 ? 14 : 6) * dt;
       vF = Math.max(-7.2, Math.min(VMAX, vF));
       vF *= Math.exp(-(thr === 0 ? 0.25 : 0.1) * dt) ; if (thr === 0 && Math.abs(vF) < 0.15) vF = 0;
@@ -926,6 +926,7 @@ export function init(RG) {
     if (typeof hdCar !== 'undefined' && hdCar.state === 'ready') setTimeout(() => hdCarShow(HD), 0);
     rebuildWinOct();
     for (const sn of snap) if (sn.pg) { const o = sn.o; o.geometry = sn.pg.clone(); o.material = sn.pm.clone(); o.userData.rgPrep = true; o.userData.orig = o.geometry.attributes.position.array.slice(); }   // vorbereitete Autoteile direkt wiederherstellen (kein erneutes Unterteilen)
+    CARS.forEach(placeCar);   // alle Autoteile (auch HD) wieder an ihre Stelle – sonst landet das HD-Auto im Ursprung (Treppenhaus)
     over.hidden = true; overT = 0;
     RG.teleport('start'); RG.vel.set(0, 0, 0);
     toast('Neue Runde – alles wieder heil', 2200);
@@ -2064,7 +2065,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     uniforms: { uA: { value: 0 }, uT: { value: 0 } },
     vertexShader: 'attribute float aT; varying float vT; varying vec3 vP; void main(){ vT = aT; vP = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform float uA; uniform float uT; varying float vT; varying vec3 vP;' + GL_NOISE + 'void main(){ float n = rgN(vP.xz * 2.0 + vec2(uT * 0.05, 0.0)) * 0.5 + 0.5; gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * uA * (1.0 - vT) * n, 1.0); }' });
-  const shafts = [];
+  const shafts = [], SHAFTS_ON = false;   // 30.11.: Lichtstrahlen + Staub aus (ruckelte selbst am M1)
   { const inRoom = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return RG.DATA.rooms.find(r => !r.hidden && r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
     for (const w of wins) { if (!w.geometry) continue; const b = new T.Box3().setFromObject(w), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
       const nx = sz.x < sz.z, n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); if ((nx ? sz.z : sz.x) < 0.4 || sz.y < 0.4) continue;
@@ -2083,9 +2084,9 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const on = sunL && sunL.intensity > 0.8 && w.cloud < 0.65; shaftMat.uniforms.uT.value += dt;
     shaftMat.uniforms.uA.value += (((on && inB) ? 0.035 * (1 - w.cloud) : 0) - shaftMat.uniforms.uA.value) * Math.min(1, dt * 2);
     if ((shaftT += dt) > 1.5 && sunL) { shaftT = 0; sunDir.copy(sunL.target.position).sub(sunL.position).normalize();
-      for (const s of shafts) { const facing = sunDir.dot(s.n); s.m.visible = on && HD && facing > 0.15; if (!s.m.visible) continue; const a = s.m.geometry.attributes.position;
+      for (const s of shafts) { const facing = sunDir.dot(s.n); s.m.visible = on && HD && SHAFTS_ON && facing > 0.15; if (!s.m.visible) continue; const a = s.m.geometry.attributes.position;
         s.q.forEach((v, i) => { a.setXYZ(i, v.x, v.y, v.z); const e = v.clone().addScaledVector(sunDir, 4.5); a.setXYZ(i + 4, e.x, e.y, e.z); }); a.needsUpdate = true; } }
-    const dOn = inB && RG.active && HD; dust.material.opacity += ((dOn ? (on ? 0.55 : 0.18) : 0) - dust.material.opacity) * Math.min(1, dt * 2); dust.visible = dust.material.opacity > 0.01;
+    const dOn = inB && RG.active && HD && SHAFTS_ON; dust.material.opacity += ((dOn ? (on ? 0.55 : 0.18) : 0) - dust.material.opacity) * Math.min(1, dt * 2); dust.visible = dust.material.opacity > 0.01;
     if (dust.visible) { const fl = p.y > 3.9 ? 4.1 : 0;
       for (let i = 0; i < dustN; i++) { const v = dustV[i]; v.x += Math.sin(shaftMat.uniforms.uT.value * 0.3 + i) * 0.02 * dt; v.y += (Math.sin(i * 1.7 + shaftMat.uniforms.uT.value * 0.2) * 0.03 - 0.004) * dt; v.z += Math.cos(shaftMat.uniforms.uT.value * 0.25 + i) * 0.02 * dt;
         if (v.y < 0.1) v.y = 2.9; if (v.y > 3) v.y = 0.2; dustP[i * 3] = p.x + v.x; dustP[i * 3 + 1] = fl + v.y; dustP[i * 3 + 2] = p.z + v.z;
@@ -2590,7 +2591,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   /* ---------- HD-Auto: detailliertes X1-Modell statt des einfachen SUV (nur bei HD-Grafik) ----------
      Modell: „BMW X1 2013“ von szymonpasterczyk734 (Sketchfab), CC BY 4.0, verändert (Logos entfernt, Lack dunkelbraun, komprimiert).
      Das einfache Modell bleibt unsichtbar (Ebene 1) für Kollision und Treffer, das HD-Modell fährt mit, bekommt Dellen, Glasbruch, Ausbrennen. */
-  const HDCAR_URL = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@9ea14dd551484d09de11e7f94cb8c748847b6810/hd/x1_hd.glb';
+  const HDCAR_URL = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@ecd4154b572a1366d5747b6e355c33e82b6de9ea/hd/x1_hd.glb';
   const hdCar = { c: CARS.find(c => /SUV/.test(c.name)), ms: [], state: 'none' };
   for (const r of [ray, gRay, _ar]) r.layers.enableAll();   // Treffer-Strahlen sehen auch die unsichtbaren Platzhalter
   function hdCarShow(on) {
@@ -2625,7 +2626,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         scene.add(o); c.ms.push(o); c.rel.push(new T.Matrix4()); things.push(o); hdCar.ms.push(o);
         snap.push({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: true, au: false, hd: true }); });
       c.headP = c.head; c.tailsP = c.tails;
-      placeCar(c);
+      placeCar(c); for (const sn of snap) if (sn.hd) sn.mx = sn.o.matrix.clone();
       hdCar.state = 'ready'; hdCarShow(true);
       try { await R0.compileAsync(scene, cam); } catch (e) {}
       hdCarShow(HD);
@@ -2638,7 +2639,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const add = () => { const card = document.querySelector('#start .card'); if (!card || document.getElementById('rgHdBox')) return;
       const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen, Detail-Auto – aus = flüssiger auf dem Handy<br>Auto-Modell: „BMW X1 2013“ von szymonpasterczyk734 (Sketchfab), CC BY 4.0, verändert</small></span>';
       const cb = l.querySelector('input'); cb.checked = HD; cb.addEventListener('change', () => setHD(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
-      const snd = card.querySelector('#rgSnd'); (snd && snd.parentNode ? snd.parentNode : card).appendChild(l); };
+      const snd = card.querySelector('#rgSnd'); (snd && snd.parentNode ? snd.parentNode : card).appendChild(l);
+      if (!location.pathname.startsWith('/rundgang/s/') && !document.getElementById('rgHub')) {   // nur wer über den Studio Hub kam (eingeloggt), nicht über einen Freigabe-Link
+        const a = document.createElement('a'); a.id = 'rgHub'; a.href = '/'; a.textContent = '← Zurück zum Studio Hub';
+        a.style.cssText = 'display:block;margin-top:12px;font:600 14px system-ui;color:#5fb3bf;text-decoration:none'; a.addEventListener('click', e => e.stopPropagation()); card.appendChild(a); } };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
   if (HD) setTimeout(() => hdCarLoad(), 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
