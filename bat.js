@@ -187,7 +187,7 @@ export function init(RG) {
     let best = null, bd = null, wallNear = false;
     for (const d of dirs) { ray.set(o, d); ray.far = reach; const h = ray.intersectObjects(objs, false)[0]; const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
       if (!h) { if (wall && wall.distance < reach) wallNear = true; continue; }
-      if (wall && wall.distance < h.distance - (cars.includes(h.object) || h.object.userData.hdPart ? 0.4 : 0.08)) { wallNear = true; continue; }   // Auto: Kollision bleibt an der ursprünglichen Form
+      if (wall && wall.distance < h.distance - (cars.includes(h.object) || h.object.userData.hdPart || /^Briefkasten/.test(h.object.name) ? 0.4 : 0.08)) { wallNear = true; continue; }   // Auto: Kollision bleibt an der ursprünglichen Form
       if (!best || h.distance < best.distance) { best = h; bd = d; } }
     if (!best) { if (wallNear) sThud(); return; }
     impact(best, bd, pw); if (snd) snd(1);
@@ -657,15 +657,17 @@ export function init(RG) {
     const add = (geo, m, x, y, z, ry = 0) => { const o = new T.Mesh(geo, m); o.position.copy(RG.b2t(x, y, z)); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; scene.add(o); o.updateMatrixWorld(true); return o; };
     const PY = -5.30;   // 34 cm vor der Fassade
     WEXTRA.push(add(new T.BoxGeometry(0.06, 1.0, 0.06), post, 0.92, PY + 0.12, 0.5));
-    for (const bx of [0.66, 1.18]) {
-      WEXTRA.push(add(new T.BoxGeometry(0.42, 0.44, 0.30), silver, bx, PY, 1.0 + 0.22));
-      add(new T.BoxGeometry(0.44, 0.03, 0.33), silver, bx, PY - 0.01, 1.455);                     // Dach-Kante
-      add(new T.BoxGeometry(0.28, 0.025, 0.01), dark, bx, PY - 0.153, 1.33);                     // Einwurfschlitz
-      add(new T.BoxGeometry(0.06, 0.03, 0.01), dark, bx + 0.12, PY - 0.153, 1.10);               // Namensschild/Schloss
-    }
-    // Steine (Ø ca. 70 cm) zwischen den Parkplätzen, ca. 3 m vor der Fassade
+    [0.66, 1.18].forEach((bx, bi) => {   // zerbeulbar wie Kühlschrank/Autos: Teile heißen „Briefkasten_N_k“ -> eine Gruppe
+      const nm = 'Briefkasten_' + (bi + 1) + '_', parts_ = [add(new T.BoxGeometry(0.42, 0.44, 0.30), silver.clone(), bx, PY, 1.0 + 0.22),
+        add(new T.BoxGeometry(0.44, 0.03, 0.33), silver.clone(), bx, PY - 0.01, 1.455),          // Dach-Kante
+        add(new T.BoxGeometry(0.28, 0.025, 0.01), dark.clone(), bx, PY - 0.153, 1.33),           // Einwurfschlitz
+        add(new T.BoxGeometry(0.06, 0.03, 0.01), dark.clone(), bx + 0.12, PY - 0.153, 1.10)];    // Schloss
+      WEXTRA.push(parts_[0]);
+      parts_.forEach((o, k) => { o.name = nm + (k + 1); o.updateMatrix(); o.matrixAutoUpdate = false; o.updateMatrixWorld(true); things.push(o); props.push(o); });
+    });
+    // Steine (Ø ca. 70 cm) zwischen den Parkplätzen, ca. 6 m vor der Fassade
     const stoneM = new T.MeshStandardMaterial({ color: 0x8b8781, roughness: 0.92 });
-    [[0.25, -7.95, 0.9], [1.55, -8.05, 1.7], [2.85, -7.9, 2.4]].forEach(([x, y, seed], i) => {
+    [[0.25, -10.95, 0.9], [1.55, -11.05, 1.7], [2.85, -10.9, 2.4]].forEach(([x, y, seed], i) => {
       const g = new T.IcosahedronGeometry(0.36, 3), p = g.attributes.position, v = new T.Vector3(), nr = new Float32Array(p.count * 3);
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + 0.13 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7 + seed * 2) + 0.07 * Math.sin(v.z * 13 + seed * 3); v.multiplyScalar(n); v.y *= 0.78; p.setXYZ(k, v.x, v.y, v.z); const q = new T.Vector3(v.x, v.y / 0.6, v.z).normalize(); nr.set([q.x, q.y, q.z], k * 3); }
       g.setAttribute('normal', new T.BufferAttribute(nr, 3));   // weiche Normalen (rund statt facettiert)
@@ -2416,8 +2418,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), foil); pane.position.z = 0.002; g.add(pane);
       for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, 0.02); g.add(f); }
       scene.add(g); }
-    // Dennis: 80 × 80-Fenster in seiner eigenen Raumschale (Ostwand, 20 cm von der Südwand, Mitte 1,5 m über Studioboden); dahinter die Wand der Aufnahme Alex
-    { const g = new T.Group(), cx = 7.974, cy = -3.721, cz = 0.135 + 1.5; g.position.copy(RG.b2t(cx, cy, cz)); g.rotation.y = -Math.PI / 2;
+    // Dennis: 80 × 80-Fenster in seiner eigenen Raumschale (Ostwand, 20 cm von der Südwand, Mitte 2,0 m über Studioboden); dahinter die Wand der Aufnahme Alex
+    { const g = new T.Group(), cx = 7.974, cy = -3.721, cz = 0.135 + 2.0; g.position.copy(RG.b2t(cx, cy, cz)); g.rotation.y = -Math.PI / 2;
       const glass = new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
       const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), glass); g.add(pane);
       for (const sd of [-1, 1]) for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.03), frame); f.position.set(x, y, sd * 0.088); g.add(f); }
@@ -2457,6 +2459,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         { const bo = D.green ? 0.2 : 0.12; box(W - 2 * F, Hh - F - bo, 0.012, doorMats.glass, 0, bo + (Hh - F - bo) / 2); } }
       if (D.knob) for (const s of [-1, 1]) { const kb = new T.Mesh(new T.SphereGeometry(0.03, 16, 12), doorMats.chrome); kb.position.copy(ctr).addScaledVector(along, W / 2 - 0.08); kb.position.y = 1.03; const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); kb.position.addScaledVector(n, s * 0.06); kb.castShadow = true; leaf.add(kb);
         const nk = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.04, 8), doorMats.chrome); nk.rotation.x = Math.PI / 2; nk.position.copy(kb.position).addScaledVector(n, -s * 0.025); if (D.axis === 'x') nk.rotation.set(0, 0, Math.PI / 2); leaf.add(nk); }   // kleiner silberner Knauf statt Klinke
+      if (D.entry) { const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1), L = Hh - 0.08;   // Griffstange Chrom, senkrecht über die ganze Tür, 20 cm neben der Schlossseite, innen + außen
+        for (const s of [-1, 1]) { const rod = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, L, 16), doorMats.chrome); rod.position.copy(ctr).addScaledVector(along, W / 2 - 0.20).addScaledVector(n, s * 0.075); rod.position.y = Hh / 2; rod.castShadow = true; leaf.add(rod);
+          for (const zz of [0.12, Hh - 0.12]) { const st = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.055, 10), doorMats.chrome); st.position.copy(ctr).addScaledVector(along, W / 2 - 0.20).addScaledVector(n, s * 0.05); st.position.y = zz; if (D.axis === 'x') st.rotation.z = Math.PI / 2; else st.rotation.x = Math.PI / 2; leaf.add(st); } } }
       else for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
       const col = new T.Mesh(new T.BoxGeometry(W, Hh, 0.05), colMat); col.position.copy(ctr); col.position.y = Hh / 2; col.rotation.y = rotY; leaf.add(col);
       // Öffnungsrichtung: in den eigenen Raum
@@ -2773,12 +2778,12 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
   function hangLamp(LX, LY, tabTop) { const bot = tabTop + 1.5, shH = 0.3;
     const p0 = RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
-    const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(); g.position.set(p0.x, bot, p0.z); scene.add(g);
+    const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
     const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 1.6, side: T.BackSide });
-    const shade = new T.Mesh(new T.CylinderGeometry(0.09, 0.42, shH, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
-    const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088, 0.418, shH, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
-    const capM = new T.Mesh(new T.CylinderGeometry(0.06, 0.09, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
-    const bulb = new T.Mesh(new T.SphereGeometry(0.06, 16, 12), new T.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
+    const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
+    const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088 * K, 0.418 * K, shH * K, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
+    const capM = new T.Mesh(new T.CylinderGeometry(0.06 * K, 0.09 * K, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
+    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
     const iron = new T.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.55, metalness: 0.8 }), linkL = 0.05, nL = Math.max(1, Math.floor((ceil - bot - shH - 0.06) / linkL));
     const chain = new T.InstancedMesh(new T.TorusGeometry(0.014, 0.0035, 6, 10), iron, nL), mm = new T.Matrix4(), q = new T.Quaternion();
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
