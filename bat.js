@@ -24,7 +24,9 @@ export function init(RG) {
     const px = _ao.x + _ad.x * t - x, pz = _ao.z + _ad.z * t - z; if (px * px + pz * pz > r * r) return false; const y = _ao.y + _ad.y * t; if (y < y0 || y > y1) return false; return !aimBlocked(t - r); };
   const aimHit = objs => { aimRay(); _ar.set(_ao, _ad); _ar.far = 8; const h = _ar.intersectObjects(objs, true)[0]; return h && !aimBlocked(h.distance) ? h.distance : 0; };
   const facing = (x, y, z) => aimCyl(x, z, y - 0.9, y + 0.6, 0.45);   // für Personen (Coin-Modul: Alex, y = Brusthöhe)
-  RG.facing = facing; RG.aim = { sphere: aimSphere, cyl: aimCyl, hit: aimHit };            // damit die Keule in der Hand mitgerendert wird
+  RG.facing = facing; RG.aim = { sphere: aimSphere, cyl: aimCyl, hit: aimHit };
+  // HD-Grafik (Pause-Menü): Handy standardmäßig aus, Rechner an. Steuert Sonnenschatten, Nachbearbeitung, Spiegel, Lichtstrahlen/Staub (später: Detailmodelle)
+  let HD = (() => { try { const v = localStorage.getItem('rg_hd'); if (v !== null) return v === '1'; } catch (e) {} return !RG.touch; })();            // damit die Keule in der Hand mitgerendert wird
   const cars = (RG.cars || []).filter(o => o.isMesh);
   const wins = (RG.windows || []).filter(o => o.isMesh);       // Gebäudefenster (einzeln geladen, eigene Kollision RG.winOct)
   const props = (RG.props || []).filter(o => o.isMesh);       // Kühlschrank, Klos, Waschbecken (einzeln, Kollision in RG.winOct)
@@ -1424,7 +1426,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   // Sonnenschatten (folgt dem Spieler), auf dem Handy kleinere Schattenkarte
   if (sunL) {
     const R = RG.renderer; R.shadowMap.enabled = true; R.shadowMap.type = RG.touch ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    sunL.castShadow = true; sunL.shadow.mapSize.set(RG.touch ? 1024 : 2048, RG.touch ? 1024 : 2048);
+    sunL.castShadow = HD; sunL.shadow.mapSize.set(RG.touch ? 1024 : 2048, RG.touch ? 1024 : 2048);
     const sc = sunL.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 140; sc.updateProjectionMatrix();
     sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; scene.add(sunL.target);
     scene.traverse(o => { if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; const glass = ms.some(m => m && (m.transparent || /glas/i.test(m.name || '')));
@@ -1935,7 +1937,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     { const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO || (o.material && o.material.transparent && !o.material.depthWrite)) o.visible = false; }); }; }   // Lichtstrahlen, Himmel, Glas nicht in die Verdeckung
     scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
     const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
-    fx = { comp, ao, bl, rb, ssr, on: true };
+    fx = { comp, ao, bl, rb, ssr, on: HD };
     R.render = (s, c) => {
       if (inside || !fx.on || s !== scene || c !== cam) return orig(s, c);
       inside = true; try { rp.camera = c; ao.camera = c; ssr.camera = c; comp.render(); } finally { inside = false; }
@@ -2068,9 +2070,9 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const on = sunL && sunL.intensity > 0.8 && w.cloud < 0.65; shaftMat.uniforms.uT.value += dt;
     shaftMat.uniforms.uA.value += (((on && inB) ? 0.035 * (1 - w.cloud) : 0) - shaftMat.uniforms.uA.value) * Math.min(1, dt * 2);
     if ((shaftT += dt) > 1.5 && sunL) { shaftT = 0; sunDir.copy(sunL.target.position).sub(sunL.position).normalize();
-      for (const s of shafts) { const facing = sunDir.dot(s.n); s.m.visible = on && facing > 0.15; if (!s.m.visible) continue; const a = s.m.geometry.attributes.position;
+      for (const s of shafts) { const facing = sunDir.dot(s.n); s.m.visible = on && HD && facing > 0.15; if (!s.m.visible) continue; const a = s.m.geometry.attributes.position;
         s.q.forEach((v, i) => { a.setXYZ(i, v.x, v.y, v.z); const e = v.clone().addScaledVector(sunDir, 4.5); a.setXYZ(i + 4, e.x, e.y, e.z); }); a.needsUpdate = true; } }
-    const dOn = inB && RG.active; dust.material.opacity += ((dOn ? (on ? 0.55 : 0.18) : 0) - dust.material.opacity) * Math.min(1, dt * 2); dust.visible = dust.material.opacity > 0.01;
+    const dOn = inB && RG.active && HD; dust.material.opacity += ((dOn ? (on ? 0.55 : 0.18) : 0) - dust.material.opacity) * Math.min(1, dt * 2); dust.visible = dust.material.opacity > 0.01;
     if (dust.visible) { const fl = p.y > 3.9 ? 4.1 : 0;
       for (let i = 0; i < dustN; i++) { const v = dustV[i]; v.x += Math.sin(shaftMat.uniforms.uT.value * 0.3 + i) * 0.02 * dt; v.y += (Math.sin(i * 1.7 + shaftMat.uniforms.uT.value * 0.2) * 0.03 - 0.004) * dt; v.z += Math.cos(shaftMat.uniforms.uT.value * 0.25 + i) * 0.02 * dt;
         if (v.y < 0.1) v.y = 2.9; if (v.y > 3) v.y = 0.2; dustP[i * 3] = p.x + v.x; dustP[i * 3 + 1] = fl + v.y; dustP[i * 3 + 2] = p.z + v.z;
@@ -2112,7 +2114,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   function mirrorTick() { if ((mirT += 1 / 60) < 0.2) return; mirT = 0;
     for (const m of mirrors) { const cp = cam.position, d = cp.distanceTo(m.position); let vis = RG.active && d < 3.2 && Math.abs(cp.y - m.position.y) < 1.8;
       if (vis) { const dir = m.position.clone().sub(cp).normalize(); mirRay.set(cp.clone(), dir); const r = (RG.octW || RG.octree).rayIntersect(mirRay); if (r && r.distance < d - 0.15) vis = false; }
-      m.visible = vis; } }
+      m.visible = vis && HD; } }
   // Regen: Tropfen auf den Scheiben, nasse Flächen draußen (WET kommt aus dem Wetter)
   each(/^Glas$/, m => {
     const prev = m.onBeforeCompile;
@@ -2572,6 +2574,15 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     R0.render = (s, c) => { if (s !== scene || c !== cam || tpV.lengthSq() < 1e-6) return orig(s, c);
       c.position.add(tpV); c.updateMatrixWorld(); try { orig(s, c); } finally { c.position.sub(tpV); c.updateMatrixWorld(); } }; }
   RG.view = { set: setView, get v() { return view; }, fig };
+  /* ---------- Einstellung „HD-Grafik“ im Pause-/Startmenü ---------- */
+  function setHD(v) { HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {} if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; } }
+  { const st = document.createElement('style'); st.textContent = '#rgHdBox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}#rgHdBox input{width:20px;height:20px;accent-color:#5fb3bf}#rgHdBox small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
+    const add = () => { const card = document.querySelector('#start .card'); if (!card || document.getElementById('rgHdBox')) return;
+      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen – aus = flüssiger auf dem Handy</small></span>';
+      const cb = l.querySelector('input'); cb.checked = HD; cb.addEventListener('change', () => setHD(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
+      const snd = card.querySelector('#rgSnd'); (snd && snd.parentNode ? snd.parentNode : card).appendChild(l); };
+    add(); setInterval(add, 1000); }
+  RG.hd = { get on() { return HD; }, set: setHD };
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
