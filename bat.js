@@ -180,13 +180,16 @@ export function init(RG) {
   };
   const ray = new T.Raycaster();
   function strike(pw = 1, reach = REACH, snd = null) {
-    const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
-    ray.set(o, d); ray.far = reach;
-    const hits = ray.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible && c.layers.mask !== 2), false);
-    const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
-    if (!hits.length) { if (wall && wall.distance < REACH) sThud(); return; }
-    const h = hits[0]; if (wall && wall.distance < h.distance - (cars.includes(h.object) ? 0.4 : 0.08)) { sThud(); return; }   // Auto: Kollision bleibt an der ursprünglichen Form, Dellen liegen bis 0,28 m dahinter
-    impact(h, d, pw); if (snd) snd(1);
+    const o = cam.getWorldPosition(new T.Vector3()), d0 = cam.getWorldDirection(new T.Vector3()), objs = things.concat(wins, hitExtra).filter(c => c.visible && c.layers.mask !== 2);
+    const up = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), rt = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const dirs = [d0]; if (reach > 2.2) for (const [a, b] of [[0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]]) dirs.push(d0.clone().addScaledVector(rt, a).addScaledVector(up, b).normalize());   // große Waffen: breiter Treffbereich
+    let best = null, bd = null, wallNear = false;
+    for (const d of dirs) { ray.set(o, d); ray.far = reach; const h = ray.intersectObjects(objs, false)[0]; const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
+      if (!h) { if (wall && wall.distance < reach) wallNear = true; continue; }
+      if (wall && wall.distance < h.distance - (cars.includes(h.object) || h.object.userData.hdPart ? 0.4 : 0.08)) { wallNear = true; continue; }   // Auto: Kollision bleibt an der ursprünglichen Form
+      if (!best || h.distance < best.distance) { best = h; bd = d; } }
+    if (!best) { if (wallNear) sThud(); return; }
+    impact(best, bd, pw); if (snd) snd(1);
   }
   function impact(h, d, pw) {          // Treffer an Auto/Einrichtung/Fenster (Keule: pw 1, geworfene Gitarre: je nach Tempo)
     if (h.object.userData.onHit) { h.object.userData.onHit(h, d, pw); return; }   // Dosen u. ä.
@@ -601,7 +604,7 @@ export function init(RG) {
       if (k < 0.16) { const a = k / 0.16; hand2.position.set(0.30 + 0.04 * a, -0.36 + 0.2 * a, -0.52 + 0.24 * a); hand2.rotation.set(REST.x - 0.9 * a, REST.y, REST.z + 0.2 * a); }
       else if (H) { release(H); hand2.position.set(0.30, -0.36, -0.52); hand2.rotation.set(REST.x, REST.y, REST.z); }
       if (k > 0.4) gThrowT = -1;
-    } else if (H && swing < 0) hand2.position.y = -0.36 + Math.sin(performance.now() / 260) * (RG.onFloor ? 0.004 : 0);
+    } else if (H && swing < 0) hand2.position.y = -0.36;   // kein Wippen (lange Schwerter zitterten)
   };
   RG.guitar = { list: GUITARS, get state() { return GUITARS.map(g => g.cfg.id + ':' + g.state).join(' '); }, pickUp(id) { const g = GUITARS.find(g => g.cfg.id === (id || 'akustik')); if (g && g.state === 'rest') { g.near = true; pickUp(); } }, throwNow: doThrow, home: () => GUITARS.forEach(home) };
 
@@ -923,7 +926,7 @@ export function init(RG) {
     has = false; swing = -1; setPose(REST, REST, 0);
     for (const g of GUITARS) home(g); gThrowT = -1;
     if (RG.extraReset) RG.extraReset();
-    if (typeof hdCar !== 'undefined' && hdCar.state === 'ready') setTimeout(() => hdCarShow(HD), 0);
+    if (typeof hdCars !== 'undefined') setTimeout(() => hdCarShow(HD), 0);
     rebuildWinOct();
     for (const sn of snap) if (sn.pg) { const o = sn.o; o.geometry = sn.pg.clone(); o.material = sn.pm.clone(); o.userData.rgPrep = true; o.userData.orig = o.geometry.attributes.position.array.slice(); }   // vorbereitete Autoteile direkt wiederherstellen (kein erneutes Unterteilen)
     CARS.forEach(placeCar);   // alle Autoteile (auch HD) wieder an ihre Stelle – sonst landet das HD-Auto im Ursprung (Treppenhaus)
@@ -1432,6 +1435,27 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   each(/^Klinker/, m => triplanar(m, brickTex, new T.Vector2(1 / 0.5, 1 / 0.486)));
   each(/^Parkett/, m => herringbone(m));
   each(/^(Bestand Mauerwerk|Innenwand)/, m => wallZones(m));
+  // Holzmaserung (Weltkoordinaten, ohne Texturen – auch ohne HD): dunkles Holz, Rahmen, Couchtisch, Sitzecke, Küchenblende, Türrahmen
+  function woodify(m) {
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = sh => { if (prev) prev(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWdP; varying vec3 vWdN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWdP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWdN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWdP; varying vec3 vWdN;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 n = abs(normalize(vWdN)); vec3 p = vWdP;
+  vec2 q = n.x > 0.6 ? vec2(p.z, p.y) : (n.y > 0.6 ? vec2(p.x, p.z) : vec2(p.x, p.y));   // Maserung entlang der Fläche
+  float warp = rgN(q * vec2(0.8, 3.0)) * 0.9 + rgN(q * vec2(2.5, 9.0)) * 0.25;
+  float band = 0.5 + 0.5 * sin((q.y + warp * 0.12) * 95.0);
+  float fine = rgN(vec2(q.x * 3.0, q.y * 160.0));
+  float knot = smoothstep(0.86, 0.97, rgN(q * vec2(1.6, 4.0) + 21.0)) * 0.35;
+  diffuseColor.rgb *= 0.78 + 0.22 * band + 0.10 * (fine - 0.5) - knot * 0.4; }`); };
+    m.customProgramCacheKey = () => 'wood' + (prev ? 'p' : ''); m.needsUpdate = true;
+  }
+  each(/^Holz dunkelbraun/, woodify);
+  // Spiegel ohne echte Spiegelung: wenigstens verchromt glänzend (Umgebungslicht)
+  each(/^Spiegel/, m => { m.metalness = 1; m.roughness = 0.03; m.color = new T.Color(0xe9ecef); m.envMapIntensity = 1.5; m.needsUpdate = true; });
+  // Sofas: glänzendes Leder
+  each(/^Sofa/, m => { m.roughness = 0.34; m.metalness = 0.02; m.envMapIntensity = 1.2; m.needsUpdate = true; });
   // Lack, Chrom, Glas: glänzend (für die Umgebungs-Spiegelung)
   each(/^Autolack schwarz/, m => { m.metalness = 0.35; m.roughness = 0.22; });
   each(/^Autolack (silber|beige)/, m => { m.metalness = 0.65; m.roughness = 0.3; });
@@ -2366,13 +2390,16 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Lounge ↔ Julian', axis: 'x', span: [1.32, 2.33], hinge: 0, glass: false, walls: [[8.258, 8.378, -1], [8.532, 8.655, 1]] },     // Scharniere Süd
     { id: 'Lounge ↔ Regie 2', axis: 'y', span: [6.76, 7.77], hinge: 1, glass: false, walls: [[0.256, 0.376, 1], [0.102, 0.225, -1]] },   // Scharniere Ost
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
+    { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
+    { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: [-0.597, 0.417], hinge: 0, glass: false, black: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] } // Scharniere Nord
   ];
-  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }) };
+  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }) };
+  woodify(doorMats.wood);
   const colMat = new T.MeshBasicMaterial({ visible: false });
   const DOORS = [];
   for (const D of DOORDEF) {
-    const leaves = [], W = D.span[1] - D.span[0] - 0.02, Hh = 2.07, z0 = 4.11;
+    const leaves = [], W = D.span[1] - D.span[0] - 0.02, Hh = 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
     for (const [a, b, side] of D.walls) {
       const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -0.01 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
       const hp = D.axis === 'x' ? RG.b2t(mid, hs, z0) : RG.b2t(hs, mid, z0);
@@ -2384,7 +2411,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       if (!D.glass) { box(W, Hh, 0.04, doorMats.grey, 0, Hh / 2); }
       else { const F = 0.07; box(F, Hh, 0.045, doorMats.wood, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.045, doorMats.wood, -W / 2 + F / 2, Hh / 2); box(W, F, 0.045, doorMats.wood, 0, Hh - F / 2); box(W, 0.12, 0.045, doorMats.wood, 0, 0.06);
         box(W - 2 * F, Hh - F - 0.12, 0.012, doorMats.glass, 0, 0.12 + (Hh - F - 0.12) / 2); }
-      for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
+      for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
       const col = new T.Mesh(new T.BoxGeometry(W, Hh, 0.05), colMat); col.position.copy(ctr); col.position.y = Hh / 2; col.rotation.y = rotY; leaf.add(col);
       // Öffnungsrichtung: in den eigenen Raum
       const sideV = D.axis === 'x' ? new T.Vector3(side, 0, 0) : new T.Vector3(0, 0, -side);
@@ -2393,7 +2420,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     }
     // jede Tür einzeln bedienbar (Mitte = Türblatt in seiner Wand)
     D.walls.forEach(([a, b], i) => { const mid = (a + b) / 2, sm = (D.span[0] + D.span[1]) / 2;
-      const c = D.axis === 'x' ? RG.b2t(mid, sm, 4.1) : RG.b2t(sm, mid, 4.1); DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });
+      const zc = D.z != null ? D.z : 4.1, c = D.axis === 'x' ? RG.b2t(mid, sm, zc) : RG.b2t(sm, mid, zc); DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });
     scene.updateMatrixWorld(true); for (const l of leaves) statics.push(l.col);
   }
   rebuildWinOct();
@@ -2418,7 +2445,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     }
     if ((doorChk += dt) > 0.12) {
       doorChk = 0; const p = RG.player.start; doorNear = null; let best = 2.6;
-      if (RG.active && !RG.drive && !RG.frozen && p.y > 3.9) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd > 2.0) continue; const h = aimHit([d.leaves[0].col]); if (h && h < best) { best = h; doorNear = d; } }
+      if (RG.active && !RG.drive && !RG.frozen) for (const d of DOORS) { const dd = Math.hypot(p.x - d.center.x, p.z - d.center.z); if (dd > 2.0 || Math.abs(p.y - d.center.y - 0.9) > 1.6) continue; const h = aimHit([d.leaves[0].col]); if (h && h < best) { best = h; doorNear = d; } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bDoor.hidden = !doorNear || other; if (doorNear) bDoor.innerHTML = (doorNear.target ? 'Tür schließen' : 'Tür öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
     }
@@ -2456,7 +2483,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
     const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
   }
-  function real4Tick(dt) { tpTick(dt); xmasTick(dt); doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
+  function real4Tick(dt) { duckTick(); tpTick(dt); xmasTick(dt); doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
   /* ---------- Weihnachtsbaum im Treppenhaus (Südwest-Ecke, links vom Eingang): steht vom 1. Advent bis einschließlich 1. Januar ---------- */
   const xmasOn = (() => { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Berlin' })), y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
@@ -2591,20 +2618,23 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   /* ---------- HD-Auto: detailliertes X1-Modell statt des einfachen SUV (nur bei HD-Grafik) ----------
      Modell: „BMW X1 2013“ von szymonpasterczyk734 (Sketchfab), CC BY 4.0, verändert (Logos entfernt, Lack dunkelbraun, komprimiert).
      Das einfache Modell bleibt unsichtbar (Ebene 1) für Kollision und Treffer, das HD-Modell fährt mit, bekommt Dellen, Glasbruch, Ausbrennen. */
-  const HDCAR_URL = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@ecd4154b572a1366d5747b6e355c33e82b6de9ea/hd/x1_hd.glb';
-  const hdCar = { c: CARS.find(c => /SUV/.test(c.name)), ms: [], state: 'none' };
+  const HDB = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@c1902b45caf178b29b4a7054479e15577f6d28bc/hd/';
+  const hdCars = [{ c: CARS.find(c => /SUV/.test(c.name)), url: HDB + 'x1_hd.glb', ms: [], state: 'none' },
+                  { c: CARS.find(c => /Bus/.test(c.name)), url: HDB + 'vw_hd.glb', ms: [], state: 'none' }];   // VW: „volkswagen t3 poly“ von Dzhusi one (Sketchfab), CC BY 4.0, verändert
   for (const r of [ray, gRay, _ar]) r.layers.enableAll();   // Treffer-Strahlen sehen auch die unsichtbaren Platzhalter
-  function hdCarShow(on) {
+  function hdCarShow(on) { for (const h of hdCars) hdShow1(h, on); }
+  function hdShow1(hdCar, on) {
     const c = hdCar.c; if (!c || hdCar.state !== 'ready') return;
     for (const o of c.ms) if (o.userData.hdPart) o.visible = on && !o.userData.hdGone; else o.layers.set(on ? 1 : 0);
     c.head = on ? (hdCar.head || c.headP) : c.headP; c.tails = on ? (hdCar.tails.length ? hdCar.tails : c.tailsP) : c.tailsP; carLights(c);
   }
-  async function hdCarLoad() {
+  function hdCarLoad() { for (const h of hdCars) hdLoad1(h); }
+  async function hdLoad1(hdCar) {
     const c = hdCar.c; if (!c || hdCar.state !== 'none') return; hdCar.state = 'loading';
     try {
       const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
       const ld = new GLTFLoader(); ld.setMeshoptDecoder(MeshoptDecoder);
-      const gl = await ld.loadAsync(HDCAR_URL); const root = gl.scene; root.updateMatrixWorld(true);
+      const gl = await ld.loadAsync(hdCar.url); const root = gl.scene; root.updateMatrixWorld(true);
       // Geometrie flach machen (Quantisierung auflösen) und in Fahrzeug-Koordinaten bringen: Front nach −z, Räder auf y = 0
       const parts = []; const bb = new T.Box3();
       root.traverse(o => { if (!o.isMesh) return; const src = o.geometry, g = new T.BufferGeometry();
@@ -2627,17 +2657,17 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         snap.push({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: true, au: false, hd: true }); });
       c.headP = c.head; c.tailsP = c.tails;
       placeCar(c); for (const sn of snap) if (sn.hd) sn.mx = sn.o.matrix.clone();
-      hdCar.state = 'ready'; hdCarShow(true);
+      hdCar.state = 'ready'; hdShow1(hdCar, true);
       try { await R0.compileAsync(scene, cam); } catch (e) {}
-      hdCarShow(HD);
+      hdShow1(hdCar, HD);
     } catch (e) { console.warn('HD-Auto', e); hdCar.state = 'error'; }
   }
-  RG.hdCar = hdCar;
+  RG.hdCars = hdCars;
   /* ---------- Einstellung „HD-Grafik“ im Pause-/Startmenü ---------- */
   function setHD(v) { HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {} if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; } if (HD) hdCarLoad(); hdCarShow(HD); }
   { const st = document.createElement('style'); st.textContent = '#rgHdBox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}#rgHdBox input{width:20px;height:20px;accent-color:#5fb3bf}#rgHdBox small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
     const add = () => { const card = document.querySelector('#start .card'); if (!card || document.getElementById('rgHdBox')) return;
-      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen, Detail-Auto – aus = flüssiger auf dem Handy<br>Auto-Modell: „BMW X1 2013“ von szymonpasterczyk734 (Sketchfab), CC BY 4.0, verändert</small></span>';
+      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen, Detail-Auto – aus = flüssiger auf dem Handy<br>Auto-Modelle: „BMW X1 2013“ von szymonpasterczyk734 und „volkswagen t3 poly“ von Dzhusi one (beide Sketchfab), CC BY 4.0, verändert</small></span>';
       const cb = l.querySelector('input'); cb.checked = HD; cb.addEventListener('change', () => setHD(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
       const snd = card.querySelector('#rgSnd'); (snd && snd.parentNode ? snd.parentNode : card).appendChild(l);
       if (!location.pathname.startsWith('/rundgang/s/') && !document.getElementById('rgHub')) {   // nur wer über den Studio Hub kam (eingeloggt), nicht über einen Freigabe-Link
@@ -2646,6 +2676,34 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
   if (HD) setTimeout(() => hdCarLoad(), 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
+  /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
+  { const LX = 0.43, LY = 4.31, tabTop = 4.1 + 0.76, bot = tabTop + 1.5, shH = 0.3;
+    const p0 = RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
+    const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(); g.position.set(p0.x, bot, p0.z); scene.add(g);
+    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 1.6, side: T.BackSide });
+    const shade = new T.Mesh(new T.CylinderGeometry(0.09, 0.42, shH, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
+    const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088, 0.418, shH, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
+    const capM = new T.Mesh(new T.CylinderGeometry(0.06, 0.09, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
+    const bulb = new T.Mesh(new T.SphereGeometry(0.06, 16, 12), new T.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
+    const iron = new T.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.55, metalness: 0.8 }), linkL = 0.05, nL = Math.max(1, Math.floor((ceil - bot - shH - 0.06) / linkL));
+    const chain = new T.InstancedMesh(new T.TorusGeometry(0.014, 0.0035, 6, 10), iron, nL), mm = new T.Matrix4(), q = new T.Quaternion();
+    for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
+    g.add(chain);
+    const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
+    const lamp = new T.PointLight(0xffd6a0, 6, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp);   // 1 zusätzliche Lampe (feste Anzahl)
+  }
+  /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
+  let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
+  const inSlab = (x, y, m) => (x > 2.6 - m && x < 3.95 + m && y > 0.45 - m && y < 5.65 + m) || (x > -0.85 - m && x < 3.95 + m && y > 0.45 - m && y < 3.45 + m);
+  function duckTick() {
+    if (!RG.active || RG.drive) return;
+    const p = RG.player.start, feet = p.y - RG.R, want = feet > 2.25 && feet < 3.4 && inSlab(p.x, -p.z, 0.6);
+    if (want) { duck = true; RG.player.end.set(p.x, p.y + (HC - 2 * RG.R), p.z); }
+    else if (duck) { capT.start.copy(p); capT.end.set(p.x, p.y + RG.H - 2 * RG.R, p.z); capT.radius = RG.R;
+      if (!(RG.octree.capsuleIntersect(capT) || (RG.winOct && RG.winOct.capsuleIntersect(capT)))) { duck = false; RG.player.end.set(p.x, p.y + RG.H - 2 * RG.R, p.z); }
+      else RG.player.end.set(p.x, p.y + (HC - 2 * RG.R), p.z); }
+    RG.duck = duck;
+  }
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
@@ -2671,12 +2729,13 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       swing += dt; const t = swing;
       // realistischer Schwung: über die rechte Schulter ausholen, schnell diagonal durch die Mitte, durchschwingen, zurück
       const ease = (a, b, k, f) => swingPose(a, b, f(Math.max(0, Math.min(1, k))));
+      if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw, HG.cfg.swing.reach, HG.cfg.snd); else strike(); }   // unabhängig von der Bildrate (vorher übersprungen bei Rucklern)
       if (t < 0.20) ease(SP.rest, SP.wind, t / 0.20, k => 1 - (1 - k) * (1 - k));
-      else if (t < 0.30) { ease(SP.wind, SP.hit, (t - 0.20) / 0.10, k => k * k); if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw, HG.cfg.swing.reach, HG.cfg.snd); else strike(); } }
+      else if (t < 0.30) ease(SP.wind, SP.hit, (t - 0.20) / 0.10, k => k * k);
       else if (t < 0.38) ease(SP.hit, SP.follow, (t - 0.30) / 0.08, k => 1 - (1 - k) * (1 - k));
       else if (t < SW) ease(SP.follow, SP.rest, (t - 0.38) / (SW - 0.38), k => k * k * (3 - 2 * k));
       else { swingPose(SP.rest, SP.rest, 0); swing = -1; }
-    } else if (has) { const b = Math.sin(now / 260) * (RG.onFloor ? 0.004 : 0); hand.position.y = -0.36 + b; }
+    } else if (has) hand.position.y = -0.36;
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.life -= dt; const a = q.p.geometry.attributes.position;
       for (let j = 0; j < q.vel.length; j++) { q.vel[j].y -= GRAV * dt; a.array[j * 3] += q.vel[j].x * dt; a.array[j * 3 + 1] = Math.max(0.01, a.array[j * 3 + 1] + q.vel[j].y * dt); a.array[j * 3 + 2] += q.vel[j].z * dt; }
