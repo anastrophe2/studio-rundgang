@@ -279,7 +279,6 @@ export function init(RG) {
   function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
-  addEventListener('rgtap', () => { if (RG.active && !RG.drive) doSwing(); });   // Safari: kurzer Klick ohne Ziehen (kein Einfangen der Maus)
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
   let padPrev = false;
   const padHit = () => { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return false; const b = i => !!gp.buttons[i] && gp.buttons[i].pressed; return b(1) || b(7); };
@@ -2435,8 +2434,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Lounge ↔ Julian', axis: 'x', span: [1.32, 2.33], hinge: 0, glass: false, walls: [[8.258, 8.378, -1], [8.532, 8.655, 1]] },     // Scharniere Süd
     { id: 'Lounge ↔ Regie 2', axis: 'y', span: [6.76, 7.77], hinge: 1, glass: false, walls: [[0.256, 0.376, 1], [0.102, 0.225, -1]] },   // Scharniere Ost
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
-    { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
-    { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: [-0.597, 0.417], hinge: 0, glass: false, black: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
+    { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
+    { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: [-0.597, 0.417], hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
     { id: 'Haupteingang', axis: 'y', span: [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
@@ -2475,6 +2474,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const zc = D.z != null ? D.z : 4.1, c = D.axis === 'x' ? RG.b2t(mid, sm, zc) : RG.b2t(sm, mid, zc); DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });
     scene.updateMatrixWorld(true); for (const l of leaves) statics.push(l.col);
   }
+  // Türen mit open0 stehen zu Beginn offen (Treppenhaus -> Küche OG, Treppenhaus -> Flur EG)
+  for (const d of DOORS) if (d.D.open0) { d.k = d.target = 1; for (const l of d.leaves) { l.piv.rotation.y = l.open; const i = statics.indexOf(l.col); if (i >= 0) statics.splice(i, 1); } }
+  scene.updateMatrixWorld(true);
   /* ---------- Haupteingang: Verglasung unter dem Rundbogen-Glas + dunkelgrüne Sprossen; Sprossen auch an Ost- und EG-Südfenstern ---------- */
   { const G = doorMats.green, Y = -4.68, gm = (wins.find(w => /^EG-F01/.test(w.name)) || wins[0]).material;
     const bar = (x0, x1, z0, z1, d = 0.06, y = Y) => { const o = new T.Mesh(new T.BoxGeometry(x1 - x0, z1 - z0, d), G); o.position.copy(RG.b2t((x0 + x1) / 2, y, (z0 + z1) / 2)); o.castShadow = true; scene.add(o); return o; };
@@ -2780,17 +2782,17 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   function hangLamp(LX, LY, tabTop) { const bot = tabTop + 1.5, shH = 0.3;
     const p0 = RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
-    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 1.6, side: T.BackSide });
+    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 0.8, side: T.BackSide });   // halb so hell (30.11.)
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
     const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088 * K, 0.418 * K, shH * K, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
     const capM = new T.Mesh(new T.CylinderGeometry(0.06 * K, 0.09 * K, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
-    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
+    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
     const iron = new T.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.55, metalness: 0.8 }), linkL = 0.05, nL = Math.max(1, Math.floor((ceil - bot - shH - 0.06) / linkL));
     const chain = new T.InstancedMesh(new T.TorusGeometry(0.014, 0.0035, 6, 10), iron, nL), mm = new T.Matrix4(), q = new T.Quaternion();
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    const lamp = new T.PointLight(0xffd6a0, 6, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp);   // je Hängelampe 1 Licht (feste Anzahl)
+    const lamp = new T.PointLight(0xffd6a0, 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp);   // je Hängelampe 1 Licht (feste Anzahl)
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
