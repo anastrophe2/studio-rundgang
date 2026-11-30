@@ -140,7 +140,7 @@ export function init(RG) {
     const k = kind(o);
     if (k === 'body' || k === 'light') {
       const plastic = /kunststoff/i.test(o.material.name);
-      o.geometry = tess(o.geometry, k === 'light' ? 0.1 : plastic ? 0.2 : 0.14); o.userData.orig = o.geometry.attributes.position.array.slice();
+      if (!o.userData.hdPart) o.geometry = tess(o.geometry, k === 'light' ? 0.1 : plastic ? 0.2 : 0.14); else o.geometry = o.geometry.clone(); o.userData.orig = o.geometry.attributes.position.array.slice();
       // Lackfarbe als Vertex-Farbe, damit Kratzer/Dellen auch auf Schwarz sichtbar werden
       const c = o.material.color.clone(), n = o.geometry.attributes.position.count, col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
@@ -182,7 +182,7 @@ export function init(RG) {
   function strike(pw = 1, reach = REACH, snd = null) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     ray.set(o, d); ray.far = reach;
-    const hits = ray.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible), false);
+    const hits = ray.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible && c.layers.mask !== 2), false);
     const wall = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, d));
     if (!hits.length) { if (wall && wall.distance < REACH) sThud(); return; }
     const h = hits[0]; if (wall && wall.distance < h.distance - (cars.includes(h.object) ? 0.4 : 0.08)) { sThud(); return; }   // Auto: Kollision bleibt an der ursprünglichen Form, Dellen liegen bis 0,28 m dahinter
@@ -523,7 +523,7 @@ export function init(RG) {
   function cast(o, d, far) {
     let best = null;
     gRay.set(o, d); gRay.far = far;
-    const mh = gRay.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible), false)[0];
+    const mh = gRay.intersectObjects(things.concat(wins, hitExtra).filter(c => c.visible && c.layers.mask !== 2), false)[0];
     if (mh) best = { dist: mh.distance, n: mh.face ? mh.face.normal.clone().transformDirection(mh.object.matrixWorld) : d.clone().negate(), mesh: mh };
     for (const oc of [RG.octW || RG.octree, RG.winOct]) {
       if (!oc) continue; const r = oc.rayIntersect(new T.Ray(o, d));
@@ -923,6 +923,7 @@ export function init(RG) {
     has = false; swing = -1; setPose(REST, REST, 0);
     for (const g of GUITARS) home(g); gThrowT = -1;
     if (RG.extraReset) RG.extraReset();
+    if (typeof hdCar !== 'undefined' && hdCar.state === 'ready') setTimeout(() => hdCarShow(HD), 0);
     rebuildWinOct();
     for (const sn of snap) if (sn.pg) { const o = sn.o; o.geometry = sn.pg.clone(); o.material = sn.pm.clone(); o.userData.rgPrep = true; o.userData.orig = o.geometry.attributes.position.array.slice(); }   // vorbereitete Autoteile direkt wiederherstellen (kein erneutes Unterteilen)
     over.hidden = true; overT = 0;
@@ -968,7 +969,7 @@ export function init(RG) {
     const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
     let talkEnv = null, talkT0 = 0, talkM = 0;
     let G = null, blinkQ = [], nextBlink = 0, gazeFrom = [0, 0], gazeTo = [0, 0], gazeT0 = 0, nextGaze = 0, mouth = 0, mouthT = 0;
-    const xOfCC = c => G.xo + (X0 + XS * c) * G.xk, ccOfX = x => ((x - G.xo) / G.xk - X0) / XS, yOf = d => G.yo + (DB_TOP - d) / (DB_TOP - DB_BOT) * G.PH;
+    const xOfCC = c => G.xo + (X0 + XS * c) * G.xk, ccOfX = x => ((x - G.xo) / G.xk - X0) / XS, yOf = d => G.yo + (DB_TOP - d * (G.k == null ? 1 : G.k)) / (DB_TOP - DB_BOT) * G.PH;
     const bell = (cx, c0, g, q) => { if (Math.abs(g) < 1e-3) return 0; const A = Math.pow(10, g / 40), w = Math.pow(2, (cx - c0) * OCT), re = 1 - w * w; return 10 * Math.log10((re * re + Math.pow(w * A / q, 2)) / (re * re + Math.pow(w / (A * q), 2))); };
     const curve = fn => { const a = new Float32Array(N + 1); for (let i = 0; i <= N; i++) a[i] = fn(ccOfX(i / N * G.W)); return a; };
     const path = (a, back) => { const X = G.ctx; if (!back) { X.moveTo(0, yOf(a[0])); for (let i = 1; i <= N; i++) X.lineTo(i / N * G.W, yOf(a[i])); } else for (let i = N; i >= 0; i--) X.lineTo(i / N * G.W, yOf(a[i])); };
@@ -996,11 +997,12 @@ export function init(RG) {
       return v;
     }
     function render(ctx, W, H, now) {
-      const PH = H - 22; G = { ctx, W, H, PH, s: 1, xo: 0, xk: W, yo: 0 };
+      const PH = H - 22; G = { ctx, W, H, PH, s: 1, xo: 0, xk: W, yo: 0, k: 1 };
       const X = ctx, v = ccs(now); X.fillStyle = '#17181d'; X.fillRect(0, 0, W, H); X.lineWidth = 1;
       for (let d = 48; d >= -60; d -= 6) { const y = yOf(d); if (y < -1 || y > H + 1) continue; X.strokeStyle = d === 0 ? '#3a3c47' : '#222329'; X.beginPath(); X.moveTo(0, y); X.lineTo(W, y); X.stroke(); }
       for (let k = -44; k <= 176; k += 11) { const x = xOfCC(k); if (x < -1 || x > W + 1) continue; X.strokeStyle = '#202127'; X.beginPath(); X.moveTo(x, 0); X.lineTo(x, PH); X.stroke(); }
       X.fillStyle = '#c9cbd2'; X.fillRect(0, PH, W, 22);
+      { const u = Math.max(0, Math.min(1, (now - bootT0) / 1400)); G.k = 1 - Math.pow(1 - u, 3); if (u < 1) X.globalAlpha = 0.35 + 0.65 * u; }   // Startanimation: aus 0 dB hochfahren
       const eRg = cc2dB(v[20]), eRd = cc2dB(v[21]), eLg = cc2dB(v[22]), eLd = cc2dB(v[23]), pRg = cc2dB(v[25]), pLg = cc2dB(v[27]), lipG = cc2dB(v[34]), jawG = cc2dB(v[33]);
       const lipEnd = lipG + cc2dB(v[29]), jawEnd = jawG + cc2dB(v[28]), qL = cc2q(v[31]), qJ = cc2q(v[30]), EQR = cc2q(v[37]) * 0.76, EQL = cc2q(v[38]) * 0.76;
       const eR = curve(c => bell(c, v[35], eRg, EQR)), eRe = curve(c => bell(c, v[35], eRg + eRd, EQR)), eL = curve(c => bell(c, v[36], eLg, EQL)), eLe = curve(c => bell(c, v[36], eLg + eLd, EQL));
@@ -1014,6 +1016,7 @@ export function init(RG) {
       fillB(eR, eRe, rgba(COL.eyeR, .38)); fillB(eL, eLe, rgba(COL.eyeL, .38)); line(eRe, rgba(COL.eyeR, .7)); line(eLe, rgba(COL.eyeL, .7));
       fillB(pR, Z, rgba(COL.pup, .15)); fillB(pL, Z, rgba(COL.pup, .15));
       X.save(); X.shadowColor = rgba(COL.tot, .6); X.shadowBlur = 6; line(tot, rgba(COL.tot, 1), 2.3); X.restore();
+      X.globalAlpha = 1;
       dot(v[35], eRg, COL.eyeR); dot(v[36], eLg, COL.eyeL); dot(v[24], pRg, COL.pup); dot(v[26], pLg, COL.pup); dot(MOUTH_CC, lipG, COL.lip); dot(MOUTH_CC, jawG, COL.jaw);
     }
     function say(buf) {      // Lautstärke-Hüllkurve (12 ms) der Aufnahme -> Mundöffnung 0..1
@@ -1021,7 +1024,8 @@ export function init(RG) {
       let mx = 1e-4; for (let i = 0; i < d.length; i += win) { let s = 0; for (let j = i; j < Math.min(d.length, i + win); j++) s += d[j] * d[j]; const r = Math.sqrt(s / win); env.push(r); mx = Math.max(mx, r); }
       talkEnv = env.map(r => { const x = r / mx; return x < 0.12 ? 0 : Math.min(1, Math.pow((x - 0.12) / 0.88, 0.8) * 1.15); }); talkT0 = performance.now(); nextBlink = performance.now() + 1500;
     }
-    return { render, say, get talking() { return !!talkEnv; } };
+    let bootT0 = -1e9;
+    return { render, say, boot() { bootT0 = performance.now(); talkEnv = null; }, get talking() { return !!talkEnv; } };
   })();
   // Projektseite (nur für eingeloggte Artists mit laufendem Projekt)
   const STEPS = ['Vorbereitung', 'Produktion', 'Mix', 'Feedback', 'Freigabe', 'Release'], PH2 = { prep: 0, production: 1, edit: 1, mix: 2, feedback: 3, revision: 3, approved: 4, distributor: 5, released: 5 };
@@ -1052,8 +1056,10 @@ export function init(RG) {
       y += 42;
     }
   }
+  let monOn = false, pqNext = 0;
   function drawMonitor(now = performance.now()) {
     const c = monCv.getContext('2d'), W = 640, H = 360, sc = LIVE.screen;
+    if (!monOn) { c.fillStyle = '#060607'; c.fillRect(0, 0, W, H); const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, 'rgba(255,255,255,0.05)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); monTex.needsUpdate = true; return; }   // aus
     if (sc && sc.kind === 'artist' && sc.project) drawProject(c, W, H, sc);
     else PQ.render(c, W, H, now);
     monTex.needsUpdate = true;
@@ -1068,18 +1074,25 @@ export function init(RG) {
     if (sndOn()) { const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 1; src.buffer = b; src.connect(g).connect(OUTB()); src.start(); }
     PQ.say(b);
   }
-  bPq.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); pqTalk(); });
-  bPq.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); pqTalk(); }, { passive: false });
+  let monLastT = 0;
+  function monToggle(on = !monOn) {
+    const nw = performance.now(); if (nw - monLastT < 450) return; monLastT = nw;
+    monOn = on; if (on) { if (pqShown()) { PQ.boot(); pqNext = nw + 1600; } if (ok()) { tone(660, 0.05, 0.03, 'sine'); tone(990, 0.07, 0.03, 'sine', 0.06); } } else if (ok()) tone(330, 0.08, 0.03, 'sine');
+    drawMonitor(); }
+  bPq.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); monToggle(); });
+  bPq.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); monToggle(); }, { passive: false });
   bPq.addEventListener('mousedown', e => e.stopPropagation());
-  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && RG.proqAim) pqTalk(); }, true);
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && RG.proqAim) monToggle(); }, true);
   const pqRay = new T.Raycaster(); let pqChk = 0, padPq = false;
   function pqTick(dt) {
     if ((pqChk += dt) > 0.12) {
       pqChk = 0; let aim = false;
-      if (monScr && RG.active && !RG.drive && pqShown()) { const o = cam.getWorldPosition(new V3()), d = cam.getWorldDirection(new V3()); pqRay.set(o, d); pqRay.far = 3.2; aim = pqRay.intersectObject(monScr, false).length > 0; }
-      RG.proqAim = aim; bPq.hidden = !aim; bPq.innerHTML = 'Pro Q ansprechen' + (RG.touch ? '' : '<kbd>E</kbd>');
+      if (monScr && RG.active && !RG.drive) { const o = cam.getWorldPosition(new V3()), d = cam.getWorldDirection(new V3()); pqRay.set(o, d); pqRay.far = 3.2; aim = pqRay.intersectObject(monScr, false).length > 0; }
+      RG.proqAim = aim; bPq.hidden = !aim; bPq.innerHTML = (monOn ? 'Bildschirm ausschalten' : 'Bildschirm einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
+      if (monOn) { const p = RG.player.start, x = p.x, y = -p.z, r = (RG.DATA.rooms || []).find(r => r.id === 'EG-R1'); if (!r || p.y > 3 || x < r.x0 - 0.3 || x > r.x1 + 0.3 || y < r.y0 - 0.3 || y > r.y1 + 0.3) monToggle(false); }   // Regie verlassen -> aus
     }
-    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), x = !!(gp && gp.buttons[2] && gp.buttons[2].pressed); if (x && !padPq && RG.proqAim) pqTalk(); padPq = x;
+    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), x = !!(gp && gp.buttons[2] && gp.buttons[2].pressed); if (x && !padPq && RG.proqAim) monToggle(); padPq = x;
+    if (monOn && pqShown() && performance.now() > pqNext && !PQ.talking) { pqTalk(); pqNext = performance.now() + 15000; }   // spricht beim Einschalten und dann alle 15 s
   }
 
   // Highscore-Fernseher in der Lounge (Retro-Look), „Einschalten“ davor
@@ -1262,7 +1275,7 @@ export function init(RG) {
   let monT = 0;
   function liveTick(dt, now) {
     worldTick(dt, now); uiTick(now); pqTick(dt);
-    if (!(LIVE.screen && LIVE.screen.kind === 'artist' && LIVE.screen.project) && (monT += dt) > 0.05) { monT = 0; const e = RG.player.end; if (PQ.talking || (Math.hypot(e.x - mon.position.x, e.z - mon.position.z) < 9 && Math.abs(e.y - mon.position.y) < 3)) drawMonitor(now); }
+    if (monOn && !(LIVE.screen && LIVE.screen.kind === 'artist' && LIVE.screen.project) && (monT += dt) > 0.05) { monT = 0; const e = RG.player.end; if (PQ.talking || (Math.hypot(e.x - mon.position.x, e.z - mon.position.z) < 9 && Math.abs(e.y - mon.position.y) < 3)) drawMonitor(now); }
     if (tvOn) { tvT += dt; if (tvT > 0.15) { tvT = 0; drawTV(now); } }
     if ((tvChk += dt) > 0.15) {
       tvChk = 0; tvNear = false;
@@ -2114,7 +2127,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   function mirrorTick() { if ((mirT += 1 / 60) < 0.2) return; mirT = 0;
     for (const m of mirrors) { const cp = cam.position, d = cp.distanceTo(m.position); let vis = RG.active && d < 3.2 && Math.abs(cp.y - m.position.y) < 1.8;
       if (vis) { const dir = m.position.clone().sub(cp).normalize(); mirRay.set(cp.clone(), dir); const r = (RG.octW || RG.octree).rayIntersect(mirRay); if (r && r.distance < d - 0.15) vis = false; }
-      m.visible = vis && HD; } }
+      m.visible = vis && HD && !RG.touch; } }   // echte Spiegel nie auf dem Handy
   // Regen: Tropfen auf den Scheiben, nasse Flächen draußen (WET kommt aus dem Wetter)
   each(/^Glas$/, m => {
     const prev = m.onBeforeCompile;
@@ -2574,15 +2587,61 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     R0.render = (s, c) => { if (s !== scene || c !== cam || tpV.lengthSq() < 1e-6) return orig(s, c);
       c.position.add(tpV); c.updateMatrixWorld(); try { orig(s, c); } finally { c.position.sub(tpV); c.updateMatrixWorld(); } }; }
   RG.view = { set: setView, get v() { return view; }, fig };
+  /* ---------- HD-Auto: detailliertes X1-Modell statt des einfachen SUV (nur bei HD-Grafik) ----------
+     Modell: „BMW X1 2013“ von szymonpasterczyk734 (Sketchfab), CC BY 4.0, verändert (Logos entfernt, Lack dunkelbraun, komprimiert).
+     Das einfache Modell bleibt unsichtbar (Ebene 1) für Kollision und Treffer, das HD-Modell fährt mit, bekommt Dellen, Glasbruch, Ausbrennen. */
+  const HDCAR_URL = 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@9ea14dd551484d09de11e7f94cb8c748847b6810/hd/x1_hd.glb';
+  const hdCar = { c: CARS.find(c => /SUV/.test(c.name)), ms: [], state: 'none' };
+  for (const r of [ray, gRay, _ar]) r.layers.enableAll();   // Treffer-Strahlen sehen auch die unsichtbaren Platzhalter
+  function hdCarShow(on) {
+    const c = hdCar.c; if (!c || hdCar.state !== 'ready') return;
+    for (const o of c.ms) if (o.userData.hdPart) o.visible = on && !o.userData.hdGone; else o.layers.set(on ? 1 : 0);
+    c.head = on ? (hdCar.head || c.headP) : c.headP; c.tails = on ? (hdCar.tails.length ? hdCar.tails : c.tailsP) : c.tailsP; carLights(c);
+  }
+  async function hdCarLoad() {
+    const c = hdCar.c; if (!c || hdCar.state !== 'none') return; hdCar.state = 'loading';
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
+      const ld = new GLTFLoader(); ld.setMeshoptDecoder(MeshoptDecoder);
+      const gl = await ld.loadAsync(HDCAR_URL); const root = gl.scene; root.updateMatrixWorld(true);
+      // Geometrie flach machen (Quantisierung auflösen) und in Fahrzeug-Koordinaten bringen: Front nach −z, Räder auf y = 0
+      const parts = []; const bb = new T.Box3();
+      root.traverse(o => { if (!o.isMesh) return; const src = o.geometry, g = new T.BufferGeometry();
+        for (const k of ['position', 'normal', 'uv']) { const a = src.attributes[k]; if (!a) continue; const n = a.count, isz = a.itemSize, f = new Float32Array(n * isz);
+          for (let i = 0; i < n; i++) { f[i * isz] = a.getX(i); if (isz > 1) f[i * isz + 1] = a.getY(i); if (isz > 2) f[i * isz + 2] = a.getZ(i); } g.setAttribute(k, new T.BufferAttribute(f, isz)); }
+        if (src.index) g.setIndex(Array.from(src.index.array));
+        g.applyMatrix4(o.matrixWorld); g.rotateY(Math.PI); g.computeBoundingBox(); bb.union(g.boundingBox); parts.push({ g, m: o.material }); });
+      const off = new T.Vector3(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+      const P = new T.Matrix4().makeRotationY(c.th).multiply(new T.Matrix4().makeRotationX(c.pitch)).setPosition(c.x, c.y, c.z);
+      hdCar.tails = [];
+      parts.forEach((p, i) => { p.g.translate(off.x, off.y, off.z); if (!p.g.attributes.normal) p.g.computeVertexNormals();
+        let m = p.m; const nm = m.name || '';
+        if (/Autolack/.test(nm)) m = new T.MeshPhysicalMaterial({ name: nm, color: m.color, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 });
+        else if (/Autoglas/.test(nm)) { m = m.clone(); m.transparent = true; m.opacity = 0.42; m.color.set(0x1d2328); m.roughness = 0.04; m.metalness = 0.2; m.depthWrite = false; }
+        else m = m.clone();
+        const o = new T.Mesh(p.g, m); o.name = c.name + '_' + (100 + i); o.userData.hdPart = true; o.castShadow = true; o.receiveShadow = true; o.matrixAutoUpdate = false;
+        if (/Scheinwerfer/.test(nm)) { o.material.emissive = new T.Color(0xfff2d0); o.material.emissiveIntensity = 0; hdCar.head = o; }
+        if (/Rücklicht/.test(nm)) { o.material.emissive = new T.Color(0xff1a0a); o.material.emissiveIntensity = 0; hdCar.tails.push(o); }
+        scene.add(o); c.ms.push(o); c.rel.push(new T.Matrix4()); things.push(o); hdCar.ms.push(o);
+        snap.push({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: true, au: false, hd: true }); });
+      c.headP = c.head; c.tailsP = c.tails;
+      placeCar(c);
+      hdCar.state = 'ready'; hdCarShow(true);
+      try { await R0.compileAsync(scene, cam); } catch (e) {}
+      hdCarShow(HD);
+    } catch (e) { console.warn('HD-Auto', e); hdCar.state = 'error'; }
+  }
+  RG.hdCar = hdCar;
   /* ---------- Einstellung „HD-Grafik“ im Pause-/Startmenü ---------- */
-  function setHD(v) { HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {} if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; } }
+  function setHD(v) { HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {} if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; } if (HD) hdCarLoad(); hdCarShow(HD); }
   { const st = document.createElement('style'); st.textContent = '#rgHdBox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}#rgHdBox input{width:20px;height:20px;accent-color:#5fb3bf}#rgHdBox small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
     const add = () => { const card = document.querySelector('#start .card'); if (!card || document.getElementById('rgHdBox')) return;
-      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen – aus = flüssiger auf dem Handy</small></span>';
+      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen, Detail-Auto – aus = flüssiger auf dem Handy<br>Auto-Modell: „BMW X1 2013“ von szymonpasterczyk734 (Sketchfab), CC BY 4.0, verändert</small></span>';
       const cb = l.querySelector('input'); cb.checked = HD; cb.addEventListener('change', () => setHD(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
       const snd = card.querySelector('#rgSnd'); (snd && snd.parentNode ? snd.parentNode : card).appendChild(l); };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
+  if (HD) setTimeout(() => hdCarLoad(), 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
