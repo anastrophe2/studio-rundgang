@@ -859,8 +859,8 @@ export function init(RG) {
     c.brake = live && (hb || (thr < 0 && vF > 0.3));
     if (!c.air) {
       if (thr > 0) vF += thr * (vF < 0 ? 14 : ACC * Math.max(0.3, 1 - (vF / VMAX) ** 4)) * dt;
-      else if (thr < 0) vF += thr * (vF > 0.3 ? 14 : 6) * dt;
-      vF = Math.max(-7.2, Math.min(VMAX, vF));
+      else if (thr < 0) vF += thr * (vF > 0.3 ? 14 : ACC * 0.6 * Math.max(0.3, 1 - (-vF / VMAX) ** 4)) * dt;   // rückwärts: gleiches Höchsttempo, 40 % schwächere Beschleunigung (30.11.)
+      vF = Math.max(-VMAX, Math.min(VMAX, vF));
       vF *= Math.exp(-(thr === 0 ? 0.25 : 0.1) * dt) ; if (thr === 0 && Math.abs(vF) < 0.15) vF = 0;
       if (hb) vF *= Math.exp(-0.9 * dt);
       const grip = hb ? 0.9 : Math.abs(vR) > 3 ? 3.5 : 10;
@@ -2734,6 +2734,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         if (/Autolack/.test(nm)) m = new T.MeshPhysicalMaterial({ name: nm, color: m.color, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 });
         else if (/Autoglas/.test(nm)) { m = m.clone(); m.transparent = true; m.opacity = 0.42; m.color.set(0x1d2328); m.roughness = 0.04; m.metalness = 0.2; m.depthWrite = false; }
         else m = m.clone();
+        if (!/Autoglas/.test(nm)) m.side = T.DoubleSide;   // Innenseiten sichtbar: durch die Scheiben sieht man Karosserie statt Straße (30.11.)
         const o = new T.Mesh(p.g, m); o.name = c.name + '_' + (100 + i); o.userData.hdPart = true; o.castShadow = true; o.receiveShadow = true; o.matrixAutoUpdate = false;
         if (/Scheinwerfer/.test(nm)) { o.material.emissive = new T.Color(0xfff2d0); o.material.emissiveIntensity = 0; hdCar.head = o; }
         if (/Rücklicht/.test(nm)) { o.material.emissive = new T.Color(0xff1a0a); o.material.emissiveIntensity = 0; hdCar.tails.push(o); }
