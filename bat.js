@@ -1089,7 +1089,7 @@ export function init(RG) {
     const bb = TVB, sz = new V3().subVectors(bb.max, bb.min), w = sz.x - 0.05, scrH = sz.y, cy = (bb.min.y + bb.max.y) / 2;
     tvScr = new T.Mesh(new T.PlaneGeometry(w, scrH - 0.04), new T.MeshBasicMaterial({ map: tvTex, toneMapped: false }));
     tvScr.position.set((bb.min.x + bb.max.x) / 2, cy, bb.min.z - 0.004); tvScr.rotation.y = Math.PI; tvScr.visible = false; scene.add(tvScr);
-    tvAim = new T.Mesh(new T.PlaneGeometry(w, scrH), new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide })); tvAim.position.copy(tvScr.position); tvAim.rotation.y = Math.PI; scene.add(tvAim);   // Ziel fürs Fadenkreuz (auch wenn aus)
+    tvAim = new T.Mesh(new T.PlaneGeometry(w + 0.5, scrH + 0.4), new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide })); tvAim.position.copy(tvScr.position); tvAim.rotation.y = Math.PI; scene.add(tvAim);   // Ziel fürs Fadenkreuz (auch wenn aus)
     tvLight = new T.PointLight(0x6aa8ff, 0, 5, 2); tvLight.position.set(tvScr.position.x, cy, bb.min.z - 0.6); scene.add(tvLight);
     tvPos = tvScr.position.clone();
   }
@@ -1114,8 +1114,9 @@ export function init(RG) {
     tvTex.needsUpdate = true;
   }
   const loadScores = () => fetch(BASE + '/scores', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(j => { tvScores = j.top || []; }).catch(() => { tvScores = tvScores || []; });
+  let tvLastT = 0;
   function tvToggle() {
-    if (!tvScr) return; tvOn = !tvOn; tvScr.visible = tvOn; tvLight.intensity = tvOn ? 3 : 0;
+    if (!tvScr) return; const nw = performance.now(); if (nw - tvLastT < 450) return; tvLastT = nw;   // Tippen löst sonst evtl. doppelt aus (an + gleich wieder aus) tvOn = !tvOn; tvScr.visible = tvOn; tvLight.intensity = tvOn ? 3 : 0;
     if (tvOn) { tvScores = null; loadScores(); play('menu'); if (ok()) { tone(880, 0.06, 0.04, 'square'); tone(1320, 0.08, 0.04, 'square', 0.07); } }
     else if (ok()) tone(220, 0.12, 0.04, 'square');
   }
