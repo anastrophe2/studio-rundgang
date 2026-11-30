@@ -2826,6 +2826,27 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (const id of BTN_HIGH) { const el = btnEl(id); if (!el) continue; const want = !el.hasAttribute('hidden'), ok_ = want && !(id === 'rgTvGo' && win && win !== 'rgTv'); if (ok_ && !hi) { hi = id; el.classList.remove('rgSupp'); } else el.classList.toggle('rgSupp', want); }
   }
   RG.btnArb = btnArbiter;
+  // Knöpfe dürfen sich nie überlappen (Handy + Rechner): alle 0,15 s prüfen und überlappende Knöpfe nach oben (notfalls nach links) schieben.
+  // Feste Steuerknöpfe haben Vorrang, Aktionsknöpfe weichen aus. Verschoben wird nur über die CSS-Eigenschaft translate (die eigentliche Position bleibt).
+  const LAY_FIRST = ['stick', 'bPause', 'bGas', 'bPush', 'bBrk', 'bJump', 'bRun', 'bFlip', 'bShov', 'bHit', 'bThrow'];
+  let layT = 0;
+  function btnLayout(dt) {
+    if ((layT += dt) < 0.15) return; layT = 0;
+    const els = [...document.querySelectorAll('#touch > *, body > button')];
+    const rank = e => { const i = LAY_FIRST.indexOf(e.id); return i < 0 ? 100 : i; };
+    els.sort((a, b) => rank(a) - rank(b));
+    for (const e of els) e.style.translate = '';
+    const placed = [], G = 8, gap = (a, b) => a.left < b.right + G && a.right > b.left - G && a.top < b.bottom + G && a.bottom > b.top - G;
+    for (const e of els) {
+      const r0 = e.getBoundingClientRect(); if (r0.width < 2 || r0.height < 2 || getComputedStyle(e).visibility === 'hidden') continue;
+      let dx = 0, dy = 0;
+      const box = () => ({ left: r0.left + dx, right: r0.right + dx, top: r0.top + dy, bottom: r0.bottom + dy });
+      for (let k = 0; k < 24; k++) { const h = placed.find(p => gap(box(), p)); if (!h) break; dy = h.top - G - r0.bottom; }
+      if (r0.top + dy < 56) { dy = 0; for (let k = 0; k < 24; k++) { const h = placed.find(p => gap(box(), p)); if (!h) break; dx = h.left - G - r0.right; } }   // oben kein Platz: nach links
+      if (dx || dy) e.style.translate = Math.round(dx) + 'px ' + Math.round(dy) + 'px';
+      placed.push(box());
+    }
+  }
   function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
@@ -2876,6 +2897,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     }
     tpLate();
     btnArbiter();
+    btnLayout(dt);
     requestAnimationFrame(tick);
   })();
 }
