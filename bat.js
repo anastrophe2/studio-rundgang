@@ -279,6 +279,7 @@ export function init(RG) {
   function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
+  addEventListener('rgtap', () => { if (RG.active && !RG.drive) doSwing(); });   // Safari: kurzer Klick ohne Ziehen (kein Einfangen der Maus)
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
   let padPrev = false;
   const padHit = () => { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return false; const b = i => !!gp.buttons[i] && gp.buttons[i].pressed; return b(1) || b(7); };
