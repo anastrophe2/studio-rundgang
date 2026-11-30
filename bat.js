@@ -117,7 +117,7 @@ export function init(RG) {
   /* ---------- Autos vorbereiten (fein unterteilen, damit Dellen sichtbar werden) ---------- */
   const carOf = o => o.name.replace(/_\d+$/, '');                // Gruppe = Objekt (alle Material-Teile)
   const label = g => /SUV/.test(g) ? 'Mini-SUV' : /Bus/.test(g) ? 'VW-Bus' : /hlschrank/.test(g) ? 'Kühlschrank' : /WC/.test(g) ? 'Klo' : /aschbecken/.test(g) ? 'Waschbecken' : /Spint/.test(g) ? 'Spint' : g;
-  const fragile = g => /WC|aschbecken/.test(g);                  // zerspringt nach 3 Schlägen
+  const fragile = g => /WC|aschbecken/.test(g);                  // 1. Schlag beschädigt, 2. Schlag zerspringt
   const kind = o => { const n = (o.material && o.material.name) || ''; return /glas|spiegel/i.test(n) ? 'glass' : /reifen|chrom/i.test(n) ? 'wheel' : /scheinwerfer|rücklicht|rcklicht/i.test(n) ? 'light' : /sanit/i.test(n) ? 'porcelain' : 'body'; };
   const tess = (geom, L) => {
     const g = geom.index ? geom.toNonIndexed() : geom.clone(), p = g.attributes.position.array, L2 = L * L, out = [], stack = [];
@@ -140,6 +140,7 @@ export function init(RG) {
     const k = kind(o);
     if (k === 'body' || k === 'light') {
       const plastic = /kunststoff/i.test(o.material.name);
+      if (!o.userData.colGeo) o.userData.colGeo = o.geometry;   // grobe Original-Form für die Kollision (Neuaufbau RG.winOct bleibt schnell)
       if (!o.userData.hdPart) o.geometry = tess(o.geometry, k === 'light' ? 0.1 : plastic ? 0.2 : 0.14); else o.geometry = o.geometry.clone(); o.userData.orig = o.geometry.attributes.position.array.slice();
       // Lackfarbe als Vertex-Farbe, damit Kratzer/Dellen auch auf Schwarz sichtbar werden
       const c = o.material.color.clone(), n = o.geometry.attributes.position.count, col = new Float32Array(n * 3);
@@ -213,15 +214,17 @@ export function init(RG) {
     
   }
 
-  /* ---------- Klos + Waschbecken: 3 Schläge, dann zerspringen ---------- */
+  /* ---------- Klos + Waschbecken: 1. Schlag Schaden (dunkler, Splitter fallen ab), 2. Schlag zerspringen ---------- */
   const chunks = [], chunkMat = new T.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.25 }), chunkGeo = new T.TetrahedronGeometry(0.05);
   const sPorc = big => { if (!ok()) return; burst(big ? 0.6 : 0.18, big ? 0.32 : 0.2, 'highpass', 2200, 0.8); [1760, 2350, 3120].forEach((f, i) => tone(f * (0.96 + Math.random() * 0.08), big ? 0.35 : 0.18, 0.04, 'sine', i * 0.03)); if (big) burst(0.3, 0.2, 'lowpass', 400, 1, 0.05); };
   function hitFragile(g, h, d) {
     const s = st8(g); if (s.gone) return; s.hits++;
     const parts_ = things.filter(o => carOf(o) === g && kind(o) !== 'glass');
-    if (s.hits < 3) {
-      for (const o of parts_) { if (!o.userData.rgPrep) { o.userData.rgPrep = true; o.material = o.material.clone(); } if (kind(o) === 'porcelain') o.material.color.multiplyScalar(0.9); }
-      spray(h.point, 0xffffff, 30, 2.6, 0.03); sPorc(false); shakes.push({ car: g, t: 0.25 });
+    if (s.hits < 2) {
+      for (const o of parts_) { if (!o.userData.rgPrep) { o.userData.rgPrep = true; o.material = o.material.clone(); } if (kind(o) === 'porcelain') { o.material.color.multiplyScalar(0.78); o.material.roughness = Math.min(1, (o.material.roughness || 0.3) + 0.35); } }
+      for (let i = 0; i < 8; i++) { const m = new T.Mesh(chunkGeo, chunkMat); m.scale.setScalar(0.3 + Math.random() * 0.7); m.position.copy(h.point); m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); scene.add(m);   // abgeplatzte Stücke
+        chunks.push({ m, v: new T.Vector3((Math.random() - 0.5) * 2 - d.x * 0.8, Math.random() * 1.5, (Math.random() - 0.5) * 2 - d.z * 0.8), w: new T.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8), floor: new T.Box3().setFromObject(parts_[0]).min.y + 0.02, life: 6 }); }
+      spray(h.point, 0xffffff, 50, 2.8, 0.03); sPorc(false); shakes.push({ car: g, t: 0.3 });
       
     } else {
       s.gone = true; let floorY = Infinity; const box = new T.Box3();
@@ -241,7 +244,7 @@ export function init(RG) {
   /* ---------- Gebäudefenster ---------- */
   function rebuildWinOct() {
     const g = new T.Group(); let n = 0;
-    for (const w of wins.concat(props, RG.octW ? cars : [], statics)) if (w.visible) { const geo = w.geometry.clone(); geo.applyMatrix4(w.matrixWorld); g.add(new T.Mesh(geo)); n++; }
+    for (const w of wins.concat(props, RG.octW ? cars : [], statics)) if (w.visible) { const geo = (w.userData.colGeo || w.geometry).clone(); geo.applyMatrix4(w.matrixWorld); g.add(new T.Mesh(geo)); n++; }
     if (!n || !RG.Octree) { RG.winOct = null; return; }
     g.updateMatrixWorld(true); const o = new RG.Octree(); o.fromGraphNode(g); RG.winOct = o;
   }
@@ -252,7 +255,7 @@ export function init(RG) {
       w.userData.cracked = true; w.material.color.set(0xe3ecf2); w.material.transparent = true; w.material.opacity = 0.75; w.material.roughness = 1;
       spray(h.point, 0xd8f0ff, 45, 3, 0.035); sGlass();
     } else {
-      w.visible = false; spray(h.point, 0xd8f0ff, 140, 4.5, 0.03); sGlass();
+      w.visible = false; if (w.userData.bars) for (const b of w.userData.bars) b.visible = false; spray(h.point, 0xd8f0ff, 140, 4.5, 0.03); sGlass();
       broken.push(new T.Box3().setFromObject(w)); rebuildWinOct();
 
     }
@@ -919,7 +922,7 @@ export function init(RG) {
     for (const c of CARS) { c.x = c.x0; c.z = c.z0; c.th = 0; c.vel.set(0, 0, 0); c.w = 0; c.steer = 0; c.y = 0; c.vy = 0; c.air = false; c.pitch = 0; c.brake = false; }
     setTimeout(() => CARS.forEach(carLights), 50);
     for (const k in state) delete state[k];
-    broken.length = 0; shakes.length = 0;
+    broken.length = 0; shakes.length = 0; for (const w of wins) if (w.userData.bars) for (const b of w.userData.bars) b.visible = true;
     for (const q of parts) scene.remove(q.p); parts.length = 0;
     for (const q of chunks) scene.remove(q.m); chunks.length = 0;
     for (const f of fires) { scene.remove(f.flames, f.smoke); freeLight(f.light); if (f.flash) freeLight(f.flash); } fires.length = 0;
@@ -951,7 +954,11 @@ export function init(RG) {
       alexObj.matrix.copy(new T.Matrix4().makeTranslation(p.x, p0.y, p.z).multiply(new T.Matrix4().makeRotationY(ALEX_DESK.yaw)).multiply(new T.Matrix4().makeTranslation(-p0.x, -p0.y, -p0.z)).multiply(alexM0)); }
     else alexObj.matrix.copy(alexM0);
     alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true);
+    { const bb = new T.Box3().setFromObject(alexObj), c = bb.getCenter(new V3()), o = new V3(c.x, bb.min.y + 1.0, c.z);   // Füße auf den Boden darunter (Studioboden/Parkett liegt höher als der Rohboden)
+      const hit = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new V3(0, -1, 0)));
+      if (hit && hit.distance < 1.6) { const dy = (o.y - hit.distance) - bb.min.y; alexObj.matrix.elements[13] += dy; alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true); } }
   }
+  setAlex(false);
   // Bildschirm auf Alex' Schreibtisch
   let monScr = null;
   const mon = new T.Group(), monCv = document.createElement('canvas'); monCv.width = 640; monCv.height = 360;
@@ -1135,7 +1142,8 @@ export function init(RG) {
   const loadScores = () => fetch(BASE + '/scores', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(j => { tvScores = j.top || []; }).catch(() => { tvScores = tvScores || []; });
   let tvLastT = 0;
   function tvToggle() {
-    if (!tvScr) return; const nw = performance.now(); if (nw - tvLastT < 450) return; tvLastT = nw;   // Tippen löst sonst evtl. doppelt aus (an + gleich wieder aus) tvOn = !tvOn; tvScr.visible = tvOn; tvLight.intensity = tvOn ? 3 : 0;
+    if (!tvScr) return; const nw = performance.now(); if (nw - tvLastT < 450) return; tvLastT = nw;   // Tippen löst sonst evtl. doppelt aus (an + gleich wieder aus)
+    tvOn = !tvOn; tvScr.visible = tvOn; tvLight.intensity = tvOn ? 3 : 0;
     if (tvOn) { tvScores = null; loadScores(); play('menu'); if (ok()) { tone(880, 0.06, 0.04, 'square'); tone(1320, 0.08, 0.04, 'square', 0.07); } }
     else if (ok()) tone(220, 0.12, 0.04, 'square');
   }
@@ -1533,7 +1541,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const d = RG.player.end.distanceTo(new T.Vector3(VENT.x, VENT.y + 0.5, VENT.z)), k = onTop ? Math.max(0.15, 1 - d / 10) : 0;
     ventG.gain.value = RG.active ? 0.22 * k * k : 0;
   }
-  // Lebenspunkte: Sturz aus über 2 m = 20 % Schaden; leer = Game over
+  // Lebenspunkte: Sturz ab OG-Höhe (4 m) = 20 % Schaden; leer = Game over
   let hp = 100, apex = null, lastFP = null, hpUntil = 0, hpWasActive = false;
   const hpBox = document.createElement('div'); hpBox.id = 'rgHp'; hpBox.innerHTML = '<i></i>'; document.body.appendChild(hpBox);
   const flash = document.createElement('div'); flash.id = 'rgHurt'; document.body.appendChild(flash);
@@ -1551,12 +1559,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (ok()) { burst(0.25, 0.45, 'lowpass', 160, 1); tone(110, 0.25, 0.06, 'sine'); }
     if (hp <= 0) gameOver();
   }
+  const FALL_MIN = 4.0;   // Sturzschaden erst ab OG-Bodenhöhe (4,1 m; 0,1 m Toleranz fürs Runtertreten): OG-Fenster -> VW-Dach (ca. 2,2 m) bleibt ohne Schaden
   function fallTick() {
     { const nw = performance.now(); if (RG.active && !hpWasActive) hpUntil = nw + 5000; hpWasActive = RG.active; hpBox.hidden = !RG.active; hpBox.style.opacity = nw < hpUntil ? '1' : '0'; }   // nur 5 s am Anfang und 5 s nach Schaden
     const p = RG.player.start;
     if (!RG.active || RG.frozen || RG.drive || overT || (lastFP && lastFP.distanceTo(p) > 2.5)) { apex = null; lastFP = p.clone(); return; }
     lastFP = p.clone();
-    if (RG.onFloor) { if (apex !== null && apex - p.y > 2.0) hurt(20); else if (apex !== null && apex - p.y > 1.0 && RG.shake) RG.shake(0.15 + (apex - p.y - 1) * 0.15); apex = null; }
+    if (RG.onFloor) { if (apex !== null && apex - p.y > FALL_MIN) hurt(20); else if (apex !== null && apex - p.y > 1.0 && RG.shake) RG.shake(0.15 + (apex - p.y - 1) * 0.15); apex = null; }
     else apex = apex === null ? p.y : Math.max(apex, p.y);
   }
   RG.hp = { get v() { return hp; }, hurt };
@@ -2392,14 +2401,15 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
     { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: [-0.597, 0.417], hinge: 0, glass: false, black: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
-    { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] } // Scharniere Nord
+    { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
+    { id: 'Haupteingang', axis: 'y', span: [1.62, 2.80], hinge: 1, glass: true, green: true, h: 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
-  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }) };
+  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15) };
   woodify(doorMats.wood);
   const colMat = new T.MeshBasicMaterial({ visible: false });
   const DOORS = [];
   for (const D of DOORDEF) {
-    const leaves = [], W = D.span[1] - D.span[0] - 0.02, Hh = 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
+    const leaves = [], W = D.span[1] - D.span[0] - 0.02, Hh = D.h || 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
     for (const [a, b, side] of D.walls) {
       const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -0.01 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
       const hp = D.axis === 'x' ? RG.b2t(mid, hs, z0) : RG.b2t(hs, mid, z0);
@@ -2409,8 +2419,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const ctr = along.clone().multiplyScalar(W / 2), rotY = D.axis === 'x' ? Math.PI / 2 : 0;
       const box = (w, h, d, m, ox, oy) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.copy(ctr).addScaledVector(along, ox); o.position.y = oy; o.rotation.y = rotY; o.castShadow = true; leaf.add(o); return o; };
       if (!D.glass) { box(W, Hh, 0.04, doorMats.grey, 0, Hh / 2); }
-      else { const F = 0.07; box(F, Hh, 0.045, doorMats.wood, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.045, doorMats.wood, -W / 2 + F / 2, Hh / 2); box(W, F, 0.045, doorMats.wood, 0, Hh - F / 2); box(W, 0.12, 0.045, doorMats.wood, 0, 0.06);
-        box(W - 2 * F, Hh - F - 0.12, 0.012, doorMats.glass, 0, 0.12 + (Hh - F - 0.12) / 2); }
+      else { const F = D.green ? 0.09 : 0.07, FM = D.green ? doorMats.green : doorMats.wood; box(F, Hh, 0.045, FM, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.045, FM, -W / 2 + F / 2, Hh / 2); box(W, F, 0.045, FM, 0, Hh - F / 2); box(W, D.green ? 0.2 : 0.12, 0.045, FM, 0, D.green ? 0.1 : 0.06);
+        if (D.green) box(W, 0.06, 0.05, FM, 0, 1.15);   // Querstrebe
+        { const bo = D.green ? 0.2 : 0.12; box(W - 2 * F, Hh - F - bo, 0.012, doorMats.glass, 0, bo + (Hh - F - bo) / 2); } }
       for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
       const col = new T.Mesh(new T.BoxGeometry(W, Hh, 0.05), colMat); col.position.copy(ctr); col.position.y = Hh / 2; col.rotation.y = rotY; leaf.add(col);
       // Öffnungsrichtung: in den eigenen Raum
@@ -2422,6 +2433,27 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     D.walls.forEach(([a, b], i) => { const mid = (a + b) / 2, sm = (D.span[0] + D.span[1]) / 2;
       const zc = D.z != null ? D.z : 4.1, c = D.axis === 'x' ? RG.b2t(mid, sm, zc) : RG.b2t(sm, mid, zc); DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });
     scene.updateMatrixWorld(true); for (const l of leaves) statics.push(l.col);
+  }
+  /* ---------- Haupteingang: Verglasung unter dem Rundbogen-Glas + dunkelgrüne Sprossen; Sprossen auch an Ost- und EG-Südfenstern ---------- */
+  { const G = doorMats.green, Y = -4.68, gm = (wins.find(w => /^EG-F01/.test(w.name)) || wins[0]).material;
+    const bar = (x0, x1, z0, z1, d = 0.06, y = Y) => { const o = new T.Mesh(new T.BoxGeometry(x1 - x0, z1 - z0, d), G); o.position.copy(RG.b2t((x0 + x1) / 2, y, (z0 + z1) / 2)); o.castShadow = true; scene.add(o); return o; };
+    const barNS = (x, y0, y1, z0, z1, d = 0.06) => { const o = new T.Mesh(new T.BoxGeometry(d, z1 - z0, y1 - y0), G); o.position.copy(RG.b2t(x, (y0 + y1) / 2, (z0 + z1) / 2)); o.castShadow = true; scene.add(o); return o; };
+    const pane = (x0, x1, z0, z1, name) => { const o = new T.Mesh(new T.BoxGeometry(x1 - x0, z1 - z0, 0.012), gm); o.name = name; o.position.copy(RG.b2t((x0 + x1) / 2, Y, (z0 + z1) / 2)); o.updateMatrix(); o.matrixAutoUpdate = false; scene.add(o); o.updateMatrixWorld(true);
+      wins.push(o); snap.push({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: true, au: false }); return o; };
+    const X0 = 0.215, X1 = 2.86, P0 = 1.56, P1 = 1.62, DT = 2.30;   // Öffnung, Pfosten zwischen Seitenteil und Tür, Türhöhe
+    // feste Teile: Rahmen, Pfosten, Kämpfer, Sockel
+    const fixed = [bar(X0, X0 + 0.07, 0, 2.64), bar(2.80, X1, 0, 2.64), bar(P0, P1, 0, 2.64), bar(P0, X1, DT, DT + 0.08), bar(X0, X1, 2.56, 2.64), bar(X0, P0, 0, 0.18), bar(X0, P0, 1.12, 1.18),
+      bar(P0, P1, 2.64, 3.685), bar(X0, X1, 3.62, 3.685)];   // im Rundbogen-Glas: Pfosten weiter hoch, oberer Abschluss
+    for (const o of fixed) { o.updateMatrixWorld(true); statics.push(o); }
+    // Glasflächen (zerschlagbar wie die anderen Fenster)
+    const panes = [pane(X0 + 0.07, P0, 0.18, 1.12, 'EG-F Eingang Seitenteil unten'), pane(X0 + 0.07, P0, 1.18, 2.56, 'EG-F Eingang Seitenteil oben'), pane(P0, 2.80, DT + 0.08, 2.56, 'EG-F Eingang Oberlicht Tür')];
+    // Sprossen an Bestandsfenstern: Ost (alle Geschosse) + EG Süd; je eine senkrechte Mittelsprosse und eine Quersprosse im oberen Drittel
+    const muntin = w => { const b = new T.Box3().setFromObject(w), x0 = b.min.x, x1 = b.max.x, y0 = -b.max.z, y1 = -b.min.z, z0 = b.min.y, z1 = b.max.y, zq = z1 - (z1 - z0) / 3, o = [];
+      if (x1 - x0 < 0.1) { const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2; o.push(barNS(xm, ym - 0.022, ym + 0.022, z0, z1), barNS(xm, y0, y1, zq - 0.022, zq + 0.022)); }   // Ostseite (Fläche Nord-Süd)
+      else { const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2; o.push(bar(xm - 0.022, xm + 0.022, z0, z1, 0.06, ym), bar(x0, x1, zq - 0.022, zq + 0.022, 0.06, ym)); }
+      for (const m of o) m.userData.noAO = false; w.userData.bars = o; };
+    for (const w of wins) { const n = w.name; if (/^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/.test(n)) muntin(w); }
+    for (const p of panes) p.userData.bars = [];
   }
   rebuildWinOct();
   const bDoor = document.createElement('button'); bDoor.id = 'rgDoor'; bDoor.hidden = true; document.body.appendChild(bDoor);
@@ -2598,7 +2630,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       else if (t < 0.3) { const k = sm((t - 0.2) / 0.1) ** 2; ax = -2.75 + 1.85 * k; az = 0.5 - 1.4 * k; ty = 0.5 - 1.1 * k; }
       else if (t < 0.38) { const k = sm((t - 0.3) / 0.08); ax = -0.9 + 0.3 * k; az = -0.9 - 0.3 * k; ty = -0.6 - 0.15 * k; }
       else { const k = sm((t - 0.38) / (SW - 0.38)); ax = -0.6 + 0.05 * k; az = -1.2 + 1.2 * k; ty = -0.75 + 0.75 * k; } }
-    FP['arm1'].rotation.set(-ax, 0, az);   // positives x = Arm nach vorn FP.torso.rotation.y = ty;
+    FP['arm1'].rotation.set(-ax, 0, az);   // positives x = Arm nach vorn
+    FP.torso.rotation.y = ty;
     // Kamera hinter der Figur (leicht über die rechte Schulter), Kollision mit Wänden/Türen/Autos
     const want = VIEWS[view], eye = cam.position;
     const dir = tpDir.clone().multiplyScalar(-want).add(new T.Vector3(0, 0.3, 0));   // Kamera kreist frei um die Figur (Maus/rechter Stick), direkt dahinter, etwas höher
@@ -2664,15 +2697,33 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   RG.hdCars = hdCars;
   /* ---------- Einstellung „HD-Grafik“ im Pause-/Startmenü ---------- */
-  function setHD(v) { HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {} if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; } if (HD) hdCarLoad(); hdCarShow(HD); }
+  let hdBusy = false;
+  function hdLoadUI(on, f) {   // Ladebalken beim Umschalten (Shader werden neu übersetzt)
+    let el = document.getElementById('rgHdLoad');
+    if (!el) { el = document.createElement('div'); el.id = 'rgHdLoad'; el.innerHTML = '<div style="width:min(340px,72vw);text-align:center"><div style="margin-bottom:12px;font:600 15px system-ui">Grafik wird umgestellt …</div><div style="height:10px;border-radius:6px;background:#2a2725;overflow:hidden;border:1px solid #3a3632"><div class="b" style="height:100%;width:0;background:#5fb3bf;transition:width .2s"></div></div></div>';
+      el.style.cssText = 'position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(15,14,13,.82);color:#ece8e2'; document.body.appendChild(el); }
+    el.hidden = !on; if (f != null) el.querySelector('.b').style.width = Math.round(f * 100) + '%';
+  }
+  async function setHD(v) {
+    if (hdBusy) return; hdBusy = true; hdLoadUI(true, 0.08);
+    const raf = () => new Promise(r => requestAnimationFrame(() => r()));
+    await raf(); await raf(); hdLoadUI(true, 0.25);
+    HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {}
+    if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD;
+    if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
+    try { R0.setPixelRatio(RG.touch ? 1 : HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
+    if (HD) hdCarLoad(); hdCarShow(HD);
+    hdLoadUI(true, 0.45); await raf();
+    try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {}
+    hdLoadUI(true, 0.85); await raf(); await raf();
+    hdLoadUI(true, 1); setTimeout(() => { hdLoadUI(false); hdBusy = false; }, 200);
+  }
+  if (!RG.touch && !HD) { try { R0.setPixelRatio(1); R0.setSize(innerWidth, innerHeight); } catch (e) {} }
   { const st = document.createElement('style'); st.textContent = '#rgHdBox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}#rgHdBox input{width:20px;height:20px;accent-color:#5fb3bf}#rgHdBox small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
     const add = () => { const card = document.querySelector('#start .card'); if (!card || document.getElementById('rgHdBox')) return;
-      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Lichtstrahlen, Detail-Auto – aus = flüssiger auf dem Handy<br>Auto-Modelle: „BMW X1 2013“ von szymonpasterczyk734 und „volkswagen t3 poly“ von Dzhusi one (beide Sketchfab), CC BY 4.0, verändert</small></span>';
+      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Detail-Autos, volle Auflösung. Aus = flüssiger</small></span>';
       const cb = l.querySelector('input'); cb.checked = HD; cb.addEventListener('change', () => setHD(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
-      const snd = card.querySelector('#rgSnd'); (snd && snd.parentNode ? snd.parentNode : card).appendChild(l);
-      if (!location.pathname.startsWith('/rundgang/s/') && !document.getElementById('rgHub')) {   // nur wer über den Studio Hub kam (eingeloggt), nicht über einen Freigabe-Link
-        const a = document.createElement('a'); a.id = 'rgHub'; a.href = '/'; a.textContent = '← Zurück zum Studio Hub';
-        a.style.cssText = 'display:block;margin-top:12px;font:600 14px system-ui;color:#5fb3bf;text-decoration:none'; a.addEventListener('click', e => e.stopPropagation()); card.appendChild(a); } };
+      const snd = card.querySelector('#rgSnd'); if (snd && snd.parentNode) snd.parentNode.after(l); else (card.querySelector('#rgSet') || card).appendChild(l); };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
   if (HD) setTimeout(() => hdCarLoad(), 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
