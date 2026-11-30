@@ -651,6 +651,26 @@ export function init(RG) {
     c.ms.forEach((o, i) => { o.matrixAutoUpdate = false; o.matrix.multiplyMatrices(P, c.rel[i]); o.userData.base = o.matrix.clone(); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true); });
     carLights(c);
   };
+  /* ---------- Vor dem Eingang: 2 silberne Briefkästen (links vor dem festen Glasteil) + große Steine zwischen den Parkplätzen ---------- */
+  const WEXTRA = [];   // Meshes, die in die Welt-Kollision (RG.octW) kommen -> Spieler, Autos und Goblin stoßen dagegen
+  { const silver = mat(0xc4c9ce, 0.3, 0.85), dark = mat(0x1d1f22, 0.6, 0.3), post = mat(0x55595e, 0.5, 0.6);
+    const add = (geo, m, x, y, z, ry = 0) => { const o = new T.Mesh(geo, m); o.position.copy(RG.b2t(x, y, z)); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; scene.add(o); o.updateMatrixWorld(true); return o; };
+    const PY = -5.30;   // 34 cm vor der Fassade
+    WEXTRA.push(add(new T.BoxGeometry(0.06, 1.0, 0.06), post, 0.92, PY + 0.12, 0.5));
+    for (const bx of [0.66, 1.18]) {
+      WEXTRA.push(add(new T.BoxGeometry(0.42, 0.44, 0.30), silver, bx, PY, 1.0 + 0.22));
+      add(new T.BoxGeometry(0.44, 0.03, 0.33), silver, bx, PY - 0.01, 1.455);                     // Dach-Kante
+      add(new T.BoxGeometry(0.28, 0.025, 0.01), dark, bx, PY - 0.153, 1.33);                     // Einwurfschlitz
+      add(new T.BoxGeometry(0.06, 0.03, 0.01), dark, bx + 0.12, PY - 0.153, 1.10);               // Namensschild/Schloss
+    }
+    // Steine (Ø ca. 70 cm) zwischen den Parkplätzen, ca. 3 m vor der Fassade
+    const stoneM = new T.MeshStandardMaterial({ color: 0x8b8781, roughness: 0.92 });
+    [[0.25, -7.95, 0.9], [1.55, -8.05, 1.7], [2.85, -7.9, 2.4]].forEach(([x, y, seed], i) => {
+      const g = new T.IcosahedronGeometry(0.36, 3), p = g.attributes.position, v = new T.Vector3(), nr = new Float32Array(p.count * 3);
+      for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + 0.13 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7 + seed * 2) + 0.07 * Math.sin(v.z * 13 + seed * 3); v.multiplyScalar(n); v.y *= 0.78; p.setXYZ(k, v.x, v.y, v.z); const q = new T.Vector3(v.x, v.y / 0.6, v.z).normalize(); nr.set([q.x, q.y, q.z], k * 3); }
+      g.setAttribute('normal', new T.BufferAttribute(nr, 3));   // weiche Normalen (rund statt facettiert)
+      const o = add(g, stoneM, x, y, 0.18, seed); WEXTRA.push(o); });
+  }
   // Kollisions-Octree der Welt ohne Autos (einmalig beim ersten Einsteigen); Autos kommen in RG.winOct
   function buildWorldOct() {
     if (RG.octW) return;
@@ -658,6 +678,8 @@ export function init(RG) {
     (function walk(n) { for (const t of n.triangles) set.add(t); for (const s of n.subTrees) walk(s); })(RG.octree);
     const o = new RG.Octree();
     for (const t of set) if (!boxes.some(b => b.containsPoint(t.a) && b.containsPoint(t.b) && b.containsPoint(t.c))) o.addTriangle(t);
+    for (const m of WEXTRA) { const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, p = g.attributes.position;   // Briefkästen + Steine
+      for (let k = 0; k < p.count; k += 3) o.addTriangle(new T.Triangle(new T.Vector3().fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld), new T.Vector3().fromBufferAttribute(p, k + 1).applyMatrix4(m.matrixWorld), new T.Vector3().fromBufferAttribute(p, k + 2).applyMatrix4(m.matrixWorld))); }
     o.build(); RG.octW = o; rebuildWinOct();
   }
   const capC = RG.player.clone();
@@ -1093,7 +1115,7 @@ export function init(RG) {
   bPq.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); monToggle(); });
   bPq.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); monToggle(); }, { passive: false });
   bPq.addEventListener('mousedown', e => e.stopPropagation());
-  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && RG.proqAim) monToggle(); }, true);
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && RG.proqAim && !bPq.hidden) monToggle(); }, true);
   const pqRay = new T.Raycaster(); let pqChk = 0, padPq = false;
   function pqTick(dt) {
     if ((pqChk += dt) > 0.12) {
@@ -1161,7 +1183,7 @@ export function init(RG) {
   bTv.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); tvToggle(); }, { passive: false });
   bTv.addEventListener('mousedown', e => e.stopPropagation());
   let tvNear = false;
-  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && tvNear) { const t = document.getElementById('rgTalk'); if ((!t || t.hidden) && bPick.hidden && bCar.hidden) tvToggle(); } });
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && tvNear && !bTv.hidden) { const t = document.getElementById('rgTalk'); if ((!t || t.hidden) && bPick.hidden && bCar.hidden) tvToggle(); } });
 
   // Echte Uhrzeit + Wetter in Hamburg (Open-Meteo, ohne Schlüssel)
   let hemi = null, amb = null, sunL = null; const roomLights = [];
@@ -1461,7 +1483,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   each(/^Holz dunkelbraun/, woodify);
   // Spiegel ohne echte Spiegelung: wenigstens verchromt glänzend (Umgebungslicht)
-  each(/^Spiegel/, m => { m.metalness = 1; m.roughness = 0.03; m.color = new T.Color(0xe9ecef); m.envMapIntensity = 1.5; m.needsUpdate = true; });
+  each(/^Spiegel/, m => { m.metalness = 0.55; m.roughness = 0.08; m.color = new T.Color(0x9fc3dd); m.emissive = new T.Color(0x34506a); m.emissiveIntensity = 0.55; m.envMapIntensity = 1.6; m.needsUpdate = true; });   // bläulich + leichtes Eigenleuchten: auch ohne echte Spiegelung als Spiegel erkennbar (vorher fast schwarz)
   // Sofas: glänzendes Leder
   each(/^Sofa/, m => { m.roughness = 0.34; m.metalness = 0.02; m.envMapIntensity = 1.2; m.needsUpdate = true; });
   // Lack, Chrom, Glas: glänzend (für die Umgebungs-Spiegelung)
@@ -1914,7 +1936,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   let skChk = 0, skNear = false, padSk = false;
   const skKey = () => { if (SK.on) { skOff(false); return true; } if (skNear) { skMount(); return true; } return false; };
-  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && (SK.on || (skNear && bPick.hidden && bCar.hidden))) { e.stopImmediatePropagation(); skKey(); } }, true);
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && (SK.on || (skNear && bPick.hidden && bCar.hidden && !bSk.hidden))) { e.stopImmediatePropagation(); skKey(); } }, true);
   bSk.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); skKey(); });
   bSk.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); skKey(); }, { passive: false });
   bSk.addEventListener('mousedown', e => e.stopPropagation());
@@ -2246,7 +2268,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   bGob.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); });
   bGob.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); }, { passive: false });
   bGob.addEventListener('mousedown', e => e.stopPropagation());
-  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && gobNear && bPick.hidden && bCar.hidden && !(typeof skNear !== 'undefined' && skNear)) gobTalk(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && gobNear && !bGob.hidden && bPick.hidden && bCar.hidden && !(typeof skNear !== 'undefined' && skNear)) gobTalk(); });
   gHit.userData.onHit = (h, d, pw) => {
     if (GOB.dead) { if (ok()) burst(0.1, 0.2, 'lowpass', 300, 1); return; }
     GOB.hp -= 6 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);   // wie der X1: ~17 Keulenschläge
@@ -2259,6 +2281,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   const gV = new T.Vector3();
   function gobTick(dt) {
     const p = RG.player.start;
+    if (drv && !GOB.dead) {   // Auto trifft Goblin: unter 30 km/h Schaden, darüber sofort tot
+      const c = drv, sp = Math.hypot(c.vel.x, c.vel.z), dx = GOB.pos.x - c.x, dz = GOB.pos.z - c.z, cs = Math.cos(c.th), sn = Math.sin(c.th), lx = cs * dx - sn * dz, lz = sn * dx + cs * dz, nw = performance.now();
+      if (sp > 0.8 && Math.abs(lx) < c.hx + 0.3 && Math.abs(lz) < c.hz + 0.3 && Math.abs(GOB.pos.y - c.y) < 1.4 && nw - (GOB.carT || 0) > 700) {
+        GOB.carT = nw; const d = new T.Vector3(c.vel.x, 0, c.vel.z).normalize(), h = { point: GOB.pos.clone().setY(GOB.pos.y + 0.6) };
+        gHit.userData.onHit(h, d, sp * 3.6 > 30 ? 100 : Math.max(0.5, sp / 2)); if (RG.shake) RG.shake(0.15); } }
     if (!GOB.dead) {
       const toP = new T.Vector3(GOB.pos.x - p.x, 0, GOB.pos.z - p.z), dP = toP.length();
       let speed = 0;
@@ -2382,12 +2409,18 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const rel = Math.atan2(Math.sin(toB - camYaw), Math.cos(toB - camYaw));
     navEl.firstChild.style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)'; navEl.lastChild.textContent = 'Studio · ' + Math.round(d + 12) + ' m';
   }
-  { const foil = new T.MeshStandardMaterial({ color: 0x5bbfb8, roughness: 0.95, emissive: 0x0c2a28, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
+  { const foil = new T.MeshStandardMaterial({ color: 0xa9bab8, roughness: 0.95, emissive: 0x1a2221, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
     for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // 29.11. abends: 0,8 m weiter nördlich, 0,8 m tiefer (Mitte 1,5 m)   // West (zu Regie 1) und Ost (zu Dennis)
       const o = RG.b2t(ox, -2.95, 1.5), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(dir, 0, 0))); if (!r) continue;
       const g = new T.Group(); g.position.set(o.x + dir * (r.distance - 0.005), 1.5, o.z); g.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
       const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), foil); pane.position.z = 0.002; g.add(pane);
       for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, 0.02); g.add(f); }
+      scene.add(g); }
+    // Dennis: 80 × 80-Fenster in seiner eigenen Raumschale (Ostwand, 20 cm von der Südwand, Mitte 1,5 m über Studioboden); dahinter die Wand der Aufnahme Alex
+    { const g = new T.Group(), cx = 7.974, cy = -3.721, cz = 0.135 + 1.5; g.position.copy(RG.b2t(cx, cy, cz)); g.rotation.y = -Math.PI / 2;
+      const glass = new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
+      const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), glass); g.add(pane);
+      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.03), frame); f.position.set(x, y, sd * 0.088); g.add(f); }
       scene.add(g); } }
   // Spint: Rost-Flecken
   each(/^Spint Metall/, m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -2402,9 +2435,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: [-0.597, 0.417], hinge: 0, glass: false, black: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
-    { id: 'Haupteingang', axis: 'y', span: [1.62, 2.80], hinge: 1, glass: true, green: true, h: 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
+    { id: 'Haupteingang', axis: 'y', span: [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
-  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15) };
+  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2) };
   woodify(doorMats.wood);
   const colMat = new T.MeshBasicMaterial({ visible: false });
   const DOORS = [];
@@ -2418,11 +2451,13 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const leaf = new T.Group(); piv.add(leaf);
       const ctr = along.clone().multiplyScalar(W / 2), rotY = D.axis === 'x' ? Math.PI / 2 : 0;
       const box = (w, h, d, m, ox, oy) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.copy(ctr).addScaledVector(along, ox); o.position.y = oy; o.rotation.y = rotY; o.castShadow = true; leaf.add(o); return o; };
-      if (!D.glass) { box(W, Hh, 0.04, doorMats.grey, 0, Hh / 2); }
+      if (!D.glass) { box(W, Hh, D.entry ? 0.05 : 0.04, D.entry ? doorMats.entry : doorMats.grey, 0, Hh / 2); }
       else { const F = D.green ? 0.09 : 0.07, FM = D.green ? doorMats.green : doorMats.wood; box(F, Hh, 0.045, FM, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.045, FM, -W / 2 + F / 2, Hh / 2); box(W, F, 0.045, FM, 0, Hh - F / 2); box(W, D.green ? 0.2 : 0.12, 0.045, FM, 0, D.green ? 0.1 : 0.06);
         if (D.green) box(W, 0.06, 0.05, FM, 0, 1.15);   // Querstrebe
         { const bo = D.green ? 0.2 : 0.12; box(W - 2 * F, Hh - F - bo, 0.012, doorMats.glass, 0, bo + (Hh - F - bo) / 2); } }
-      for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
+      if (D.knob) for (const s of [-1, 1]) { const kb = new T.Mesh(new T.SphereGeometry(0.03, 16, 12), doorMats.chrome); kb.position.copy(ctr).addScaledVector(along, W / 2 - 0.08); kb.position.y = 1.03; const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); kb.position.addScaledVector(n, s * 0.06); kb.castShadow = true; leaf.add(kb);
+        const nk = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.04, 8), doorMats.chrome); nk.rotation.x = Math.PI / 2; nk.position.copy(kb.position).addScaledVector(n, -s * 0.025); if (D.axis === 'x') nk.rotation.set(0, 0, Math.PI / 2); leaf.add(nk); }   // kleiner silberner Knauf statt Klinke
+      else for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
       const col = new T.Mesh(new T.BoxGeometry(W, Hh, 0.05), colMat); col.position.copy(ctr); col.position.y = Hh / 2; col.rotation.y = rotY; leaf.add(col);
       // Öffnungsrichtung: in den eigenen Raum
       const sideV = D.axis === 'x' ? new T.Vector3(side, 0, 0) : new T.Vector3(0, 0, -side);
@@ -2447,12 +2482,20 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (const o of fixed) { o.updateMatrixWorld(true); statics.push(o); }
     // Glasflächen (zerschlagbar wie die anderen Fenster)
     const panes = [pane(X0 + 0.07, P0, 0.18, 1.12, 'EG-F Eingang Seitenteil unten'), pane(X0 + 0.07, P0, 1.18, 2.56, 'EG-F Eingang Seitenteil oben'), pane(P0, 2.80, DT + 0.08, 2.56, 'EG-F Eingang Oberlicht Tür')];
-    // Sprossen an Bestandsfenstern: Ost (alle Geschosse) + EG Süd; je eine senkrechte Mittelsprosse und eine Quersprosse im oberen Drittel
-    const muntin = w => { const b = new T.Box3().setFromObject(w), x0 = b.min.x, x1 = b.max.x, y0 = -b.max.z, y1 = -b.min.z, z0 = b.min.y, z1 = b.max.y, zq = z1 - (z1 - z0) / 3, o = [];
-      if (x1 - x0 < 0.1) { const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2; o.push(barNS(xm, ym - 0.022, ym + 0.022, z0, z1), barNS(xm, y0, y1, zq - 0.022, zq + 0.022)); }   // Ostseite (Fläche Nord-Süd)
-      else { const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2; o.push(bar(xm - 0.022, xm + 0.022, z0, z1, 0.06, ym), bar(x0, x1, zq - 0.022, zq + 0.022, 0.06, ym)); }
-      for (const m of o) m.userData.noAO = false; w.userData.bars = o; };
-    for (const w of wins) { const n = w.name; if (/^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/.test(n)) muntin(w); }
+    // Dunkelgrüne Rahmen an ALLEN Bestandsfenstern; Sprossen (Kreuz etwas nach oben links versetzt) an Ost- und EG-Südfenstern. Tiefe 9 cm durch die Scheibe -> innen wie außen sichtbar
+    const FR = 0.06, FD = 0.09;
+    const winBars = (w, muntins) => { const b = new T.Box3().setFromObject(w), x0 = b.min.x, x1 = b.max.x, y0 = -b.max.z, y1 = -b.min.z, z0 = b.min.y, z1 = b.max.y, o = [];
+      const ns = x1 - x0 < 0.1, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+      if (ns) {   // Fläche läuft Nord-Süd (Ostseite); von außen gesehen ist links = Süden
+        o.push(barNS(xm, y0, y0 + FR, z0, z1, FD), barNS(xm, y1 - FR, y1, z0, z1, FD), barNS(xm, y0, y1, z1 - FR, z1, FD), barNS(xm, y0, y1, z0, z0 + FR, FD));
+        if (muntins) { const yv = y0 + (y1 - y0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barNS(xm, yv - 0.022, yv + 0.022, z0, z1, FD), barNS(xm, y0, y1, zq - 0.022, zq + 0.022, FD)); } }
+      else {      // Fläche läuft Ost-West; Südseite von außen: links = Westen, Nordseite von außen: links = Osten
+        const south = ym < 0;
+        o.push(bar(x0, x0 + FR, z0, z1, FD, ym), bar(x1 - FR, x1, z0, z1, FD, ym), bar(x0, x1, z1 - FR, z1, FD, ym), bar(x0, x1, z0, z0 + FR, FD, ym));
+        if (muntins) { const xv = south ? x0 + (x1 - x0) * 0.42 : x1 - (x1 - x0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(bar(xv - 0.022, xv + 0.022, z0, z1, FD, ym), bar(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
+      w.userData.bars = o; };
+    const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
+    for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
     for (const p of panes) p.userData.bars = [];
   }
   rebuildWinOct();
@@ -2728,7 +2771,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.hd = { get on() { return HD; }, set: setHD };
   if (HD) setTimeout(() => hdCarLoad(), 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
-  { const LX = 0.43, LY = 4.31, tabTop = 4.1 + 0.76, bot = tabTop + 1.5, shH = 0.3;
+  function hangLamp(LX, LY, tabTop) { const bot = tabTop + 1.5, shH = 0.3;
     const p0 = RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(); g.position.set(p0.x, bot, p0.z); scene.add(g);
     const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 1.6, side: T.BackSide });
@@ -2741,8 +2784,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    const lamp = new T.PointLight(0xffd6a0, 6, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp);   // 1 zusätzliche Lampe (feste Anzahl)
+    const lamp = new T.PointLight(0xffd6a0, 6, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp);   // je Hängelampe 1 Licht (feste Anzahl)
   }
+  hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
+  for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
   const inSlab = (x, y, m) => (x > 2.6 - m && x < 3.95 + m && y > 0.45 - m && y < 5.65 + m) || (x > -0.85 - m && x < 3.95 + m && y > 0.45 - m && y < 3.45 + m);
@@ -2760,6 +2805,18 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
 
 
+  // Aktionsknöpfe unten mittig: immer nur einer sichtbar (Reihenfolge = Vorrang); obere Reihe ebenso, und nur passend zum unteren Knopf
+  { const st = document.createElement('style'); st.textContent = '.rgSupp{display:none!important}'; document.head.appendChild(st); }
+  const BTN_LOW = ['rgTalk', 'rgPick', 'rgCar', 'rgGob', 'rgSk', 'rgDoor', 'rgTv', 'rgPq', 'rgIce'], BTN_HIGH = ['rgTvGo', 'rgCans'];
+  const btnEl = id => { const el = document.getElementById(id); if (el && !el._rgP) { el._rgP = true;   // .hidden meldet auch "unterdrückt" -> Tastatur (E/Enter) löst nur den sichtbaren Knopf aus
+      Object.defineProperty(el, 'hidden', { configurable: true, get() { return this.hasAttribute('hidden') || this.classList.contains('rgSupp'); }, set(v) { if (v) this.setAttribute('hidden', ''); else this.removeAttribute('hidden'); } }); } return el; };
+  function btnArbiter() {
+    let win = null;
+    for (const id of BTN_LOW) { const el = btnEl(id); if (!el) continue; const want = !el.hasAttribute('hidden'); if (want && !win) { win = id; el.classList.remove('rgSupp'); } else el.classList.toggle('rgSupp', want); }
+    let hi = null;
+    for (const id of BTN_HIGH) { const el = btnEl(id); if (!el) continue; const want = !el.hasAttribute('hidden'), ok_ = want && !(id === 'rgTvGo' && win && win !== 'rgTv'); if (ok_ && !hi) { hi = id; el.classList.remove('rgSupp'); } else el.classList.toggle('rgSupp', want); }
+  }
+  RG.btnArb = btnArbiter;
   function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
@@ -2809,6 +2866,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       if (s.t <= 0) shakes.splice(i, 1);
     }
     tpLate();
+    btnArbiter();
     requestAnimationFrame(tick);
   })();
 }
