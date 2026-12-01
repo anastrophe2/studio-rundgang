@@ -1441,8 +1441,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.8 && h > 4.0) z = 1;           // Lounge West
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 2.12 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
-      if (n.x > 0.7 && bx < -12.6 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
-      if (((bx > -1.135 && bx < -0.845) || (bx > 3.925 && bx < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
+      if (n.x > 0.7 && bx < -12.6 && bx > -14.2 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
+      float bm = bx < -14.15 ? (bx < -41.56 ? bx + 54.82 : bx + 27.41) : bx;   // Nachbarhäuser: gleiche Betonwände um 27,41 m versetzt
+      if (((bm > -1.135 && bm < -0.845) || (bm > 3.925 && bm < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
     }
   }
   float fh = h < 3.95 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z == 0;
