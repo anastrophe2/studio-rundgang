@@ -1432,9 +1432,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
   if (abs(n.y) < 0.5) {
     // Fliesen: EG-WC und OG-Bad (Innenseiten)
-    if (bx > 2.60 && bx < 3.97 && by > 3.42 && by < 5.80 && h < 2.56) z = 2;                    // EG-Bad innen (Flurseite der Wände nicht)
-    if (bx > -0.88 && bx < 2.70 && by > 3.42 && by < 5.80 && h < 2.56) z = 2;                   // Werkstatt innen bis Höhe Bad-Decke
-    if (bx > 1.49 && bx < 3.97 && by > 3.60 && by < 5.80 && h > 4.07 && h < 6.62) z = 2;        // OG-Bad innen (Küchenseite nicht)
+    if (bx > 2.77 && bx < 3.97 && by > 3.86 && by < 5.80 && h < 2.56) z = 2;                    // EG-Bad innen (Flurseite der Wände nicht)
+    if (bx > -0.88 && bx < 2.70 && by > 3.86 && by < 5.80 && h < 3.80) z = 2;                   // Werkstatt innen bis Höhe Bad-Decke
+    if (bx > 1.60 && bx < 3.97 && by > 4.21 && by < 5.80 && h > 4.07 && h < 6.62) z = 2;        // OG-Bad innen (Küchenseite nicht)
     if (z == 0) {
       if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.6 && by < 0.5) z = 1;                 // Treppenhaus West
       if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.6 && by < 0.5) z = 1;                   // Treppenhaus Ost
@@ -1445,7 +1445,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (((bx > -1.135 && bx < -0.845) || (bx > 3.925 && bx < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
     }
   }
-  float fh = h < 3.0 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z != 2;
+  float fh = h < 3.0 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z == 0;
   if (h > 3.0 && bx > -0.9 && bx < 3.98 && ((bx > 0.3 && bx < 2.8 && by > -2.15 && by < 2.12) || by < -3.49)) skirt = false;   // Luftraum/Treppenauge: keine Sockelleiste
   if (z == 1) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
     float nn = rgN(p * 3.0) * 0.5 + rgN(p * 11.0) * 0.3 + rgN(p * 37.0) * 0.2;
@@ -2239,7 +2239,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   const gClub = batWorld(); gClub.scale.setScalar(0.75); gClub.position.set(0, -0.3, 0.05); gClub.rotation.x = -Math.PI / 2 + 0.3; gClub.visible = false; gParts['arm1'].add(gClub);
   // HD-Goblin (01.12.2026): „Goblin“ von CDmir (OpenGameArt, CC0) mit Skelett + Animationen; nur bei HD-Grafik, sonst der gebaute
-  const GHD = { state: 'none', root: null, mix: null, act: {}, cur: '', hand: null, url: 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@5b67385a848e48c01a5632daf6f4621ccfd3b3a2/hd/goblin_hd.glb' };
+  const GHD = { state: 'none', root: null, mix: null, act: {}, cur: '', hand: null, url: 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@49aa0644d389135e6a48f5fa83e03bf833e27d2e/hd/goblin_hd.glb' };
   async function gobHdLoad() {
     if (GHD.state !== 'none') return; GHD.state = 'loading';
     try {
@@ -2252,7 +2252,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       GHD.mix = new T.AnimationMixer(r);
       for (const c of gl.animations) GHD.act[c.name.replace(/\..*$/, '')] = GHD.mix.clipAction(c);
       for (const k of ['Attack', 'Die']) if (GHD.act[k]) { GHD.act[k].setLoop(T.LoopOnce, 1); GHD.act[k].clampWhenFinished = true; }
-      GHD.hand = r.getObjectByName('hand_R');
+      GHD.hand = r.getObjectByName('hand_R'); GHD.bones = []; r.traverse(o => { if (o.isBone && !/IK|master/i.test(o.name)) GHD.bones.push(o); });
       GHD.state = 'ready'; gobHdShow(HD); RG.GHD = GHD;
     } catch (e) { GHD.state = 'error'; console.warn('Goblin HD', e); }
   }
@@ -2270,9 +2270,13 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const want = dead ? 'Die' : GOB.swing >= 0 ? 'Attack' : mv > 2.6 ? 'Run' : mv > 0.2 ? 'Walk' : 'Idle';
     const a = GHD.act[want] || GHD.act.Idle;
     if (GHD.cur !== want && a) { const old = GHD.act[GHD.cur]; a.reset().fadeIn(0.18).play(); if (old) old.fadeOut(0.18); GHD.cur = want; }
-    if (want === 'Walk' && a) a.timeScale = Math.max(0.6, Math.min(1.8, mv / 1.3));
+    if (want === 'Walk' && a) a.timeScale = Math.max(0.9, Math.min(2.6, mv / 0.75));   // kleinere, schnellere Schritte
     if (want === 'Run' && a) a.timeScale = Math.max(0.8, Math.min(1.6, mv / 3.5));
-    GHD.mix.update(dt); return true;
+    GHD.mix.update(dt);
+    { const r = GHD.root.children[0]; r.updateMatrixWorld(true); let mn = Infinity; const v = GHD.tmp || (GHD.tmp = new T.Vector3());   // Füße auf den Boden: tiefster Knochen ~2,5 cm über Grund
+      for (const b of GHD.bones) { b.getWorldPosition(v); if (v.y < mn) mn = v.y; }
+      if (mn < Infinity) GHD.root.position.y += (gob.position.y + 0.025 - mn) / Math.max(0.01, gob.scale.y); }
+    return true;
   }
   const gHit = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.0, 10), new T.MeshBasicMaterial({ visible: false })); gHit.position.y = 0.5; gob.add(gHit); hitExtra.push(gHit);
   const gobCap = new (RG.player.constructor)(); gobCap.radius = 0.25;
@@ -2353,7 +2357,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         speed = 4.5; }   // rennt (vorher 1,5 m/s)
       if (gobNear && GOB.flee <= 0 && !GOB.escape && !GOB.angry) { speed = 0; const ty = Math.atan2(p.x - GOB.pos.x, p.z - GOB.pos.z); GOB.yaw += Math.atan2(Math.sin(ty - GOB.yaw), Math.cos(ty - GOB.yaw)) * Math.min(1, dt * 5); }
       gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
-      if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * dt) / L); const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
+      if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * 0.8 * dt) / L);   /* 01.12.: 20 % langsamer */ const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
       else gV.set(0, 0, 0);
       gV.addScaledVector(GOB.kb, dt); GOB.kb.multiplyScalar(Math.exp(-6 * dt));
       const np = GOB.pos.clone().add(gV); gobCap.start.set(np.x, GOB.pos.y + 0.3, np.z); gobCap.end.set(np.x, GOB.pos.y + 0.75, np.z);
@@ -2455,7 +2459,12 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     navEl.firstChild.style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)'; navEl.lastChild.textContent = 'Studio · ' + Math.round(d + 12) + ' m';
   }
   { const foil = new T.MeshStandardMaterial({ color: 0xa9bab8, roughness: 0.95, emissive: 0x1a2221, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
-    for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // 29.11. abends: 0,8 m weiter nördlich, 0,8 m tiefer (Mitte 1,5 m)   // West (zu Regie 1) und Ost (zu Dennis)
+    if (RG.RG_MAP) for (const [xc, ry] of [[-0.99, Math.PI / 2], [4.07, -Math.PI / 2]]) {   // v10: neue Fenster 0,95 × 0,95 in den Betonwänden (y −3,99…−3,04, z 1,30–2,25)
+      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -3.515, 1.775)); g.rotation.y = ry;
+      const pane = new T.Mesh(new T.PlaneGeometry(0.95, 0.95), foil); pane.material.side = T.DoubleSide; g.add(pane);
+      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[1.03, 0.04, 0, 0.495], [1.03, 0.04, 0, -0.495], [0.04, 0.95, -0.495, 0], [0.04, 0.95, 0.495, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, sd * 0.11); g.add(f); }
+      scene.add(g); }
+    else for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // 29.11. abends: 0,8 m weiter nördlich, 0,8 m tiefer (Mitte 1,5 m)   // West (zu Regie 1) und Ost (zu Dennis)
       const o = RG.b2t(ox, -2.95, 1.5), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(dir, 0, 0))); if (!r) continue;
       const g = new T.Group(); g.position.set(o.x + dir * (r.distance - 0.005), 1.5, o.z); g.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
       const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), foil); pane.position.z = 0.002; g.add(pane);
@@ -2480,7 +2489,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: RG.RG_MAP ? [3.06, 3.76] : [3.00, 3.82], h: RG.RG_MAP ? 2.09 : undefined, hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
-    { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.681, 2.605] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
+    { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
   const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2) };
   woodify(doorMats.wood);
@@ -2548,7 +2557,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         o.push(barN(x0, x0 + FR, z0, z1, FD, ym), barN(x1 - FR, x1, z0, z1, FD, ym), barN(x0, x1, z1 - FR, z1, FD, ym), barN(x0, x1, z0, z0 + FR, FD, ym));
         if (muntins) { const xv = south ? x0 + (x1 - x0) * 0.42 : x1 - (x1 - x0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barN(xv - 0.022, xv + 0.022, z0, z1, FD, ym), barN(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
       w.userData.bars = o; };
-    const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
+    const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
     for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
     for (const p of panes) p.userData.bars = [];
   }
