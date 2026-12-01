@@ -10,7 +10,7 @@ const REACH = 1.9;                            // Reichweite ab Auge (m)
 
 const GRAV = 9.8;
 const massOf = n => /Bus/.test(n) ? 1.2 : 1;            // VW-Bus 20 % schwerer als der X1
-const carGrav = n => 9.8 * 1.2 * massOf(n);              // Autos 20 % „schwerer“ (fallen schneller), VW nochmal +20 %
+const carGrav = n => 9.8 * 1.6 * massOf(n);              // Autos im Sprung schwerer (01.12.: 1,6 statt 1,2), VW nochmal +20 %
 function armorOf(n) { return /Bus/.test(n) ? 1.2 : 1; }   // VW-Bus hält 20 % mehr aus
 export function init(RG) {
   const T = RG.THREE, cam = RG.camera, scene = RG.scene;
@@ -655,7 +655,9 @@ export function init(RG) {
     c.tailL.position.set(c.x - f.x * (c.hz + 0.3), c.y + 0.8, c.z - f.z * (c.hz + 0.3)); c.tailL.intensity = tailOk ? (c.brake ? 2.2 : 0.5) : 0;
   };
   const placeCar = c => {
-    const P = new T.Matrix4().makeRotationY(c.th).multiply(new T.Matrix4().makeRotationX(c.pitch)).setPosition(c.x, c.y, c.z);
+    const P = new T.Matrix4().makeRotationY(c.th).multiply(new T.Matrix4().makeRotationX(c.pitch));
+    if (c.roll) { const e = -Math.sign(c.roll) * 0.8; P.multiply(new T.Matrix4().makeTranslation(e, 0, 0)).multiply(new T.Matrix4().makeRotationZ(c.roll)).multiply(new T.Matrix4().makeTranslation(-e, 0, 0)); }   // Kippen um die Radkante
+    P.setPosition(new V3().setFromMatrixPosition(P).add(new V3(c.x, c.y, c.z)));
     c.ms.forEach((o, i) => { o.matrixAutoUpdate = false; o.matrix.multiplyMatrices(P, c.rel[i]); o.userData.base = o.matrix.clone(); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true); });
     carLights(c);
   };
@@ -698,7 +700,7 @@ export function init(RG) {
   const ext = (c, n) => c.hx * Math.abs(n.dot(rightOf(c))) + c.hz * Math.abs(n.dot(fwdOf(c)));
 
   // Rampe hinter dem Gebäude (Nordseite, Ostteil): 2 m hoch, 40°, schräg Richtung Westsüdwest über das lange Dach -> mit ca. 72–80 km/h landet man oben
-  const RAMP = RG.RG_MAP ? { xT: 63.34, yT: 2.0, h: 3.5, w: 4.2, th: 0 } : { xT: 11.0, yT: 19.4, h: 3.5, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
+  const RAMP = { xT: 11.0, yT: 19.4, h: 3.5, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
   RAMP.dx = -Math.sin(RAMP.th); RAMP.dy = Math.cos(RAMP.th);   // Fahrtrichtung in Blender-Koordinaten
   const ramp = (() => {
     const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(RAMP.L, 0); sh.lineTo(RAMP.L, RAMP.h); sh.closePath();
@@ -735,6 +737,20 @@ export function init(RG) {
       const drop = c.apex - gM, imp = -c.vy; c.y = gM; c.air = false; c.vy = 0;
       if (drop > 5) fallDamage(c, drop); else if (imp > 7) { sThud(); crash(c, imp * 0.6, new V3(0, 1, 0), 1); } else if (imp > 3) sThud();
     }
+  }
+  function rollStep(c, dt, aLat) {      // Umkippen: Fliehkraft gegen Schwerkraft um die äußere Radkante (01.12.)
+    c.roll = c.roll || 0; c.rollV = c.rollV || 0;
+    if (c.flipT > 0) { c.flipT -= dt; c.vel.multiplyScalar(Math.exp(-4 * dt)); c.w *= Math.exp(-6 * dt); if (c.flipT <= 0) c.unflip = true; return; }
+    if (c.unflip) { const r = Math.max(0, Math.abs(c.roll) - 1.3 * dt); c.roll = Math.sign(c.roll) * r; c.rollV = 0; if (r === 0) c.unflip = false; return; }
+    if (c.air) { c.roll += c.rollV * dt; c.rollV *= Math.exp(-0.5 * dt); return; }
+    const h = /Bus/.test(c.name) ? 0.95 : 0.62, w = 0.8, I = (h * h + w * w) * 1.4;
+    const sg = c.roll !== 0 ? Math.sign(c.roll) : Math.sign(aLat) || 1, ph = Math.abs(c.roll), a = aLat * sg;
+    const M = a * (h * Math.cos(ph) + w * Math.sin(ph)) - GRAV * (w * Math.cos(ph) - h * Math.sin(ph));
+    if (ph < 1e-4 && M <= 0) { c.roll = 0; c.rollV = 0; return; }
+    let pv = c.rollV * sg + M / I * dt; pv *= Math.exp(-1.2 * dt); let np = ph + pv * dt;
+    if (np <= 0) { if (pv < -1.5) sThud(); np = 0; pv = 0; }
+    if (np >= Math.PI / 2) { np = Math.PI / 2; pv = 0; c.flipT = 6; sThud(); sClang(); crash(c, 6, new V3(0, 1, 0), 1); if (c === drv) toast('Umgekippt! Das Auto stellt sich gleich wieder auf.', 3000); }
+    c.roll = np * sg; c.rollV = pv * sg;
   }
   function fallDamage(c, drop) {         // Absturz aus großer Höhe (z. B. vom Dach): 50 % Schaden
     const s = st8(c.name); if (s.boom) return;
@@ -861,6 +877,7 @@ export function init(RG) {
       hb = !!(k.Space || ip.jump || (pi && pi.jump));
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
     }
+    if (c.flipT > 0 || c.unflip) { thr = 0; str = 0; hb = false; }   // umgekippt: kein Fahren
     c.steer += (str - c.steer) * (1 - Math.exp(-7 * dt));
     let f = fwdOf(c), r = rightOf(c), vF = c.vel.dot(f), vR = c.vel.dot(r);
     const fast = /SUV/.test(c.name) ? 1.2 : 1, VMAX = /SUV/.test(c.name) ? 240 / 3.6 : 180 / 3.6, ACC = /SUV/.test(c.name) ? 6.5 : 4.2;   // realistisch: X1 0–100 in ca. 7,5 s, VW-Bus ca. 19 s; nimmt mit dem Tempo ab   // Höchsttempo: X1 240 km/h, VW 180 km/h; X1 beschleunigt 20 % stärker
@@ -881,7 +898,7 @@ export function init(RG) {
     f = fwdOf(c); r = rightOf(c);
     c.vel.copy(f).multiplyScalar(vF).addScaledVector(r, vR);
     c.x += c.vel.x * dt; c.z += c.vel.z * dt;
-    verticalStep(c, dt, live);
+    verticalStep(c, dt, live); rollStep(c, dt, c.air ? 0 : vF * c.w * 0.35);
     worldCollide(c, true);
     for (const o of CARS) if (o !== c) carCar(c, o);
     placeCar(c);
@@ -910,9 +927,9 @@ export function init(RG) {
   // geschobenes Gegner-Auto rollt aus
   function idleCars(dt) {
     for (const c of CARS) {
-      if (c === drv || c.vel.lengthSq() < 1e-4) { if (c !== drv) c.vel.set(0, 0, 0); continue; }
+      if (c === drv || (c.vel.lengthSq() < 1e-4 && !c.flipT && !c.unflip && !c.roll)) { if (c !== drv) c.vel.set(0, 0, 0); continue; }
       c.vel.multiplyScalar(Math.exp(-2.8 * dt)); c.w *= Math.exp(-3 * dt); c.th -= c.w * dt;
-      c.x += c.vel.x * dt; c.z += c.vel.z * dt; verticalStep(c, dt, false); if (RG.octW) worldCollide(c, false); placeCar(c);
+      c.x += c.vel.x * dt; c.z += c.vel.z * dt; verticalStep(c, dt, false); rollStep(c, dt, 0); if (RG.octW) worldCollide(c, false); placeCar(c);
       if (c.vel.lengthSq() < 1e-3 && !drv) { c.vel.set(0, 0, 0); rebuildWinOct(); }
     }
   }
@@ -951,7 +968,7 @@ export function init(RG) {
     const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen';
     for (const s of snap) { const o = s.o; o.geometry = s.g; o.material = s.m; o.visible = s.v; o.matrix.copy(s.mx); o.matrixAutoUpdate = s.au; o.matrixWorldNeedsUpdate = true;
       delete o.userData.rgPrep; delete o.userData.orig; delete o.userData.base; delete o.userData.cracked; o.updateMatrixWorld(true); }
-    for (const c of CARS) { c.x = c.x0; c.z = c.z0; c.th = 0; c.vel.set(0, 0, 0); c.w = 0; c.steer = 0; c.y = 0; c.vy = 0; c.air = false; c.pitch = 0; c.brake = false; }
+    for (const c of CARS) { c.x = c.x0; c.z = c.z0; c.th = 0; c.vel.set(0, 0, 0); c.w = 0; c.steer = 0; c.y = 0; c.vy = 0; c.air = false; c.pitch = 0; c.brake = false; c.roll = 0; c.rollV = 0; c.flipT = 0; c.unflip = false; }
     setTimeout(() => CARS.forEach(carLights), 50);
     for (const k in state) delete state[k];
     broken.length = 0; shakes.length = 0; for (const w of wins) if (w.userData.bars) for (const b of w.userData.bars) b.visible = true;
@@ -2189,14 +2206,14 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
       let n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1);
       const inR = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return !!RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
       if (!inR(c.clone().addScaledVector(n, 0.3)) && inR(c.clone().addScaledVector(n, -0.3))) n.negate();   // Spiegel zeigt in den Raum
-      const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: RG.touch ? 256 : 512, textureHeight: RG.touch ? 256 : 512, color: 0xcfd3d6 });
+      const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: RG.touch ? 384 : 512, textureHeight: RG.touch ? 384 : 512, color: 0xcfd3d6 });
       rf.position.copy(c).addScaledVector(n, (nx ? sz.x : sz.z) / 2 + 0.002); rf.lookAt(rf.position.clone().add(n)); rf.visible = false; rf.userData.noAO = true; scene.add(rf); mirrors.push(rf); }
   }).catch(() => {});
   let mirT = 0; const mirRay = new T.Ray();
   function mirrorTick() { if ((mirT += 1 / 60) < 0.2) return; mirT = 0;
     for (const m of mirrors) { const cp = cam.position, d = cp.distanceTo(m.position); let vis = RG.active && d < 3.2 && Math.abs(cp.y - m.position.y) < 1.8;
       if (vis) { const dir = m.position.clone().sub(cp).normalize(); mirRay.set(cp.clone(), dir); const r = (RG.octW || RG.octree).rayIntersect(mirRay); if (r && r.distance < d - 0.15) vis = false; }
-      m.visible = vis && HD && !RG.touch; } }   // echte Spiegel nie auf dem Handy
+      m.visible = vis && HD; } }   // echte Spiegel nur im HD-Modus (seit 01.12. auch auf dem Handy)
   // Regen: Tropfen auf den Scheiben, nasse Flächen draußen (WET kommt aus dem Wetter)
   each(/^Glas$/, m => {
     const prev = m.onBeforeCompile;
@@ -2279,7 +2296,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const want = dead ? 'Die' : GOB.swing >= 0 ? 'Attack' : mv > 2.6 ? 'Run' : mv > 0.2 ? 'Walk' : 'Idle';
     const a = GHD.act[want] || GHD.act.Idle;
     if (GHD.cur !== want && a) { const old = GHD.act[GHD.cur]; a.reset().fadeIn(0.18).play(); if (old) old.fadeOut(0.18); GHD.cur = want; }
-    if (want === 'Walk' && a) a.timeScale = Math.max(0.9, Math.min(2.6, mv / 0.75));   // kleinere, schnellere Schritte
+    if (want === 'Walk' && a) a.timeScale = Math.max(2.7, Math.min(7.8, mv / 0.25));   // 3× schnellere Beinbewegung (01.12. 22:44)
     if (want === 'Run' && a) a.timeScale = Math.max(0.8, Math.min(1.6, mv / 3.5));
     GHD.mix.update(dt);
     { const r = GHD.root.children[0]; r.updateMatrixWorld(true); let mn = Infinity; const v = GHD.tmp || (GHD.tmp = new T.Vector3());   // Füße auf den Boden: tiefster Knochen ~2,5 cm über Grund
@@ -2470,7 +2487,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   { const foil = new T.MeshStandardMaterial({ color: 0xa9bab8, roughness: 0.95, emissive: 0x1a2221, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
     if (RG.RG_MAP) for (const [xc, ry] of [[-0.99, Math.PI / 2], [4.07, -Math.PI / 2]]) {   // v10: neue Fenster 0,95 × 0,95 in den Betonwänden (y −3,99…−3,04, z 1,30–2,25)
-      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -3.515, 1.775)); g.rotation.y = ry;
+      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -3.235, 1.775));   /* 0,50 m Abstand zur Südwand */ g.rotation.y = ry;
       const pane = new T.Mesh(new T.PlaneGeometry(0.95, 0.95), foil); pane.material.side = T.DoubleSide; g.add(pane);
       for (const sd of [-1, 1]) for (const [w, h, x, y] of [[1.03, 0.04, 0, 0.495], [1.03, 0.04, 0, -0.495], [0.04, 0.95, -0.495, 0], [0.04, 0.95, 0.495, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, sd * 0.11); g.add(f); }
       scene.add(g); }
@@ -2868,7 +2885,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     : (x, y, m) => (x > 2.6 - m && x < 3.95 + m && y > 0.45 - m && y < 5.65 + m) || (x > -0.85 - m && x < 3.95 + m && y > 0.45 - m && y < 3.45 + m);
   function duckTick() {
     if (!RG.active || RG.drive) return;
-    const p = RG.player.start, feet = p.y - RG.R, want = feet > 2.25 && feet < 3.4 && inSlab(p.x, -p.z, 0.6);
+    const p = RG.player.start, feet = p.y - RG.R, onStair = RG.RG_MAP && p.x > 0.3 && p.x < 2.78 && -p.z < 2.0, want = feet > 2.25 && feet < 3.4 && !onStair && inSlab(p.x, -p.z, 0.6);   // Treppe/Podest: nicht ducken (sonst ruckelt man im oberen Lauf in die Stufen)
     if (want) { duck = true; RG.player.end.set(p.x, p.y + (HC - 2 * RG.R), p.z); }
     else if (duck) { capT.start.copy(p); capT.end.set(p.x, p.y + RG.H - 2 * RG.R, p.z); capT.radius = RG.R;
       if (!(RG.octree.capsuleIntersect(capT) || (RG.winOct && RG.winOct.capsuleIntersect(capT)))) { duck = false; RG.player.end.set(p.x, p.y + RG.H - 2 * RG.R, p.z); }
