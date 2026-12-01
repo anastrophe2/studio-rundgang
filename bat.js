@@ -1432,14 +1432,14 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
   if (abs(n.y) < 0.5) {
     // Fliesen: EG-WC und OG-Bad (Innenseiten)
-    if (bx > 2.60 && bx < 3.92 && by > 3.42 && by < 5.65 && h < 2.5) z = 2;                    // EG-Bad innen (Flurseite der Wände nicht)
-    if (bx > -0.85 && bx < 2.62 && by > 3.42 && by < 5.65 && h < 2.5) z = 2;                   // Werkstatt innen bis Höhe Bad-Decke
-    if (bx > 1.60 && bx < 3.92 && by > 3.60 && by < 5.65 && h > 4.1 && h < 6.65) z = 2;        // OG-Bad innen (Küchenseite nicht)
+    if (bx > 2.60 && bx < 3.97 && by > 3.42 && by < 5.80 && h < 2.56) z = 2;                    // EG-Bad innen (Flurseite der Wände nicht)
+    if (bx > -0.88 && bx < 2.70 && by > 3.42 && by < 5.80 && h < 2.56) z = 2;                   // Werkstatt innen bis Höhe Bad-Decke
+    if (bx > 1.49 && bx < 3.97 && by > 3.60 && by < 5.80 && h > 4.07 && h < 6.62) z = 2;        // OG-Bad innen (Küchenseite nicht)
     if (z == 0) {
-      if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.3 && by < 0.5) z = 1;                 // Treppenhaus West
-      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.3 && by < 0.5) z = 1;                   // Treppenhaus Ost
-      if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.6 && h > 4.0) z = 1;           // Lounge West
-      if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 1.8 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
+      if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.6 && by < 0.5) z = 1;                 // Treppenhaus West
+      if (n.x < -0.7 && bx > 3.5 && bx < 3.98 && by > -4.6 && by < 0.5) z = 1;                   // Treppenhaus Ost
+      if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.8 && h > 4.0) z = 1;           // Lounge West
+      if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 2.12 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
       if (n.x > 0.7 && bx < -12.6) z = 1;                                                        // Westgiebel innen (Aufnahme 1 + OG-Leerfläche)
     }
@@ -2434,8 +2434,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Lounge ↔ Julian', axis: 'x', span: [1.32, 2.33], hinge: 0, glass: false, walls: [[8.258, 8.378, -1], [8.532, 8.655, 1]] },     // Scharniere Süd
     { id: 'Lounge ↔ Regie 2', axis: 'y', span: [6.76, 7.77], hinge: 1, glass: false, walls: [[0.256, 0.376, 1], [0.102, 0.225, -1]] },   // Scharniere Ost
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
-    { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
-    { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: [-0.597, 0.417], hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
+    { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: RG.RG_MAP ? [3.06, 3.76] : [3.00, 3.82], h: RG.RG_MAP ? 2.09 : undefined, hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
+    { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
     { id: 'Haupteingang', axis: 'y', span: [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
@@ -2800,7 +2800,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
-  const inSlab = (x, y, m) => (x > 2.6 - m && x < 3.95 + m && y > 0.45 - m && y < 5.65 + m) || (x > -0.85 - m && x < 3.95 + m && y > 0.45 - m && y < 3.45 + m);
+  const inSlab = RG.RG_MAP ? (x, y, m) => (x > 2.66 - m && x < 3.96 + m && y > 3.75 - m && y < 5.78 + m) || (x > -0.88 - m && x < 3.96 + m && y > 0.6 - m && y < 3.79 + m)   // v10: Zwischenboden 2,55
+    : (x, y, m) => (x > 2.6 - m && x < 3.95 + m && y > 0.45 - m && y < 5.65 + m) || (x > -0.85 - m && x < 3.95 + m && y > 0.45 - m && y < 3.45 + m);
   function duckTick() {
     if (!RG.active || RG.drive) return;
     const p = RG.player.start, feet = p.y - RG.R, want = feet > 2.25 && feet < 3.4 && inSlab(p.x, -p.z, 0.6);
