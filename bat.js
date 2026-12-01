@@ -1232,7 +1232,7 @@ export function init(RG) {
   }
   const wxChip = document.createElement('div'); wxChip.id = 'rgWx'; wxChip.hidden = true; document.body.appendChild(wxChip);
   // Niederschlag (nur außerhalb des Gebäudes sichtbar)
-  const BLD = { x0: -14.17, x1: 13.31, z0: -5.94, z1: 4.97 }, NR = 1400;
+  const BLD = { x0: -14.17, x1: 13.31, z0: RG.RG_MAP ? -6.16 : -5.94, z1: 4.97 }, NR = 1400;
   const rp = new Float32Array(NR * 6), rainGeo = new T.BufferGeometry(); rainGeo.setAttribute('position', new T.BufferAttribute(rp, 3));
   const rain = new T.LineSegments(rainGeo, new T.LineBasicMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
   const sp = new Float32Array(NR * 3), snowGeo = new T.BufferGeometry(); snowGeo.setAttribute('position', new T.BufferAttribute(sp, 3));
@@ -2078,7 +2078,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null;
     const key = !inB ? 'out' : r ? r.id : fl, wk = Math.round(((RG.wxNow && RG.wxNow.day) || 1) * 4);
     if (key + wk === probeKey) return; probeKey = key + wk;
-    const c = r ? RG.b2t((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.z + 1.4) : p.clone();
+    const c = r ? (RG.b2tN || RG.b2t)((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.z + 1.4) : p.clone();
     const hid = []; scene.traverse(o => { if (o.visible && (o === sky || o.isPoints || o.isLineSegments || o === hand || o === hand2 || o === xbHold)) { hid.push(o); o.visible = false; } });
     if (!inB) hid.forEach(o => { if (o === sky) o.visible = true; });
     const env0 = scene.environment; scene.environment = roomEnvTex; cubeCam.position.copy(c);
