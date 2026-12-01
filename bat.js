@@ -1523,8 +1523,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   each(/^(Glas|Autoglas)/, m => { m.roughness = 0.04; m.metalness = 0.1; });
   // Sonnenschatten (folgt dem Spieler), auf dem Handy kleinere Schattenkarte
   if (sunL) {
-    const R = RG.renderer; R.shadowMap.enabled = true; R.shadowMap.type = RG.touch ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    sunL.castShadow = HD; sunL.shadow.mapSize.set(RG.touch ? 1024 : 2048, RG.touch ? 1024 : 2048);
+    const R = RG.renderer; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+    sunL.castShadow = HD; sunL.shadow.mapSize.set(2048, 2048);
     const sc = sunL.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 140; sc.updateProjectionMatrix();
     sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; scene.add(sunL.target);
     scene.traverse(o => { if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; const glass = ms.some(m => m && (m.transparent || /glas/i.test(m.name || '')));
@@ -2023,7 +2023,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   // (Heizkörper + Lichtschalter am 29.11. wieder entfernt)
   // Nachbearbeitung (Desktop): Umgebungsverdeckung (GTAO) + leichtes Glühen heller Lichtquellen
   let fx = null;
-  if (!RG.touch) Promise.all(['EffectComposer', 'RenderPass', 'GTAOPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'SSRPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([E, Rp, G, B, O, SP, SR]) => {
+  let fxLoading = false; const loadFx = () => { if (fxLoading) return; fxLoading = true; Promise.all(['EffectComposer', 'RenderPass', 'GTAOPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'SSRPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([E, Rp, G, B, O, SP, SR]) => {
     const R = RG.renderer, w = innerWidth, h = innerHeight, comp = new E.EffectComposer(R); comp.setPixelRatio(Math.min(1.5, R.getPixelRatio())); comp.setSize(w, h);
     const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
     ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
@@ -2032,7 +2032,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const rb = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uS: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
     comp.addPass(rp); comp.addPass(ssr); comp.addPass(ao); comp.addPass(bl); comp.addPass(rb); comp.addPass(op);
-    setInterval(() => { const on = WET.value > 0.25 && !RG.touch; if (ssr.enabled !== on) { ssr.enabled = on; rp.enabled = !on; } }, 500);
+    setInterval(() => { const on = WET.value > 0.25; if (ssr.enabled !== on) { ssr.enabled = on; rp.enabled = !on; } }, 500);
     { const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO || (o.material && o.material.transparent && !o.material.depthWrite)) o.visible = false; }); }; }   // Lichtstrahlen, Himmel, Glas nicht in die Verdeckung
     scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
     const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
@@ -2044,7 +2044,8 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     };
     addEventListener('resize', () => comp.setSize(innerWidth, innerHeight));
     RG.fx = fx;
-  }).catch(e => console.warn('fx', e));
+  }).catch(e => console.warn('fx', e)); };
+  if (!RG.touch || HD) loadFx();   // Handy: Effekte nur laden, wenn HD an ist
   // Schritte je Boden + Raumhall
   let stepAcc = 0;
   const surfaceAt = () => {
@@ -2098,7 +2099,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
   }
   // Spiegelungen: beim Raumwechsel wird der aktuelle Raum einmal als Umgebung aufgenommen (Boden, Glas, Lack spiegeln den echten Raum)
   let probeKey = '', probeT = 0, probeEnv = null, roomEnvTex = null;
-  const cubeRT = new T.WebGLCubeRenderTarget(RG.touch ? 64 : 128, { type: T.HalfFloatType }), cubeCam = new T.CubeCamera(0.1, 60, cubeRT), pmrem = new T.PMREMGenerator(R0);
+  const cubeRT = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }), cubeCam = new T.CubeCamera(0.1, 60, cubeRT), pmrem = new T.PMREMGenerator(R0);
   function probeTick(dt) {
     if ((probeT += dt) < 0.4 || !envOk) return; probeT = 0;
     if (!roomEnvTex) roomEnvTex = scene.environment;
@@ -2206,7 +2207,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
       let n = nx ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1);
       const inR = p => { const x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG'; return !!RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); };
       if (!inR(c.clone().addScaledVector(n, 0.3)) && inR(c.clone().addScaledVector(n, -0.3))) n.negate();   // Spiegel zeigt in den Raum
-      const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: RG.touch ? 384 : 512, textureHeight: RG.touch ? 384 : 512, color: 0xcfd3d6 });
+      const rf = new Reflector(new T.PlaneGeometry(w * 0.98, sz.y * 0.98), { textureWidth: 512, textureHeight: 512, color: 0xcfd3d6 });
       rf.position.copy(c).addScaledVector(n, (nx ? sz.x : sz.z) / 2 + 0.002); rf.lookAt(rf.position.clone().add(n)); rf.visible = false; rf.userData.noAO = true; scene.add(rf); mirrors.push(rf); }
   }).catch(() => {});
   let mirT = 0; const mirRay = new T.Ray();
@@ -2843,9 +2844,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const raf = () => new Promise(r => requestAnimationFrame(() => r()));
     await raf(); await raf(); hdLoadUI(true, 0.25);
     HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {}
-    if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD;
+    if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
     if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
-    try { R0.setPixelRatio(RG.touch ? 1 : HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
+    try { R0.setPixelRatio(HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
     if (HD) { hdCarLoad(); gobHdLoad(); } hdCarShow(HD); gobHdShow(HD);
     hdLoadUI(true, 0.45); await raf();
     try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {}
