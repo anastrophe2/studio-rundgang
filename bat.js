@@ -278,9 +278,9 @@ export function init(RG) {
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
   const SW = 0.56;   // Ausholen 0,2 s, Hieb 0,1 s, Durchschwung, zurück
-  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && HG.cfg.gun) { if (RG.active && !RG.frozen) RG.gunDown(HG); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK);
-    const nw = performance.now(); if (HG && HG.cfg.combo && nw - comboEnd < 1000 && comboStep < 2 && !((RG.lastHurt || 0) > comboEnd - 600)) comboStep++; else comboStep = 0; if (!(HG && HG.cfg.combo)) comboStep = 0; }
-  let comboStep = 0, comboEnd = 0;   // 3er-Kombo (Schlüssel-Schwert): rechts->links, links->rechts, oben->unten (= Schaden der ersten beiden zusammen)
+  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && HG.cfg.gun) { if (RG.active && !RG.frozen) RG.gunDown(HG); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if (swing >= 0 && RG.RG_MAP) { if (swing > 0.2) swQ = true; return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK);
+    const nw = performance.now(); if (nw - comboEnd < 1000 && comboStep < 2 && !((RG.lastHurt || 0) > comboEnd - 600)) comboStep++; else comboStep = 0; if (!RG.RG_MAP) comboStep = 0; RG.comboStep = comboStep; RG.cdbg = [Math.round(nw - comboEnd), RG.lastHurt ? Math.round(nw - RG.lastHurt) : -1]; }
+  let comboStep = 0, comboEnd = 0, swQ = false; RG.swingNow = () => swing;   // 3er-Kombo (Schlüssel-Schwert): rechts->links, links->rechts, oben->unten (= Schaden der ersten beiden zusammen)
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
@@ -446,7 +446,7 @@ export function init(RG) {
   const swordWorld = () => { const g = new T.Group(), b = makeSword(); b.position.y = -1.15; g.add(b); return g; };
   // Breitschwert liegt in der geheimen OG-Fläche neben der Keule; doppelte Schlagkraft der Keule
   addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.04, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 3.0 },
-    hold: h => { h.scale.setScalar(0.7); h.position.set(0, 1.15 * 0.7, 0); }, snd: v => sClang() });
+    hold: h => { h.scale.setScalar(0.7); const a = RG.RG_MAP ? -0.35 : 0, L = 1.15 * 0.7; h.rotation.x = a; h.position.set(0, L * Math.cos(a), L * Math.sin(a)); }, snd: v => sClang() });
   // Langschwert (eigenes Design: schlanke lange Klinge, goldenes Stichblatt, dunkelroter Griff) – bekommt man von Alex; doppelte Schlagkraft der Keule
   const makeLong = () => {   // Griff 0,5 m, Klinge 3,8 m, Spitze an der Rückenseite
     const GL = 0.5, BL = 3.8, BW = 0.038;
@@ -470,7 +470,7 @@ export function init(RG) {
   };
   const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -2.2; g.add(b); return g; };
   const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.03, x: -7.0, y: -3.3, z: 4.1, yaw: Math.PI / 2, swing: { pw: 2, reach: 4.5 },
-    hold: h => { h.scale.setScalar(0.6); h.position.set(0, 2.2 * 0.6, 0); }, snd: v => sClang() });
+    hold: h => { h.scale.setScalar(0.6); const a = RG.RG_MAP ? -0.75 : 0, L = 2.2 * 0.6; h.rotation.x = a; h.position.set(0, L * Math.cos(a), L * Math.sin(a)); }, snd: v => sClang() });   // Vorschau: um den Griff nach vorn geneigt (Spitze im Bild)
   // Mikrofon auf Alex' Schreibtisch (klassisches dynamisches Mikro, ohne Marke) – nur werfen
   const makeMic = () => {
     const g = new T.Group(), body = mat(0x2b2e32, 0.45, 0.5), metal = mat(0xc4c8cc, 0.3, 0.85), meshM = mat(0x8e9398, 0.5, 0.7), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
@@ -2326,6 +2326,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     GOB.tgt.copy(best); GOB.stuck = 0; }
   function gobAhead() { const L = Math.hypot(GOB.tgt.x - GOB.pos.x, GOB.tgt.z - GOB.pos.z); if (L < 0.5) return false; gD.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z).divideScalar(L);
     gRay3.origin.set(GOB.pos.x, GOB.pos.y + 0.5, GOB.pos.z); gRay3.direction.copy(gD); for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(gRay3); if (r && r.distance < 0.55) return true; } return false; }
+  const gobGround = (x, z, y) => {   // Boden direkt unter dem Goblin (kurzer Strahl ab Hüfthöhe; der lange Auto-Strahl fand beim Springen das Dach)
+    const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y + 0.8, z), new T.Vector3(0, -1, 0))); return r && r.distance < 40 ? y + 0.8 - r.distance : (y < 0.5 ? 0 : y - 0.5); };
   function gobReset() { GOB.angry = false; GOB.atkT = 1.5; GOB.swing = -1; if (typeof gClub !== 'undefined') gClub.visible = false; GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.escJ = false; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
   const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
@@ -2405,7 +2407,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
           else if (GOB.stuck > 0.15 && speed > 0) j = 5.2;
           else if (speed > 0 && Math.random() < dt * 0.12) j = 4.2;
           if (j) { GOB.vy = j; GOB.jT = nw; GOB.pos.y += 0.02; if (ok()) { tone(300, 0.08, 0.025, 'triangle'); } } } }
-      { const gy = groundAt(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 9.8 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -6) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
+      { const gy = gobGround(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 9.8 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -6) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
         else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
       const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? (6 + mv * 3) * 3 : 0);   /* SD: 3× schnellere Beine */
       const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
@@ -2894,7 +2896,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
   if (RG.RG_MAP) {   // Leerhäuser (edit4.py „Leerhaus-Element“): je Raum eine Hängelampe ohne echtes Licht – gleiche Maße wie im Blender-Skript
-    const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -4.61 - 20 - 4.61, LX = [-7.6, (4.20 + 8.13) / 2];
+    const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -4.61 - 25 - 4.61, LX = [-7.6, (4.20 + 8.13) / 2];
     const add = (x, y, z) => hangLamp(0, 0, 0, RG.b2tN(x, y, z));
     for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
     for (const tx of [-14.54, -14.54 + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
@@ -2928,38 +2930,44 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       part(g, new T.SphereGeometry(0.035, 12, 10), new T.MeshBasicMaterial({ color: 0x6fd0ff }), 0, 0.06, -0.27); part(g, B(0.03, 0.12, 0.04), blk, 0, -0.06, 0.05, -0.2); return g; };
     const flat = f => () => { const g = new T.Group(), m = f(); m.rotation.set(-Math.PI / 2, 0, 0); g.add(m); return g; };   // liegt flach am Boden
     const gunDef = (id, name, make, x, y, opt) => {
-      const G = addGuitar(Object.assign({ id, name, make: flat(make), gt: 0.03, x, y, z: 4.1, yaw: Math.random() * 6, swing: { pw: 0, reach: 0 }, snd: v => sClack(v), gun: true }, opt));
-      const hold = new T.Group(); hold.position.set(0.17, -0.2, -0.45); cam.add(hold); hold.visible = false;
-      G.h.parent && G.h.parent.remove(G.h); G.h = make(); G.h.visible = false; hold.add(G.h); G.hold = hold; G.rec = 0; G.cool = 0; GUNS.push(G); return G; };
+      const sc = opt.sc || 1, hs = opt.hs || 1, hp = opt.hp || [0.2, -0.24, -0.45];
+      const G = addGuitar(Object.assign({ id, name, make: () => { const g = flat(make)(); g.scale.setScalar(sc); return g; }, gt: 0.03 * sc, x, y, z: 4.1, yaw: Math.random() * 6, swing: { pw: 0, reach: 0 }, snd: v => sClack(v), gun: true }, opt));
+      const hold = new T.Group(); hold.position.set(hp[0], hp[1], hp[2]); cam.add(hold); hold.visible = false;
+      G.h.parent && G.h.parent.remove(G.h); G.h = make(); G.h.scale.setScalar(hs); G.h.visible = false; hold.add(G.h); G.hold = hold; G.hz = hp[2]; G.hs = hs; G.rec = 0; G.cool = 0; GUNS.push(G); return G; };
     const sBang = (v = 1, f = 900) => { if (!ok()) return; burst(0.12, 0.55 * v, 'bandpass', f, 0.9); burst(0.35, 0.25 * v, 'lowpass', 220, 1, 0.01); tone(95, 0.15, 0.08 * v, 'sine'); };
     const sBoom = (v = 1) => { if (!ok()) return; burst(1.2, 0.8 * v, 'lowpass', 160, 0.7); burst(0.5, 0.5 * v, 'lowpass', 600, 1); burst(0.25, 0.3 * v, 'highpass', 2000, 0.8, 0.02); tone(48, 0.9, 0.12 * v, 'sine'); };
     const sZap = (hi) => { if (!ok()) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'sine'; o.frequency.setValueAtTime(hi ? 900 : 500, t); o.frequency.exponentialRampToValueAtTime(hi ? 2400 : 1400, t + 0.18); g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g).connect(OUTB()); o.start(t); o.stop(t + 0.3); };
     const flashM = new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthWrite: false });
-    const muzzle = (G, z) => { const f = new T.Mesh(new T.SphereGeometry(0.03, 8, 6), flashM); f.position.set(0, 0.06, z); G.hold.add(f); setTimeout(() => G.hold.remove(f), 45); };
+    const muzzle = (G, z) => { const f = new T.Mesh(new T.SphereGeometry(0.03 * G.hs, 8, 6), flashM); f.position.set(0, 0.06 * G.hs, z * G.hs); G.hold.add(f); setTimeout(() => G.hold.remove(f), 45); };
     const hitscan = (pw, spread = 0) => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
       if (spread) d.add(new T.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread)).normalize();
       const h = cast(o, d, 300); if (!h) return; const pt = o.clone().addScaledVector(d, h.dist);
       if (h.mesh) impact(h.mesh, d, pw); else { spray(pt, 0xd8cfc0, 6, 1.6, 0.02); if (ok()) burst(0.05, 0.06, 'highpass', 2500, 1); } };
-    const PISTOL = gunDef('pistole', 'Pistole', makePistol, -3.6, 3.2, { fire: G => { hitscan(1.0); sBang(1, 1100); G.rec = 1; muzzle(G, -0.12); } });
-    const UZI = gunDef('uzi', 'Uzi', makeUzi, -4.6, 3.2, { auto: 0.075, fire: G => { hitscan(0.45, 0.04); sBang(0.55, 1500); G.rec = 0.6; muzzle(G, -0.25); } });
+    const PISTOL = gunDef('pistole', 'Pistole', makePistol, -3.6, 3.2, { sc: 2.2, hs: 1.6, hp: [0.24, -0.27, -0.5], fire: G => { hitscan(1.0); sBang(1, 1100); G.rec = 1; muzzle(G, -0.12); } });
+    const UZI = gunDef('uzi', 'Uzi', makeUzi, -4.6, 3.2, { sc: 1.8, hs: 1.4, hp: [0.24, -0.28, -0.5], auto: 0.075, fire: G => { hitscan(0.45, 0.04); sBang(0.55, 1500); G.rec = 0.6; muzzle(G, -0.25); } });
     const rockets = [];
-    const RPG = gunDef('panzerfaust', 'Panzerfaust', makeRpg, -6.0, 3.4, { fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
+    const RPG = gunDef('panzerfaust', 'Panzerfaust', makeRpg, -6.0, 3.4, { sc: 1.4, hs: 1.0, hp: [0.22, -0.2, -0.3], fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
       const m = new T.Group(); part(m, C(0.04, 0.04, 0.16, 12), olive, 0, 0, 0, Math.PI / 2); part(m, new T.ConeGeometry(0.06, 0.2, 14), olive, 0, 0, -0.18, -Math.PI / 2);
       m.position.copy(o).addScaledVector(d, 0.8); m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, -1), d); scene.add(m);
       rockets.push({ m, o: m.position.clone(), d, s: 0, hit: cast(m.position.clone(), d, 400) }); G.rec = 2; const w = G.h.getObjectByName('war'); if (w) w.visible = false; G.reload = 2.5;
       if (ok()) { burst(0.6, 0.4, 'lowpass', 400, 0.7); const f = burst(0.5, 0.15, 'bandpass', 700, 0.8); f.frequency.exponentialRampToValueAtTime(2000, ac.currentTime + 0.4); } } });
     function boom(pt) {
-      sBoom(1); if (RG.shake) RG.shake(Math.max(0.25, 1 - pt.distanceTo(cam.getWorldPosition(new T.Vector3())) / 30));
-      spray(pt, 0xffa53a, 60, 7, 0.07); spray(pt, 0x3a3633, 40, 4, 0.09); spray(pt, 0xffe08a, 30, 9, 0.04);
-      const fl = new T.PointLight(0xffa040, 40, 14, 2); fl.position.copy(pt); scene.add(fl); let k = 1; const fade = () => { k -= 0.08; fl.intensity = 40 * Math.max(0, k); if (k > 0) requestAnimationFrame(fade); else scene.remove(fl); }; fade();
-      for (const c of (RG.car && RG.car.list) || []) { const dd = Math.hypot(c.x - pt.x, c.z - pt.z); if (dd < 5.5 && Math.abs(c.y - pt.y) < 3) { const st = st8(c.name); if (!st.boom) { st.hits += 100; st.boom = true; explode(c.name, new T.Vector3(c.x - pt.x, 2, c.z - pt.z).normalize()); } } }
-      for (const g of hitExtra) if (g.userData.flesh && g.userData.onHit) { const gp = g.getWorldPosition(new T.Vector3()); if (gp.distanceTo(pt) < 4.5) g.userData.onHit({ point: gp, object: g }, gp.clone().sub(pt).setY(0).normalize(), 100); }
-      for (const w of wins) if (w.visible) { const wp = new T.Box3().setFromObject(w).getCenter(new T.Vector3()); if (wp.distanceTo(pt) < 4) hitWindow({ object: w, point: wp, distance: wp.distanceTo(pt) }, 3); }
+      play('explosion', 1); sBoom(0.6); if (RG.shake) RG.shake(Math.max(0.35, 1 - pt.distanceTo(cam.getWorldPosition(new T.Vector3())) / 40));   // gleicher Knall wie beim Auto
+      spray(pt, 0xffa53a, 140, 11, 0.1); spray(pt, 0x3a3633, 90, 6, 0.13); spray(pt, 0xffe08a, 70, 14, 0.06); spray(pt, 0xff5a1a, 60, 8, 0.11);
+      { const fb = new T.Mesh(new T.SphereGeometry(1, 20, 14), new T.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, depthWrite: false })); fb.position.copy(pt); scene.add(fb);
+        const sm = new T.Mesh(new T.SphereGeometry(1, 16, 12), new T.MeshStandardMaterial({ color: 0x2f2b28, transparent: true, opacity: 0.7, depthWrite: false, roughness: 1 })); sm.position.copy(pt); scene.add(sm);
+        let t = 0; const grow = () => { t += 1 / 60; const k = Math.min(1, t / 0.35); fb.scale.setScalar(0.3 + 3.2 * k); fb.material.opacity = 0.9 * (1 - k); fb.material.color.setHSL(0.08 - 0.05 * k, 1, 0.6 - 0.25 * k);
+          sm.scale.setScalar(0.5 + 4.5 * Math.min(1, t / 1.6)); sm.position.y = pt.y + t * 1.2; sm.material.opacity = 0.7 * Math.max(0, 1 - t / 1.8);
+          if (t < 1.8) requestAnimationFrame(grow); else { scene.remove(fb); scene.remove(sm); } }; grow(); }
+      const fl = new T.PointLight(0xffa040, 80, 24, 2); fl.position.copy(pt); scene.add(fl); let k = 1; const fade = () => { k -= 0.08; fl.intensity = 80 * Math.max(0, k); if (k > 0) requestAnimationFrame(fade); else scene.remove(fl); }; fade();
+      for (const c of (RG.car && RG.car.list) || []) { const dd = Math.hypot(c.x - pt.x, c.z - pt.z); if (dd < 7.5 && Math.abs(c.y - pt.y) < 3) { const st = st8(c.name); if (!st.boom) { st.hits += 100; st.boom = true; explode(c.name, new T.Vector3(c.x - pt.x, 2, c.z - pt.z).normalize()); } } }
+      for (const g of hitExtra) if (g.userData.flesh && g.userData.onHit) { const gp = g.getWorldPosition(new T.Vector3()); if (gp.distanceTo(pt) < 6) g.userData.onHit({ point: gp, object: g }, gp.clone().sub(pt).setY(0).normalize(), 100); }
+      for (const w of wins) if (w.visible) { const wp = new T.Box3().setFromObject(w).getCenter(new T.Vector3()); if (wp.distanceTo(pt) < 6) hitWindow({ object: w, point: wp, distance: wp.distanceTo(pt) }, 3); }
       const pp = RG.player.start; if (pp.distanceTo(pt) < 4 && typeof hurt === 'function' && !RG.drive) hurt(Math.round(45 * (1 - pp.distanceTo(pt) / 4)) + 10);
     }
     // Portal-Gun: abwechselnd blaues und oranges Portal an Wand/Boden; durchlaufen = rüber zum anderen
     const portals = [null, null]; let pNext = 0, pCool = 0;
-    const PORTAL = gunDef('portalgun', 'Portal-Gun', makePortal, -7.6, 3.2, { fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3()), h = cast(o, d, 120);
+    const PORTAL = gunDef('portalgun', 'Portal-Gun', makePortal, -7.6, 3.2, { sc: 1.7, hs: 1.6, hp: [0.2, -0.26, -0.45], fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3()), h = cast(o, d, 120);
       sZap(pNext === 1); G.rec = 0.7; if (!h) return; const n = h.n.clone().normalize(), pt = o.clone().addScaledVector(d, h.dist).addScaledVector(n, 0.02);
       const i = pNext; pNext = 1 - pNext; if (portals[i]) scene.remove(portals[i].m);
       const m = new T.Mesh(new T.RingGeometry(0.42, 0.55, 40), new T.MeshBasicMaterial({ color: i ? 0xff8a1f : 0x2f9bff, side: T.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
@@ -2987,7 +2995,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     RG.gunTick = dt => {
       const H = heldG();
       for (const G of GUNS) { const on = H === G && RG.active && !RG.drive; G.hold.visible = on; G.h.visible = on; G.cool -= dt; if (G.reload > 0) { G.reload -= dt; if (G.reload <= 0) { const w = G.h.getObjectByName('war'); if (w) w.visible = true; } }
-        G.rec = Math.max(0, G.rec - dt * 7); G.hold.position.z = -0.45 + G.rec * 0.04; G.hold.rotation.x = G.rec * 0.15;
+        G.rec = Math.max(0, G.rec - dt * 7); G.hold.position.z = G.hz + G.rec * 0.04; G.hold.rotation.x = G.rec * 0.15;
         if (on && gDown && G.cfg.auto && G.cool <= 0) { G.cfg.fire(G); G.cool = G.cfg.auto; } }
       if (!H || !H.cfg.gun) gDown = false;
       for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i]; r.s += 45 * dt; const end = r.hit ? r.hit.dist : 400;
@@ -3066,12 +3074,12 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       // realistischer Schwung: über die rechte Schulter ausholen, schnell diagonal durch die Mitte, durchschwingen, zurück
       const ease = (a, b, k, f) => swingPose(a, b, f(Math.max(0, Math.min(1, k))));
       const CP = comboStep === 1 ? SPL : comboStep === 2 ? SPO : SP;
-      if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw * (HG.cfg.combo && comboStep === 2 ? 2 : 1), HG.cfg.swing.reach, HG.cfg.snd); else strike(); }   // unabhängig von der Bildrate (vorher übersprungen bei Rucklern)
+      if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw * (comboStep === 2 ? 2 : 1), HG.cfg.swing.reach, HG.cfg.snd); else strike(comboStep === 2 ? 2 : 1); }   // unabhängig von der Bildrate (vorher übersprungen bei Rucklern)
       if (t < 0.20) ease(SP.rest, CP.wind, t / 0.20, k => 1 - (1 - k) * (1 - k));
       else if (t < 0.30) ease(CP.wind, CP.hit, (t - 0.20) / 0.10, k => k * k);
       else if (t < 0.38) ease(CP.hit, CP.follow, (t - 0.30) / 0.08, k => 1 - (1 - k) * (1 - k));
       else if (t < SW) ease(CP.follow, SP.rest, (t - 0.38) / (SW - 0.38), k => k * k * (3 - 2 * k));
-      else { swingPose(SP.rest, SP.rest, 0); swing = -1; comboEnd = performance.now(); }
+      else { swingPose(SP.rest, SP.rest, 0); swing = -1; comboEnd = performance.now(); if (swQ) { swQ = false; doSwing(); } }   // Druck während des Schlags wird gemerkt -> Kombo flüssig
     } else if (has) hand.position.y = -0.36;
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.life -= dt; const a = q.p.geometry.attributes.position;
