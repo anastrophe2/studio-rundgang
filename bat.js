@@ -54,13 +54,15 @@ export function init(RG) {
   // in der Hand (Ego-Perspektive)
   const hand = new T.Group(); hand.position.set(0.30, -0.36, -0.52); cam.add(hand);
   const held = makeBat(); hand.add(held); hand.visible = false;
-  const REST = { x: 0.35, y: 0.0, z: -0.35 }, UP = { x: 0.75, y: 0.2, z: -0.6 }, HIT = { x: -1.25, y: -0.45, z: 1.1 };
+  const REST = { x: -0.30, y: 0.0, z: -0.35 },   /* 01.12.: nach vorn geneigt, Spitze im Bild */ UP = { x: 0.75, y: 0.2, z: -0.6 }, HIT = { x: -1.25, y: -0.45, z: 1.1 };
   let hand2 = null;
   const setPose = (a, b, k) => { hand.rotation.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); if (hand2 && gThrowT < 0) hand2.rotation.copy(hand.rotation); };
   setPose(REST, REST, 0);
   // Schwung-Posen (Position + Drehung der Hand relativ zur Kamera)
-  const SP = { rest: { p: [0.30, -0.36, -0.52], r: [0.35, 0, -0.35] }, wind: { p: [0.44, -0.06, -0.30], r: [0.95, 0.55, -0.85] },
+  const SP = { rest: { p: [0.30, -0.36, -0.52], r: [-0.30, 0, -0.35] }, wind: { p: [0.44, -0.06, -0.30], r: [0.95, 0.55, -0.85] },
     hit: { p: [-0.02, -0.30, -0.62], r: [-1.15, 0.35, 1.05] }, follow: { p: [-0.38, -0.48, -0.42], r: [-1.55, 0.65, 1.55] } };
+  const SPL = { wind: { p: [-0.40, -0.06, -0.30], r: [0.95, -0.55, 0.85] }, hit: { p: [0.06, -0.30, -0.62], r: [-1.15, -0.35, -1.05] }, follow: { p: [0.42, -0.48, -0.42], r: [-1.55, -0.65, -1.55] } };   // links -> rechts
+  const SPO = { wind: { p: [0.12, 0.12, -0.22], r: [1.35, 0, -0.08] }, hit: { p: [0.06, -0.24, -0.66], r: [-1.2, 0, -0.05] }, follow: { p: [0.06, -0.55, -0.46], r: [-1.75, 0, -0.05] } };   // oben -> unten
   const swingPose = (a, b, k) => { const L = (i, A, B) => A[i] + (B[i] - A[i]) * k;
     for (const g of [hand, hand2]) { if (!g || (g === hand2 && gThrowT >= 0)) continue; g.position.set(L(0, a.p, b.p), L(1, a.p, b.p), L(2, a.p, b.p)); g.rotation.set(L(0, a.r, b.r), L(1, a.r, b.r), L(2, a.r, b.r)); } };
 
@@ -276,7 +278,9 @@ export function init(RG) {
   /* ---------- Schlagen ---------- */
   let has = false, swing = -1, hitDone = false;
   const SW = 0.56;   // Ausholen 0,2 s, Hieb 0,1 s, Durchschwung, zurück
-  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK); }
+  function doSwing() { if (RG.drive) return; const HG = heldG(); if (HG && HG === XBOW) { shoot(); return; } if (HG && HG.cfg.gun) { if (RG.active && !RG.frozen) RG.gunDown(HG); return; } if (HG && !HG.cfg.swing) { doThrow(); return; } if ((!has && !HG) || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return; swing = 0; hitDone = false; sWhoosh(); play(ATK);
+    const nw = performance.now(); if (HG && HG.cfg.combo && nw - comboEnd < 1000 && comboStep < 2 && !((RG.lastHurt || 0) > comboEnd - 600)) comboStep++; else comboStep = 0; if (!(HG && HG.cfg.combo)) comboStep = 0; }
+  let comboStep = 0, comboEnd = 0;   // 3er-Kombo (Schlüssel-Schwert): rechts->links, links->rechts, oben->unten (= Schaden der ersten beiden zusammen)
   addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat) doSwing(); });
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
@@ -1605,6 +1609,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     document.head.appendChild(s); }
   const hpDraw = () => { const i = hpBox.firstChild; i.style.width = hp + '%'; i.style.background = hp > 50 ? '#4ccf6a' : hp > 20 ? '#f0b429' : '#e5483b'; };
   function hurt(n) {
+    RG.lastHurt = performance.now();
     if (RG.shake) RG.shake(0.55);
     if (overT || hp <= 0) return; hp = Math.max(0, hp - n); hpDraw(); hpUntil = performance.now() + 5000;
     flash.style.transition = 'none'; flash.style.opacity = 1; requestAnimationFrame(() => { flash.style.transition = 'opacity .6s'; flash.style.opacity = 0; });
@@ -1681,7 +1686,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       }
     }
     const H = heldG() === XBOW && RG.active && !RG.drive;
-    xbHold.visible = H; cross.hidden = !H;
+    xbHold.visible = H; cross.hidden = !H && !(RG.gunHeld && RG.gunHeld());
     if (H) { recoil = Math.max(0, recoil - dt * 6); xbHold.position.z = -0.5 + recoil * 0.05; xbHold.rotation.x = recoil * 0.12; const bm = XBOW.h.getObjectByName('bolt'); if (bm) bm.visible = ammo > 0; }
     { const wb = XBOW.w.getObjectByName('bolt'); if (wb) wb.visible = ammo > 0; }
     ammoShowT -= dt; ammoEl.hidden = !(RG.active && (H || ammoShowT > 0)); ammoEl.textContent = 'Bolzen ' + ammo + ' / ' + BOLT_MAX;
@@ -2274,7 +2279,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const gl = await new GLTFLoader().loadAsync(GHD.url), r = gl.scene;
       r.updateMatrixWorld(true); const bb = new T.Box3().setFromObject(r), sc = 1.0 / Math.max(0.01, bb.max.y - bb.min.y);
       r.scale.setScalar(sc); r.position.set(-(bb.min.x + bb.max.x) / 2 * sc, -bb.min.y * sc, -(bb.min.z + bb.max.z) / 2 * sc);
-      r.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      r.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
+        for (const m of [].concat(o.material)) { if (!m) continue; if (m.map) { m.color.setScalar(1.7); m.roughness = 0.6; } if (/Gold/.test(m.name)) m.metalness = 0.35; m.needsUpdate = true; } } });   // 02.12.: Textur war sehr dunkel
       const holder = new T.Group(); holder.add(r); holder.visible = false; gob.add(holder); GHD.root = holder; GHD.sc = sc;
       GHD.mix = new T.AnimationMixer(r);
       for (const c of gl.animations) GHD.act[c.name.replace(/\..*$/, '')] = GHD.mix.clipAction(c);
@@ -2298,7 +2304,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const a = GHD.act[want] || GHD.act.Idle;
     if (GHD.cur !== want && a) { const old = GHD.act[GHD.cur]; a.reset().fadeIn(0.18).play(); if (old) old.fadeOut(0.18); GHD.cur = want; }
     if (want === 'Walk' && a) a.timeScale = Math.max(2.7, Math.min(7.8, mv / 0.25));   // 3× schnellere Beinbewegung (01.12. 22:44)
-    if (want === 'Run' && a) a.timeScale = Math.max(0.8, Math.min(1.6, mv / 3.5));
+    if (want === 'Run' && a) a.timeScale = Math.max(2.4, Math.min(4.8, mv / 3.5 * 3));   // 3× schnellere Beine (02.12.)
     GHD.mix.update(dt);
     { const r = GHD.root.children[0]; r.updateMatrixWorld(true); let mn = Infinity; const v = GHD.tmp || (GHD.tmp = new T.Vector3());   // Füße auf den Boden: tiefster Knochen ~2,5 cm über Grund
       for (const b of GHD.bones) { b.getWorldPosition(v); if (v.y < mn) mn = v.y; }
@@ -2320,7 +2326,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     GOB.tgt.copy(best); GOB.stuck = 0; }
   function gobAhead() { const L = Math.hypot(GOB.tgt.x - GOB.pos.x, GOB.tgt.z - GOB.pos.z); if (L < 0.5) return false; gD.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z).divideScalar(L);
     gRay3.origin.set(GOB.pos.x, GOB.pos.y + 0.5, GOB.pos.z); gRay3.direction.copy(gD); for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.rayIntersect(gRay3); if (r && r.distance < 0.55) return true; } return false; }
-  function gobReset() { GOB.angry = false; GOB.atkT = 1.5; GOB.swing = -1; if (typeof gClub !== 'undefined') gClub.visible = false; GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
+  function gobReset() { GOB.angry = false; GOB.atkT = 1.5; GOB.swing = -1; if (typeof gClub !== 'undefined') gClub.visible = false; GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.escJ = false; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
   const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
   const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
@@ -2392,9 +2398,16 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       GOB.stuck = blocked && gV.lengthSq() > 1e-8 ? (GOB.stuck || 0) + dt : 0; if (GOB.flee > 0 && GOB.stuck > 0.3) { GOB.flee = 0; gobPick(); }
       if (!GOB.free && !inOGL(np)) { np.x = GOB.pos.x; np.z = GOB.pos.z; gobPick(); }
       GOB.pos.x = np.x; GOB.pos.z = np.z;
+      { const onG = GOB.vy === 0, nw = performance.now();   // Springen (02.12.): über die Fensterstange beim Ausbruch, wenn er hängen bleibt, und ab und zu einfach so
+        if (onG && nw - (GOB.jT || 0) > 900) {
+          let j = 0;
+          if (GOB.escape && GOB.escape.length === 1 && !GOB.escJ) { j = 5.6; GOB.escJ = true; }
+          else if (GOB.stuck > 0.15 && speed > 0) j = 5.2;
+          else if (speed > 0 && Math.random() < dt * 0.12) j = 4.2;
+          if (j) { GOB.vy = j; GOB.jT = nw; GOB.pos.y += 0.02; if (ok()) { tone(300, 0.08, 0.025, 'triangle'); } } } }
       { const gy = groundAt(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 9.8 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -6) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
         else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
-      const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? 6 + mv * 3 : 0);
+      const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? (6 + mv * 3) * 3 : 0);   /* SD: 3× schnellere Beine */
       const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
       gParts['leg-1'].rotation.x = sw; gParts['leg1'].rotation.x = -sw; gParts['arm-1'].rotation.x = -sw * 0.8; gParts['arm1'].rotation.x = sw * 0.8 - (gobNear && !GOB.angry ? 0.6 : 0) - (GOB.angry ? 0.4 : 0);
       if (GOB.swing >= 0) { GOB.swing += dt; const k = GOB.swing / 0.45; gParts['arm1'].rotation.x = k < 0.5 ? -0.4 - k * 2 * 2.4 : -2.8 + (k - 0.5) * 2 * 2.6;
@@ -2465,7 +2478,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   // Kamera-Erschütterung (Explosion, Sturz, Treffer, harte Landung) + Tempo-Effekt (Sichtfeld weiter, Rand unscharf)
   let trauma = 0; RG.shake = a => { trauma = Math.min(1, trauma + a); };
-  const fov0 = cam.fov; let speedK = 0;
+  const fov0 = cam.fov * (RG.RG_MAP ? 1.2 : 1); cam.fov = fov0; cam.updateProjectionMatrix(); let speedK = 0;   // Vorschau: 20 % mehr Sichtfeld
   function camFxTick(dt) {
     trauma = Math.max(0, trauma - dt * 1.4);
     let sp = 0; if (drv) sp = Math.hypot(drv.vel.x, drv.vel.z); else if (SK.on) sp = Math.abs(SK.v) * 2.2;
@@ -2579,11 +2592,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const ns = x1 - x0 < 0.1, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
       if (ns) {   // Fläche läuft Nord-Süd (Ostseite); von außen gesehen ist links = Süden
         o.push(barNSN(xm, y0, y0 + FR, z0, z1, FD), barNSN(xm, y1 - FR, y1, z0, z1, FD), barNSN(xm, y0, y1, z1 - FR, z1, FD), barNSN(xm, y0, y1, z0, z0 + FR, FD));
-        if (muntins) { const yv = y0 + (y1 - y0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barNSN(xm, yv - 0.022, yv + 0.022, z0, z1, FD), barNSN(xm, y0, y1, zq - 0.022, zq + 0.022, FD)); } }
+        if (muntins) { const yv = y0 + (y1 - y0) * (RG.RG_MAP ? 0.38 : 0.42), zq = z1 - (z1 - z0) * 0.28; o.push(barNSN(xm, yv - 0.022, yv + 0.022, z0, z1, FD), barNSN(xm, y0, y1, zq - 0.022, zq + 0.022, FD)); } }
       else {      // Fläche läuft Ost-West; Südseite von außen: links = Westen, Nordseite von außen: links = Osten
         const south = ym < 0;
         o.push(barN(x0, x0 + FR, z0, z1, FD, ym), barN(x1 - FR, x1, z0, z1, FD, ym), barN(x0, x1, z1 - FR, z1, FD, ym), barN(x0, x1, z0, z0 + FR, FD, ym));
-        if (muntins) { const xv = south ? x0 + (x1 - x0) * 0.42 : x1 - (x1 - x0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barN(xv - 0.022, xv + 0.022, z0, z1, FD, ym), barN(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
+        if (muntins) { const xv = south ? x0 + (x1 - x0) * (RG.RG_MAP ? 0.38 : 0.42) : x1 - (x1 - x0) * (RG.RG_MAP ? 0.38 : 0.42), zq = z1 - (z1 - z0) * 0.28; o.push(barN(xv - 0.022, xv + 0.022, z0, z1, FD, ym), barN(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
       w.userData.bars = o; };
     const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
     for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
@@ -2899,6 +2912,100 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       else RG.player.end.set(p.x, p.y + (HC - 2 * RG.R), p.z); }
     RG.duck = duck;
   }
+
+  /* ---------- 02.12. Vorschau: Testwaffen in der OG-Leerfläche (Pistole, Uzi, Panzerfaust, Portal-Gun) + Schlüssel-Schwert mit 3er-Kombo ---------- */
+  const GUNS = [];
+  if (RG.RG_MAP) {
+    const blk = mat(0x1d1f22, 0.45, 0.6), gry = mat(0x55595e, 0.4, 0.7), olive = mat(0x4b5320, 0.7, 0.1), wood_ = mat(0x6b4423, 0.6), orangeM = mat(0xe8742a, 0.35, 0.3), blueM = mat(0x2a8fe8, 0.35, 0.3), whiteM = mat(0xe9ecef, 0.3, 0.2);
+    const part = (g, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; g.add(o); return o; };
+    const B = (w, h, d) => new T.BoxGeometry(w, h, d), C = (r1, r2, h, n = 14) => new T.CylinderGeometry(r1, r2, h, n);
+    const makePistol = () => { const g = new T.Group(); part(g, B(0.035, 0.035, 0.19), blk, 0, 0.06, -0.02); part(g, B(0.03, 0.1, 0.045), blk, 0, 0, 0.04, -0.25); part(g, B(0.006, 0.03, 0.03), blk, 0, 0.025, 0.0); return g; };
+    const makeUzi = () => { const g = new T.Group(); part(g, B(0.05, 0.07, 0.26), blk, 0, 0.06, -0.03); part(g, C(0.009, 0.009, 0.08), gry, 0, 0.065, -0.2, Math.PI / 2); part(g, B(0.03, 0.17, 0.04), blk, 0, -0.04, 0.0, -0.1); part(g, B(0.028, 0.09, 0.035), blk, 0, 0.0, 0.08, -0.3); return g; };
+    const makeRpg = () => { const g = new T.Group(); part(g, C(0.045, 0.045, 1.0, 16), olive, 0, 0.0, 0, Math.PI / 2); part(g, C(0.06, 0.03, 0.22, 16), olive, 0, 0.0, -0.58, Math.PI / 2);
+      part(g, C(0.075, 0.075, 0.03, 16), blk, 0, 0, 0.5, Math.PI / 2); part(g, B(0.03, 0.12, 0.04), wood_, 0, -0.08, 0.1, -0.2); part(g, B(0.02, 0.05, 0.05), blk, 0, 0.065, -0.1); const war = new T.Group(); war.name = 'war';
+      part(war, C(0.04, 0.04, 0.16, 12), olive, 0, 0, -0.62, Math.PI / 2); part(war, new T.ConeGeometry(0.06, 0.2, 14), olive, 0, 0, -0.8, -Math.PI / 2); g.add(war); return g; };
+    const makePortal = () => { const g = new T.Group(); part(g, B(0.08, 0.1, 0.3), whiteM, 0, 0.05, 0); part(g, C(0.03, 0.05, 0.12, 14), blk, 0, 0.06, -0.2, Math.PI / 2);
+      part(g, new T.SphereGeometry(0.035, 12, 10), new T.MeshBasicMaterial({ color: 0x6fd0ff }), 0, 0.06, -0.27); part(g, B(0.03, 0.12, 0.04), blk, 0, -0.06, 0.05, -0.2); return g; };
+    const flat = f => () => { const g = new T.Group(), m = f(); m.rotation.set(-Math.PI / 2, 0, 0); g.add(m); return g; };   // liegt flach am Boden
+    const gunDef = (id, name, make, x, y, opt) => {
+      const G = addGuitar(Object.assign({ id, name, make: flat(make), gt: 0.03, x, y, z: 4.1, yaw: Math.random() * 6, swing: { pw: 0, reach: 0 }, snd: v => sClack(v), gun: true }, opt));
+      const hold = new T.Group(); hold.position.set(0.17, -0.2, -0.45); cam.add(hold); hold.visible = false;
+      G.h.parent && G.h.parent.remove(G.h); G.h = make(); G.h.visible = false; hold.add(G.h); G.hold = hold; G.rec = 0; G.cool = 0; GUNS.push(G); return G; };
+    const sBang = (v = 1, f = 900) => { if (!ok()) return; burst(0.12, 0.55 * v, 'bandpass', f, 0.9); burst(0.35, 0.25 * v, 'lowpass', 220, 1, 0.01); tone(95, 0.15, 0.08 * v, 'sine'); };
+    const sBoom = (v = 1) => { if (!ok()) return; burst(1.2, 0.8 * v, 'lowpass', 160, 0.7); burst(0.5, 0.5 * v, 'lowpass', 600, 1); burst(0.25, 0.3 * v, 'highpass', 2000, 0.8, 0.02); tone(48, 0.9, 0.12 * v, 'sine'); };
+    const sZap = (hi) => { if (!ok()) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'sine'; o.frequency.setValueAtTime(hi ? 900 : 500, t); o.frequency.exponentialRampToValueAtTime(hi ? 2400 : 1400, t + 0.18); g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g).connect(OUTB()); o.start(t); o.stop(t + 0.3); };
+    const flashM = new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthWrite: false });
+    const muzzle = (G, z) => { const f = new T.Mesh(new T.SphereGeometry(0.03, 8, 6), flashM); f.position.set(0, 0.06, z); G.hold.add(f); setTimeout(() => G.hold.remove(f), 45); };
+    const hitscan = (pw, spread = 0) => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
+      if (spread) d.add(new T.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread)).normalize();
+      const h = cast(o, d, 300); if (!h) return; const pt = o.clone().addScaledVector(d, h.dist);
+      if (h.mesh) impact(h.mesh, d, pw); else { spray(pt, 0xd8cfc0, 6, 1.6, 0.02); if (ok()) burst(0.05, 0.06, 'highpass', 2500, 1); } };
+    const PISTOL = gunDef('pistole', 'Pistole', makePistol, -3.6, 3.2, { fire: G => { hitscan(1.0); sBang(1, 1100); G.rec = 1; muzzle(G, -0.12); } });
+    const UZI = gunDef('uzi', 'Uzi', makeUzi, -4.6, 3.2, { auto: 0.075, fire: G => { hitscan(0.45, 0.04); sBang(0.55, 1500); G.rec = 0.6; muzzle(G, -0.25); } });
+    const rockets = [];
+    const RPG = gunDef('panzerfaust', 'Panzerfaust', makeRpg, -6.0, 3.4, { fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
+      const m = new T.Group(); part(m, C(0.04, 0.04, 0.16, 12), olive, 0, 0, 0, Math.PI / 2); part(m, new T.ConeGeometry(0.06, 0.2, 14), olive, 0, 0, -0.18, -Math.PI / 2);
+      m.position.copy(o).addScaledVector(d, 0.8); m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, -1), d); scene.add(m);
+      rockets.push({ m, o: m.position.clone(), d, s: 0, hit: cast(m.position.clone(), d, 400) }); G.rec = 2; const w = G.h.getObjectByName('war'); if (w) w.visible = false; G.reload = 2.5;
+      if (ok()) { burst(0.6, 0.4, 'lowpass', 400, 0.7); const f = burst(0.5, 0.15, 'bandpass', 700, 0.8); f.frequency.exponentialRampToValueAtTime(2000, ac.currentTime + 0.4); } } });
+    function boom(pt) {
+      sBoom(1); if (RG.shake) RG.shake(Math.max(0.25, 1 - pt.distanceTo(cam.getWorldPosition(new T.Vector3())) / 30));
+      spray(pt, 0xffa53a, 60, 7, 0.07); spray(pt, 0x3a3633, 40, 4, 0.09); spray(pt, 0xffe08a, 30, 9, 0.04);
+      const fl = new T.PointLight(0xffa040, 40, 14, 2); fl.position.copy(pt); scene.add(fl); let k = 1; const fade = () => { k -= 0.08; fl.intensity = 40 * Math.max(0, k); if (k > 0) requestAnimationFrame(fade); else scene.remove(fl); }; fade();
+      for (const c of (RG.car && RG.car.list) || []) { const dd = Math.hypot(c.x - pt.x, c.z - pt.z); if (dd < 5.5 && Math.abs(c.y - pt.y) < 3) { const st = st8(c.name); if (!st.boom) { st.hits += 100; st.boom = true; explode(c.name, new T.Vector3(c.x - pt.x, 2, c.z - pt.z).normalize()); } } }
+      for (const g of hitExtra) if (g.userData.flesh && g.userData.onHit) { const gp = g.getWorldPosition(new T.Vector3()); if (gp.distanceTo(pt) < 4.5) g.userData.onHit({ point: gp, object: g }, gp.clone().sub(pt).setY(0).normalize(), 100); }
+      for (const w of wins) if (w.visible) { const wp = new T.Box3().setFromObject(w).getCenter(new T.Vector3()); if (wp.distanceTo(pt) < 4) hitWindow({ object: w, point: wp, distance: wp.distanceTo(pt) }, 3); }
+      const pp = RG.player.start; if (pp.distanceTo(pt) < 4 && typeof hurt === 'function' && !RG.drive) hurt(Math.round(45 * (1 - pp.distanceTo(pt) / 4)) + 10);
+    }
+    // Portal-Gun: abwechselnd blaues und oranges Portal an Wand/Boden; durchlaufen = rüber zum anderen
+    const portals = [null, null]; let pNext = 0, pCool = 0;
+    const PORTAL = gunDef('portalgun', 'Portal-Gun', makePortal, -7.6, 3.2, { fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3()), h = cast(o, d, 120);
+      sZap(pNext === 1); G.rec = 0.7; if (!h) return; const n = h.n.clone().normalize(), pt = o.clone().addScaledVector(d, h.dist).addScaledVector(n, 0.02);
+      const i = pNext; pNext = 1 - pNext; if (portals[i]) scene.remove(portals[i].m);
+      const m = new T.Mesh(new T.RingGeometry(0.42, 0.55, 40), new T.MeshBasicMaterial({ color: i ? 0xff8a1f : 0x2f9bff, side: T.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
+      const inner = new T.Mesh(new T.CircleGeometry(0.42, 40), new T.MeshBasicMaterial({ color: i ? 0x5a2a05 : 0x06243f, side: T.DoubleSide })); m.add(inner);
+      m.scale.set(1, 1.6, 1); m.position.copy(pt); m.lookAt(pt.clone().add(n)); if (Math.abs(n.y) < 0.7) { m.up.set(0, 1, 0); m.lookAt(pt.clone().add(n)); } scene.add(m); portals[i] = { m, p: pt.clone(), n }; } });
+    function portalTick(dt) {
+      pCool -= dt; if (!portals[0] || !portals[1] || pCool > 0 || RG.drive) return;
+      const pp = RG.player.start, feet = pp.y - RG.R;
+      for (let i = 0; i < 2; i++) { const P = portals[i], Q = portals[1 - i], c = P.p;
+        const near = Math.abs(P.n.y) > 0.7 ? Math.hypot(pp.x - c.x, pp.z - c.z) < 0.55 && Math.abs(feet - c.y) < 0.4 : Math.hypot(pp.x - c.x, pp.z - c.z) < 0.6 && feet > c.y - 1.1 && feet < c.y + 0.3;
+        if (!near) continue;
+        const out = Q.p.clone().addScaledVector(Q.n, 0.75); let fy = Math.abs(Q.n.y) > 0.7 ? out.y : floorAt(out.x, out.y + 0.6, out.z);
+        if (!isFinite(fy)) fy = out.y - 0.6;
+        RG.player.start.set(out.x, fy + RG.R + 0.02, out.z); RG.player.end.set(out.x, fy + RG.H - RG.R + 0.02, out.z); if (RG.vel) RG.vel.set(0, 0, 0);
+        if (Math.abs(Q.n.y) < 0.7) cam.rotation.y = Math.atan2(-Q.n.x, -Q.n.z) + Math.PI;
+        pCool = 1.0; sZap(true); break; }
+    }
+    // Feuern: Klick/F/Knopf „Schlagen“; Uzi feuert, solange gedrückt
+    let gDown = false;
+    RG.gunDown = G => { gDown = true; if (G.reload > 0 || G.cool > 0) return; G.cfg.fire(G); G.cool = G.cfg.auto || 0.18; };
+    const up = () => { gDown = false; };
+    addEventListener('mouseup', e => { if (e.button === 0) up(); }); addEventListener('keyup', e => { if (e.code === 'KeyF') up(); });
+    { const bh = document.getElementById('bHit'); if (bh) bh.addEventListener('touchend', up); }
+    RG.gunHeld = () => { const H = heldG(); return !!(H && H.cfg.gun && RG.active && !RG.drive); };
+    RG.gunTick = dt => {
+      const H = heldG();
+      for (const G of GUNS) { const on = H === G && RG.active && !RG.drive; G.hold.visible = on; G.h.visible = on; G.cool -= dt; if (G.reload > 0) { G.reload -= dt; if (G.reload <= 0) { const w = G.h.getObjectByName('war'); if (w) w.visible = true; } }
+        G.rec = Math.max(0, G.rec - dt * 7); G.hold.position.z = -0.45 + G.rec * 0.04; G.hold.rotation.x = G.rec * 0.15;
+        if (on && gDown && G.cfg.auto && G.cool <= 0) { G.cfg.fire(G); G.cool = G.cfg.auto; } }
+      if (!H || !H.cfg.gun) gDown = false;
+      for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i]; r.s += 45 * dt; const end = r.hit ? r.hit.dist : 400;
+        if (r.s >= end) { const pt = r.o.clone().addScaledVector(r.d, Math.max(0, end - 0.1)); scene.remove(r.m); rockets.splice(i, 1); if (r.hit && r.hit.mesh) impact(r.hit.mesh, r.d, 3); if (r.hit) boom(pt); continue; }
+        r.m.position.copy(r.o).addScaledVector(r.d, r.s); if (Math.random() < 0.6) spray(r.m.position.clone(), 0xbdb6ad, 2, 0.4, 0.04); }
+      portalTick(dt);
+    };
+    // Schlüssel-Schwert: Bart/Griff gold, Klinge (Schaft mit Bart-Zähnen) silber, 1,30 m
+    const makeKey = () => { const g = new T.Group(), gold = mat(0xd4a83a, 0.3, 0.85), silver = mat(0xd9dde2, 0.18, 0.95);
+      const bow = new T.Mesh(new T.TorusGeometry(0.075, 0.024, 12, 28), gold); bow.position.y = 0.1; g.add(bow);
+      part(g, C(0.03, 0.03, 0.06, 16), gold, 0, 0.2, 0); part(g, C(0.042, 0.042, 0.02, 16), gold, 0, 0.24, 0);
+      part(g, C(0.017, 0.017, 1.0, 14), silver, 0, 0.75, 0); part(g, new T.ConeGeometry(0.017, 0.04, 14), silver, 0, 1.27, 0);
+      for (const [y, w] of [[1.06, 0.07], [1.12, 0.045], [1.18, 0.07]]) part(g, B(w, 0.04, 0.012), silver, 0.017 + w / 2, y, 0);
+      part(g, B(0.05, 0.16, 0.012), silver, 0.04, 1.12, 0); return g; };
+    const keyWorld = () => { const g = new T.Group(), k = makeKey(); k.position.y = -0.65; g.add(k); return g; };
+    addGuitar({ id: 'schluesselschwert', name: 'Schlüssel-Schwert', make: keyWorld, gt: 0.03, x: -9.8, y: 2.6, z: 4.1, yaw: 0.8, swing: { pw: 1.5, reach: 2.6 }, combo: true,
+      hold: h => { h.scale.setScalar(0.72); h.position.set(0, 0.65 * 0.72, 0); }, snd: v => sClang() });
+  }
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
       try { for (const o of things) if (cars.includes(o) && (kind(o) === 'body' || kind(o) === 'light')) { prep(o); const sn = snap.find(x => x.o === o); if (sn) { sn.pg = o.geometry.clone(); sn.pm = o.material.clone(); } } } catch (e) { console.warn(e); } try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(res)); })));
@@ -2953,16 +3060,18 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     carTick(dt);
     liveTick(dt, now);
     extraTick(dt);
+    if (RG.gunTick) RG.gunTick(dt);
     if (swing >= 0) {
       swing += dt; const t = swing;
       // realistischer Schwung: über die rechte Schulter ausholen, schnell diagonal durch die Mitte, durchschwingen, zurück
       const ease = (a, b, k, f) => swingPose(a, b, f(Math.max(0, Math.min(1, k))));
-      if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw, HG.cfg.swing.reach, HG.cfg.snd); else strike(); }   // unabhängig von der Bildrate (vorher übersprungen bei Rucklern)
-      if (t < 0.20) ease(SP.rest, SP.wind, t / 0.20, k => 1 - (1 - k) * (1 - k));
-      else if (t < 0.30) ease(SP.wind, SP.hit, (t - 0.20) / 0.10, k => k * k);
-      else if (t < 0.38) ease(SP.hit, SP.follow, (t - 0.30) / 0.08, k => 1 - (1 - k) * (1 - k));
-      else if (t < SW) ease(SP.follow, SP.rest, (t - 0.38) / (SW - 0.38), k => k * k * (3 - 2 * k));
-      else { swingPose(SP.rest, SP.rest, 0); swing = -1; }
+      const CP = comboStep === 1 ? SPL : comboStep === 2 ? SPO : SP;
+      if (!hitDone && t > 0.27) { hitDone = true; const HG = heldG(); if (HG && HG.cfg.swing) strike(HG.cfg.swing.pw * (HG.cfg.combo && comboStep === 2 ? 2 : 1), HG.cfg.swing.reach, HG.cfg.snd); else strike(); }   // unabhängig von der Bildrate (vorher übersprungen bei Rucklern)
+      if (t < 0.20) ease(SP.rest, CP.wind, t / 0.20, k => 1 - (1 - k) * (1 - k));
+      else if (t < 0.30) ease(CP.wind, CP.hit, (t - 0.20) / 0.10, k => k * k);
+      else if (t < 0.38) ease(CP.hit, CP.follow, (t - 0.30) / 0.08, k => 1 - (1 - k) * (1 - k));
+      else if (t < SW) ease(CP.follow, SP.rest, (t - 0.38) / (SW - 0.38), k => k * k * (3 - 2 * k));
+      else { swingPose(SP.rest, SP.rest, 0); swing = -1; comboEnd = performance.now(); }
     } else if (has) hand.position.y = -0.36;
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.life -= dt; const a = q.p.geometry.attributes.position;
