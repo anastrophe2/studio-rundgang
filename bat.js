@@ -190,7 +190,7 @@ export function init(RG) {
       if (wall && wall.distance < h.distance - (cars.includes(h.object) || h.object.userData.hdPart || /^Briefkasten/.test(h.object.name) ? 0.4 : 0.08)) { wallNear = true; continue; }   // Auto: Kollision bleibt an der ursprünglichen Form
       if (!best || h.distance < best.distance) { best = h; bd = d; } }
     if (!best) { if (wallNear) sThud(); return; }
-    impact(best, bd, pw); if (snd) snd(1);
+    impact(best, bd, pw); if (snd && !best.object.userData.flesh) snd(1);   // Goblin: kein Metall-Klong
   }
   function impact(h, d, pw) {          // Treffer an Auto/Einrichtung/Fenster (Keule: pw 1, geworfene Gitarre: je nach Tempo)
     if (h.object.userData.onHit) { h.object.userData.onHit(h, d, pw); return; }   // Dosen u. ä.
@@ -2238,6 +2238,42 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const phone = add(new T.BoxGeometry(0.04, 0.075, 0.008), mat(0x111111, 0.3, 0.4), 0, -0.3, 0.05, gParts['arm1']); phone.rotation.x = -0.6;   // Handy (mit KI-App …)
   }
   const gClub = batWorld(); gClub.scale.setScalar(0.75); gClub.position.set(0, -0.3, 0.05); gClub.rotation.x = -Math.PI / 2 + 0.3; gClub.visible = false; gParts['arm1'].add(gClub);
+  // HD-Goblin (01.12.2026): „Goblin“ von CDmir (OpenGameArt, CC0) mit Skelett + Animationen; nur bei HD-Grafik, sonst der gebaute
+  const GHD = { state: 'none', root: null, mix: null, act: {}, cur: '', hand: null, url: 'https://cdn.jsdelivr.net/gh/anastrophe2/studio-rundgang@5b67385a848e48c01a5632daf6f4621ccfd3b3a2/hd/goblin_hd.glb' };
+  async function gobHdLoad() {
+    if (GHD.state !== 'none') return; GHD.state = 'loading';
+    try {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const gl = await new GLTFLoader().loadAsync(GHD.url), r = gl.scene;
+      r.updateMatrixWorld(true); const bb = new T.Box3().setFromObject(r), sc = 1.0 / Math.max(0.01, bb.max.y - bb.min.y);
+      r.scale.setScalar(sc); r.position.set(-(bb.min.x + bb.max.x) / 2 * sc, -bb.min.y * sc, -(bb.min.z + bb.max.z) / 2 * sc);
+      r.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      const holder = new T.Group(); holder.add(r); holder.visible = false; gob.add(holder); GHD.root = holder; GHD.sc = sc;
+      GHD.mix = new T.AnimationMixer(r);
+      for (const c of gl.animations) GHD.act[c.name.replace(/\..*$/, '')] = GHD.mix.clipAction(c);
+      for (const k of ['Attack', 'Die']) if (GHD.act[k]) { GHD.act[k].setLoop(T.LoopOnce, 1); GHD.act[k].clampWhenFinished = true; }
+      GHD.hand = r.getObjectByName('hand_R');
+      GHD.state = 'ready'; gobHdShow(HD); RG.GHD = GHD;
+    } catch (e) { GHD.state = 'error'; console.warn('Goblin HD', e); }
+  }
+  function gobHdShow(on) {
+    const hd = on && GHD.state === 'ready';
+    if (GHD.root) GHD.root.visible = hd;
+    for (const k in gParts) if (k === 'body' || /^leg|^arm/.test(k)) gParts[k].visible = !hd;
+    if (typeof gClub !== 'undefined' && GHD.hand) {   // Keule wandert in die rechte Hand des HD-Goblins
+      if (hd && gClub.parent !== GHD.hand) { GHD.hand.add(gClub); gClub.scale.setScalar(0.75 / GHD.sc); gClub.position.set(0, 0.6, 0); gClub.rotation.set(0, 0, Math.PI); }
+      else if (!hd && gClub.parent !== gParts['arm1']) { gParts['arm1'].add(gClub); gClub.scale.setScalar(0.75); gClub.position.set(0, -0.3, 0.05); gClub.rotation.set(-Math.PI / 2 + 0.3, 0, 0); }
+    }
+  }
+  function gobHdAnim(dt, mv, dead) {
+    if (GHD.state !== 'ready' || !GHD.root.visible) return false;
+    const want = dead ? 'Die' : GOB.swing >= 0 ? 'Attack' : mv > 2.6 ? 'Run' : mv > 0.2 ? 'Walk' : 'Idle';
+    const a = GHD.act[want] || GHD.act.Idle;
+    if (GHD.cur !== want && a) { const old = GHD.act[GHD.cur]; a.reset().fadeIn(0.18).play(); if (old) old.fadeOut(0.18); GHD.cur = want; }
+    if (want === 'Walk' && a) a.timeScale = Math.max(0.6, Math.min(1.8, mv / 1.3));
+    if (want === 'Run' && a) a.timeScale = Math.max(0.8, Math.min(1.6, mv / 3.5));
+    GHD.mix.update(dt); return true;
+  }
   const gHit = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.0, 10), new T.MeshBasicMaterial({ visible: false })); gHit.position.y = 0.5; gob.add(gHit); hitExtra.push(gHit);
   const gobCap = new (RG.player.constructor)(); gobCap.radius = 0.25;
   const gRay3 = new T.Ray(), gD = new T.Vector3();
@@ -2273,10 +2309,14 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   bGob.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); }, { passive: false });
   bGob.addEventListener('mousedown', e => e.stopPropagation());
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && gobNear && !bGob.hidden && bPick.hidden && bCar.hidden && !(typeof skNear !== 'undefined' && skNear)) gobTalk(); });
+  function sFlesh(v = 1) {   // matschiger Treffer: dumpfer Schlag + nasses Schmatzen + kurzes Knacken
+    burst(0.16, 0.5 * v, 'lowpass', 420, 0.8); burst(0.09, 0.28 * v, 'bandpass', 1100, 3.5, 0.015); burst(0.22, 0.22 * v, 'bandpass', 520, 7, 0.04);
+    burst(0.05, 0.12 * v, 'highpass', 2600, 1.2, 0.01); burst(0.3, 0.12 * v, 'lowpass', 180, 1, 0.06); }
+  gHit.userData.flesh = true;
   gHit.userData.onHit = (h, d, pw) => {
-    if (GOB.dead) { if (ok()) burst(0.1, 0.2, 'lowpass', 300, 1); return; }
+    if (GOB.dead) { if (ok()) sFlesh(0.6); return; }
     GOB.hp -= 6 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);   // wie der X1: ~17 Keulenschläge
-    spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { burst(0.12, 0.35, 'lowpass', 260, 1); }
+    spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { sFlesh(Math.min(1.4, 0.8 + pw * 0.2)); }
     if (RG.shake) RG.shake(0.08);
     if (GOB.hp <= 0) { GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; }
     else if (GOB.hp <= 70) { if (!GOB.angry) { GOB.angry = true; gClub.visible = true; bubble.textContent = 'Jetzt reicht’s!'; GOB.talkT = 1.6; gobVoice(5, 300); } GOB.flee = 0; }
@@ -2331,10 +2371,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         if (k >= 1) { GOB.swing = -1; GOB.hitDone = false; } }
       gParts.body.position.y = 0.42 + Math.abs(Math.sin(GOB.walkPh)) * 0.03 * (mv > 0.2 ? 1 : 0);
       gParts.head.rotation.y = gobNear ? Math.sin(performance.now() / 300) * 0.15 : 0;
-      gob.position.copy(GOB.pos); gob.rotation.set(0, GOB.yaw, 0);
+      gob.position.copy(GOB.pos); gob.rotation.set(0, GOB.yaw, 0); gobHdAnim(dt, mv, false);
     } else {
       GOB.fallK = Math.min(1, GOB.fallK + dt * 2.5); const e = GOB.fallK * GOB.fallK;
-      gob.position.copy(GOB.pos); gob.rotation.set(-e * Math.PI / 2, GOB.fallDir || GOB.yaw, 0, 'YXZ'); gob.position.y = GOB.pos.y + e * 0.08;
+      if (gobHdAnim(dt, 0, true)) { gob.position.copy(GOB.pos); gob.rotation.set(0, GOB.fallDir || GOB.yaw, 0); }   // HD: Sterbe-Animation statt Umkippen
+      else { gob.position.copy(GOB.pos); gob.rotation.set(-e * Math.PI / 2, GOB.fallDir || GOB.yaw, 0, 'YXZ'); gob.position.y = GOB.pos.y + e * 0.08; }
     }
     // Farbblitz bei Treffer
     if (GOB.hurtT > 0) { GOB.hurtT -= dt; gob.scale.set(1 + GOB.hurtT * 0.3, 1 - GOB.hurtT * 0.3, 1 + GOB.hurtT * 0.3); } else gob.scale.set(1, 1, 1);
@@ -2769,7 +2810,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD;
     if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
     try { R0.setPixelRatio(RG.touch ? 1 : HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
-    if (HD) hdCarLoad(); hdCarShow(HD);
+    if (HD) { hdCarLoad(); gobHdLoad(); } hdCarShow(HD); gobHdShow(HD);
     hdLoadUI(true, 0.45); await raf();
     try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {}
     hdLoadUI(true, 0.85); await raf(); await raf();
@@ -2783,7 +2824,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const snd = card.querySelector('#rgSnd'); if (snd && snd.parentNode) snd.parentNode.after(l); else (card.querySelector('#rgSet') || card).appendChild(l); };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
-  if (HD) setTimeout(() => hdCarLoad(), 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
+  if (HD) setTimeout(() => { hdCarLoad(); gobHdLoad(); }, 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
   function hangLamp(LX, LY, tabTop) { const bot = tabTop + 1.5, shH = 0.3;
     const p0 = RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
