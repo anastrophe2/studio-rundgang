@@ -2437,7 +2437,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: RG.RG_MAP ? [3.06, 3.76] : [3.00, 3.82], h: RG.RG_MAP ? 2.09 : undefined, hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
-    { id: 'Haupteingang', axis: 'y', span: [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
+    { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.681, 2.605] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
   const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2) };
   woodify(doorMats.wood);
@@ -2486,11 +2486,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       wins.push(o); snap.push({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: true, au: false }); return o; };
     const X0 = 0.215, X1 = 2.86, P0 = 1.56, P1 = 1.62, DT = 2.30;   // Öffnung, Pfosten zwischen Seitenteil und Tür, Türhöhe
     // feste Teile: Rahmen, Pfosten, Kämpfer, Sockel
-    const fixed = [bar(X0, X0 + 0.07, 0, 2.64), bar(2.80, X1, 0, 2.64), bar(P0, P1, 0, 2.64), bar(P0, X1, DT, DT + 0.08), bar(X0, X1, 2.56, 2.64), bar(X0, P0, 0, 0.18), bar(X0, P0, 1.12, 1.18),
+    const fixed = RG.RG_MAP ? [] : [bar(X0, X0 + 0.07, 0, 2.64), bar(2.80, X1, 0, 2.64), bar(P0, P1, 0, 2.64), bar(P0, X1, DT, DT + 0.08), bar(X0, X1, 2.56, 2.64), bar(X0, P0, 0, 0.18), bar(X0, P0, 1.12, 1.18),
       bar(P0, P1, 2.64, 3.685), bar(X0, X1, 3.62, 3.685)];   // im Rundbogen-Glas: Pfosten weiter hoch, oberer Abschluss
     for (const o of fixed) { o.updateMatrixWorld(true); statics.push(o); }
     // Glasflächen (zerschlagbar wie die anderen Fenster)
-    const panes = [pane(X0 + 0.07, P0, 0.18, 1.12, 'EG-F Eingang Seitenteil unten'), pane(X0 + 0.07, P0, 1.18, 2.56, 'EG-F Eingang Seitenteil oben'), pane(P0, 2.80, DT + 0.08, 2.56, 'EG-F Eingang Oberlicht Tür')];
+    const panes = RG.RG_MAP ? [] : [pane(X0 + 0.07, P0, 0.18, 1.12, 'EG-F Eingang Seitenteil unten'), pane(X0 + 0.07, P0, 1.18, 2.56, 'EG-F Eingang Seitenteil oben'), pane(P0, 2.80, DT + 0.08, 2.56, 'EG-F Eingang Oberlicht Tür')];
     // Dunkelgrüne Rahmen an ALLEN Bestandsfenstern; Sprossen (Kreuz etwas nach oben links versetzt) an Ost- und EG-Südfenstern. Tiefe 9 cm durch die Scheibe -> innen wie außen sichtbar
     const FR = 0.06, FD = 0.09;
     const winBars = (w, muntins) => { const b = new T.Box3().setFromObject(w), x0 = b.min.x, x1 = b.max.x, y0 = -b.max.z, y1 = -b.min.z, z0 = b.min.y, z1 = b.max.y, o = [];
