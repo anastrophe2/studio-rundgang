@@ -578,8 +578,16 @@ export function init(RG) {
   bPick.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); pickUp(); });
   bPick.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); pickUp(); }, { passive: false });
   bPick.addEventListener('mousedown', e => e.stopPropagation());
+  let fltT = 0;
   const gTick = dt => {
     for (const g of GUITARS) if (g.state === 'fly') step(g, dt);
+    fltT += dt;
+    for (const g of GUITARS) if (g.cfg.float) {   // schwebt und dreht sich, Ring am Boden; durchlaufen = einsammeln
+      const on = g.state === 'rest'; if (g.ring) g.ring.visible = on;
+      if (on) { g.w.position.set(g.pos.x, g.pos.y + 0.75 + Math.sin(fltT * 2) * 0.08, g.pos.z); g.w.rotation.set(0.5, fltT * 1.5, 0);
+        const p = RG.player.start, dy = g.pos.y - (p.y - RG.R);
+        if (!heldG() && !RG.drive && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 0.8 && dy > -0.8 && dy < 1.5) { g.near = true; pickUp(); } }
+    }
     const H = heldG();
     bThrow.hidden = !((has || H) && RG.active && RG.touch && !RG.drive);
     { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padY && !tvNear) throwItem(); padY = y; }
@@ -690,7 +698,7 @@ export function init(RG) {
   const ext = (c, n) => c.hx * Math.abs(n.dot(rightOf(c))) + c.hz * Math.abs(n.dot(fwdOf(c)));
 
   // Rampe hinter dem Gebäude (Nordseite, Ostteil): 2 m hoch, 40°, schräg Richtung Westsüdwest über das lange Dach -> mit ca. 72–80 km/h landet man oben
-  const RAMP = { xT: 11.0, yT: 19.4, h: 3.5, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
+  const RAMP = RG.RG_MAP ? { xT: 63.34, yT: 2.0, h: 3.5, w: 4.2, th: 0 } : { xT: 11.0, yT: 19.4, h: 3.5, w: 4.2, th: 2.356 }; RAMP.L = RAMP.h / Math.tan(40 * Math.PI / 180);   // 29.11. abends: hinter dem Gebäude (von vorn verdeckt), Fahrtrichtung Südwest (45°) übers Dach
   RAMP.dx = -Math.sin(RAMP.th); RAMP.dy = Math.cos(RAMP.th);   // Fahrtrichtung in Blender-Koordinaten
   const ramp = (() => {
     const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(RAMP.L, 0); sh.lineTo(RAMP.L, RAMP.h); sh.closePath();
@@ -1729,7 +1737,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     bCans.hidden = !canNear || !bPick.hidden; if (canNear) bCans.innerHTML = 'Dosen aufbauen' + (RG.touch ? '' : '<kbd>T</kbd>');
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
-  addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: -0.4, y: 8.1, z: 0, yaw: 1.3, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
+  addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: RG.RG_MAP ? 13.95 : -0.4, y: RG.RG_MAP ? 5.15 : 8.1, z: 0, yaw: 1.3, float: !!RG.RG_MAP, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
   RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
   const WET = { value: 0 }, TIME = { value: 0 };
@@ -2401,6 +2409,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   const blobGeo = new T.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
   const blobs = [];
   const addBlob = (getPos, sx, sz, getYaw) => { const m = new T.Mesh(blobGeo, blobMat.clone()); m.renderOrder = 2; m.userData.noAO = true; scene.add(m); blobs.push({ m, getPos, sx, sz, getYaw, t: Math.random() * 0.2, fl: 0 }); };
+  for (const g of GUITARS) if (g.cfg.float) { g.ring = new T.Mesh(new T.RingGeometry(0.45, 0.55, 40), new T.MeshBasicMaterial({ color: 0xffc42e, transparent: true, opacity: 0.55, side: T.DoubleSide })); g.ring.rotation.x = -Math.PI / 2; g.ring.position.set(g.pos.x, g.pos.y - g.cfg.gt + 0.01, g.pos.z); scene.add(g.ring); }
   for (const g of GUITARS) addBlob(() => g.state === 'rest' || g.state === 'fly' ? g.w.position : null, g.cfg.isBat || g.cfg.id === 'keule2' ? 0.25 : 0.45, g.cfg.isBat || g.cfg.id === 'keule2' ? 0.9 : 0.9, () => g.w.rotation.z);
   addBlob(() => GOB.pos, 0.75, 0.75);
   addBlob(() => SK.pos, 0.32, 0.9, () => SK.th);
