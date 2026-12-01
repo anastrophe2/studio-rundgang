@@ -1467,7 +1467,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 2.12 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
       if (n.x > 0.7 && bx < -12.6 && bx > -14.2 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
-      float bm = bx < -14.15 ? (bx < -41.56 ? bx + 54.82 : bx + 27.41) : bx;   // Nachbarhäuser: gleiche Betonwände um 27,41 m versetzt
+      float bm = bx;   // Leerhäuser haben eigenes Beton-Material
       if (((bm > -1.135 && bm < -0.845) || (bm > 3.925 && bm < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
     }
   }
@@ -2863,8 +2863,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.hd = { get on() { return HD; }, set: setHD };
   if (HD) setTimeout(() => { hdCarLoad(); gobHdLoad(); }, 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
-  function hangLamp(LX, LY, tabTop) { const bot = tabTop + 1.5, shH = 0.3;
-    const p0 = RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
+  function hangLamp(LX, LY, tabTop, wp) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht)
+    const p0 = wp || RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
     const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 0.8, side: T.BackSide });   // halb so hell (30.11.)
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
@@ -2876,10 +2876,16 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    const lamp = new T.PointLight(0xffd6a0, 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp);   // je Hängelampe 1 Licht (feste Anzahl)
+    if (!wp) { const lamp = new T.PointLight(0xffd6a0, 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
+  if (RG.RG_MAP) {   // Leerhäuser (edit4.py „Leerhaus-Element“): je Raum eine Hängelampe ohne echtes Licht – gleiche Maße wie im Blender-Skript
+    const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -4.61 - 20 - 4.61, LX = [-7.6, (4.20 + 8.13) / 2];
+    const add = (x, y, z) => hangLamp(0, 0, 0, RG.b2tN(x, y, z));
+    for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
+    for (const tx of [-14.54, -14.54 + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
+  }
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
   const inSlab = RG.RG_MAP ? (x, y, m) => (x > 2.66 - m && x < 3.96 + m && y > 3.75 - m && y < 5.78 + m) || (x > -0.88 - m && x < 3.96 + m && y > 0.6 - m && y < 3.79 + m)   // v10: Zwischenboden 2,55
