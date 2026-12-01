@@ -1445,7 +1445,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (((bx > -1.135 && bx < -0.845) || (bx > 3.925 && bx < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
     }
   }
-  float fh = h < 3.0 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z == 0;
+  float fh = h < 3.95 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z == 0;
   if (h > 3.0 && bx > -0.9 && bx < 3.98 && ((bx > 0.3 && bx < 2.8 && by > -2.15 && by < 2.12) || by < -3.49)) skirt = false;   // Luftraum/Treppenauge: keine Sockelleiste
   if (z == 1) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
     float nn = rgN(p * 3.0) * 0.5 + rgN(p * 11.0) * 0.3 + rgN(p * 37.0) * 0.2;
