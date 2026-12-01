@@ -2403,11 +2403,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       { const onG = GOB.vy === 0, nw = performance.now();   // Springen (02.12.): über die Fensterstange beim Ausbruch, wenn er hängen bleibt, und ab und zu einfach so
         if (onG && nw - (GOB.jT || 0) > 900) {
           let j = 0;
-          if (GOB.escape && GOB.escape.length === 1 && !GOB.escJ) { j = 5.6; GOB.escJ = true; }
-          else if (GOB.stuck > 0.15 && speed > 0) j = 5.2;
-          else if (speed > 0 && Math.random() < dt * 0.12) j = 4.2;
+          if (GOB.escape && GOB.escape.length === 1 && !GOB.escJ) { j = 7.2; GOB.escJ = true; }   // aus dem Fenster: hoch genug über die Stange
+          else if (GOB.stuck > 0.4 && speed > 0 && Math.random() < 0.3) j = 3.6;
+          else if (speed > 0 && Math.random() < dt * 0.035) j = 3.2;
           if (j) { GOB.vy = j; GOB.jT = nw; GOB.pos.y += 0.02; if (ok()) { tone(300, 0.08, 0.025, 'triangle'); } } } }
-      { const gy = gobGround(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 9.8 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -6) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
+      { const gy = gobGround(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 17 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -9) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
         else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
       const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? (6 + mv * 3) * 3 : 0);   /* SD: 3× schnellere Beine */
       const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
@@ -2480,7 +2480,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   // Kamera-Erschütterung (Explosion, Sturz, Treffer, harte Landung) + Tempo-Effekt (Sichtfeld weiter, Rand unscharf)
   let trauma = 0; RG.shake = a => { trauma = Math.min(1, trauma + a); };
-  const fov0 = cam.fov * (RG.RG_MAP ? 1.2 : 1); cam.fov = fov0; cam.updateProjectionMatrix(); let speedK = 0;   // Vorschau: 20 % mehr Sichtfeld
+  const fov0 = cam.fov * (RG.RG_MAP ? 1.1 : 1); cam.fov = fov0; cam.updateProjectionMatrix(); let speedK = 0;   // Vorschau: 20 % mehr Sichtfeld
   function camFxTick(dt) {
     trauma = Math.max(0, trauma - dt * 1.4);
     let sp = 0; if (drv) sp = Math.hypot(drv.vel.x, drv.vel.z); else if (SK.on) sp = Math.abs(SK.v) * 2.2;
@@ -2503,7 +2503,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   { const foil = new T.MeshStandardMaterial({ color: 0xa9bab8, roughness: 0.95, emissive: 0x1a2221, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
     if (RG.RG_MAP) for (const [xc, ry] of [[-0.99, Math.PI / 2], [4.07, -Math.PI / 2]]) {   // v10: neue Fenster 0,95 × 0,95 in den Betonwänden (y −3,99…−3,04, z 1,30–2,25)
-      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -3.235, 1.775));   /* 0,50 m Abstand zur Südwand */ g.rotation.y = ry;
+      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -3.515, 1.775));   /* 0,50 m Abstand zur Südwand (−4,49) */ g.rotation.y = ry;
       const pane = new T.Mesh(new T.PlaneGeometry(0.95, 0.95), foil); pane.material.side = T.DoubleSide; g.add(pane);
       for (const sd of [-1, 1]) for (const [w, h, x, y] of [[1.03, 0.04, 0, 0.495], [1.03, 0.04, 0, -0.495], [0.04, 0.95, -0.495, 0], [0.04, 0.95, 0.495, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, sd * 0.11); g.add(f); }
       scene.add(g); }
@@ -2896,7 +2896,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
   if (RG.RG_MAP) {   // Leerhäuser (edit4.py „Leerhaus-Element“): je Raum eine Hängelampe ohne echtes Licht – gleiche Maße wie im Blender-Skript
-    const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -4.61 - 25 - 4.61, LX = [-7.6, (4.20 + 8.13) / 2];
+    const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -5.00 - 25 - 5.00, LX = [-7.6, (4.20 + 8.13) / 2];
     const add = (x, y, z) => hangLamp(0, 0, 0, RG.b2tN(x, y, z));
     for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
     for (const tx of [-14.54, -14.54 + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
@@ -3004,15 +3004,15 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       portalTick(dt);
     };
     // Schlüssel-Schwert: Bart/Griff gold, Klinge (Schaft mit Bart-Zähnen) silber, 1,30 m
-    const makeKey = () => { const g = new T.Group(), gold = mat(0xd4a83a, 0.3, 0.85), silver = mat(0xd9dde2, 0.18, 0.95);
-      const bow = new T.Mesh(new T.TorusGeometry(0.075, 0.024, 12, 28), gold); bow.position.y = 0.1; g.add(bow);
-      part(g, C(0.03, 0.03, 0.06, 16), gold, 0, 0.2, 0); part(g, C(0.042, 0.042, 0.02, 16), gold, 0, 0.24, 0);
-      part(g, C(0.017, 0.017, 1.0, 14), silver, 0, 0.75, 0); part(g, new T.ConeGeometry(0.017, 0.04, 14), silver, 0, 1.27, 0);
-      for (const [y, w] of [[1.06, 0.07], [1.12, 0.045], [1.18, 0.07]]) part(g, B(w, 0.04, 0.012), silver, 0.017 + w / 2, y, 0);
-      part(g, B(0.05, 0.16, 0.012), silver, 0.04, 1.12, 0); return g; };
+    const makeKey = () => { const g = new T.Group(), gold = mat(0xc9a03a, 0.45, 0.7), silver = mat(0xb9bec4, 0.55, 0.6);   // matteres Metall (02.12.)
+      for (const [w, h, x, y] of [[0.40, 0.05, 0, 0.025], [0.40, 0.05, 0, 0.375], [0.05, 0.40, -0.175, 0.2], [0.05, 0.40, 0.175, 0.2]]) part(g, B(w, h, 0.045), gold, x, y, 0);   // Griff: viereckiger Ring 40 cm
+      part(g, B(0.09, 0.06, 0.06), gold, 0, 0.43, 0); part(g, B(0.12, 0.02, 0.07), gold, 0, 0.47, 0);
+      part(g, C(0.025, 0.025, 0.79, 16), silver, 0, 0.875, 0); part(g, new T.ConeGeometry(0.025, 0.03, 16), silver, 0, 1.285, 0);   // Klinge: 5-cm-Stange
+      for (const [y, w] of [[1.06, 0.09], [1.13, 0.06], [1.2, 0.09]]) part(g, B(w, 0.05, 0.02), silver, 0.025 + w / 2, y, 0);
+      part(g, B(0.06, 0.19, 0.02), silver, 0.05, 1.13, 0); return g; };
     const keyWorld = () => { const g = new T.Group(), k = makeKey(); k.position.y = -0.65; g.add(k); return g; };
     addGuitar({ id: 'schluesselschwert', name: 'Schlüssel-Schwert', make: keyWorld, gt: 0.03, x: -9.8, y: 2.6, z: 4.1, yaw: 0.8, swing: { pw: 1.5, reach: 2.6 }, combo: true,
-      hold: h => { h.scale.setScalar(0.72); h.position.set(0, 0.65 * 0.72, 0); }, snd: v => sClang() });
+      hold: h => { h.scale.setScalar(0.72); h.position.set(0, (0.65 - 0.2) * 0.72, 0); }, snd: v => sClang() });   // Hand am Ring
   }
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
   RG.ready = new Promise(res => requestAnimationFrame(() => requestAnimationFrame(async () => { try { for (const m of (typeof mirrors !== 'undefined' ? mirrors : [])) m.visible = true; setTimeout(() => { for (const m of mirrors) m.visible = false; }, 2000); } catch (e) {}
