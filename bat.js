@@ -656,7 +656,7 @@ export function init(RG) {
   { const silver = mat(0xc4c9ce, 0.3, 0.85), dark = mat(0x1d1f22, 0.6, 0.3), post = mat(0x55595e, 0.5, 0.6);
     const add = (geo, m, x, y, z, ry = 0) => { const o = new T.Mesh(geo, m); o.position.copy(RG.b2t(x, y, z)); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; scene.add(o); o.updateMatrixWorld(true); return o; };
     const PY = -5.30;   // 34 cm vor der Fassade
-    WEXTRA.push(add(new T.BoxGeometry(0.06, 1.0, 0.06), post, 0.92, PY + 0.12, 0.5));
+    const postG = mat(0x1f3a2b, 0.5, 0.3); for (const bx of [0.66, 1.18]) WEXTRA.push(add(new T.BoxGeometry(0.05, 1.0, 0.05), postG, bx, PY + 0.08, 0.5));   // je Briefkasten ein Standbein, dunkelgrün
     [0.66, 1.18].forEach((bx, bi) => {   // zerbeulbar wie Kühlschrank/Autos: Teile heißen „Briefkasten_N_k“ -> eine Gruppe
       const nm = 'Briefkasten_' + (bi + 1) + '_', parts_ = [add(new T.BoxGeometry(0.42, 0.44, 0.30), silver.clone(), bx, PY, 1.0 + 0.22),
         add(new T.BoxGeometry(0.44, 0.03, 0.33), silver.clone(), bx, PY - 0.01, 1.455),          // Dach-Kante
@@ -1441,10 +1441,12 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.8 && h > 4.0) z = 1;           // Lounge West
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 2.12 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
-      if (n.x > 0.7 && bx < -12.6) z = 1;                                                        // Westgiebel innen (Aufnahme 1 + OG-Leerfläche)
+      if (n.x > 0.7 && bx < -12.6 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
+      if (((bx > -1.135 && bx < -0.845) || (bx > 3.925 && bx < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
     }
   }
-  float fh = h < 3.0 ? h : h - 4.1; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z != 2;
+  float fh = h < 3.0 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z != 2;
+  if (h > 3.0 && bx > -0.9 && bx < 3.98 && ((bx > 0.3 && bx < 2.8 && by > -2.15 && by < 2.12) || by < -3.49)) skirt = false;   // Luftraum/Treppenauge: keine Sockelleiste
   if (z == 1) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
     float nn = rgN(p * 3.0) * 0.5 + rgN(p * 11.0) * 0.3 + rgN(p * 37.0) * 0.2;
     vec3 c = vec3(0.235) * (0.86 + 0.24 * nn);
@@ -1518,9 +1520,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z;
-  if (n.y < -0.25) {   // Unterseite: lange Bretter Nord-Süd (14 cm), durchgehend
-    float px = bx / 0.14, id = floor(px), u = fract(px), hh = rgH(vec2(id, 7.0));
-    float grain = rgN(vec2(u * 6.0 + hh * 30.0, by * 0.9 + hh * 40.0)) * 0.6 + rgN(vec2(u * 40.0 + hh * 9.0, by * 0.12)) * 0.4;
+  if (n.y < -0.25) {   // Unterseite: lange Bretter Ost-West (14 cm), durchgehend (01.12.)
+    float px = by / 0.14, id = floor(px), u = fract(px), hh = rgH(vec2(id, 7.0));
+    float grain = rgN(vec2(u * 6.0 + hh * 30.0, bx * 0.9 + hh * 40.0)) * 0.6 + rgN(vec2(u * 40.0 + hh * 9.0, bx * 0.12)) * 0.4;
     float v = (0.8 + 0.3 * hh) * (0.86 + 0.26 * grain);
     v *= mix(0.45, 1.0, smoothstep(0.0, 0.035, min(u, 1.0 - u)));   // Fuge
     diffuseColor.rgb *= v;
@@ -2493,15 +2495,17 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const panes = RG.RG_MAP ? [] : [pane(X0 + 0.07, P0, 0.18, 1.12, 'EG-F Eingang Seitenteil unten'), pane(X0 + 0.07, P0, 1.18, 2.56, 'EG-F Eingang Seitenteil oben'), pane(P0, 2.80, DT + 0.08, 2.56, 'EG-F Eingang Oberlicht Tür')];
     // Dunkelgrüne Rahmen an ALLEN Bestandsfenstern; Sprossen (Kreuz etwas nach oben links versetzt) an Ost- und EG-Südfenstern. Tiefe 9 cm durch die Scheibe -> innen wie außen sichtbar
     const FR = 0.06, FD = 0.09;
+    const barN = (x0, x1, z0, z1, d, y) => { const o = new T.Mesh(new T.BoxGeometry(x1 - x0, z1 - z0, d), G); o.position.copy((RG.b2tN || RG.b2t)((x0 + x1) / 2, y, (z0 + z1) / 2)); o.castShadow = true; scene.add(o); return o; };
+    const barNSN = (x, y0, y1, z0, z1, d) => { const o = new T.Mesh(new T.BoxGeometry(d, z1 - z0, y1 - y0), G); o.position.copy((RG.b2tN || RG.b2t)(x, (y0 + y1) / 2, (z0 + z1) / 2)); o.castShadow = true; scene.add(o); return o; };   // Fensterrahmen: Box3 ist schon in neuen Koordinaten
     const winBars = (w, muntins) => { const b = new T.Box3().setFromObject(w), x0 = b.min.x, x1 = b.max.x, y0 = -b.max.z, y1 = -b.min.z, z0 = b.min.y, z1 = b.max.y, o = [];
       const ns = x1 - x0 < 0.1, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
       if (ns) {   // Fläche läuft Nord-Süd (Ostseite); von außen gesehen ist links = Süden
-        o.push(barNS(xm, y0, y0 + FR, z0, z1, FD), barNS(xm, y1 - FR, y1, z0, z1, FD), barNS(xm, y0, y1, z1 - FR, z1, FD), barNS(xm, y0, y1, z0, z0 + FR, FD));
-        if (muntins) { const yv = y0 + (y1 - y0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barNS(xm, yv - 0.022, yv + 0.022, z0, z1, FD), barNS(xm, y0, y1, zq - 0.022, zq + 0.022, FD)); } }
+        o.push(barNSN(xm, y0, y0 + FR, z0, z1, FD), barNSN(xm, y1 - FR, y1, z0, z1, FD), barNSN(xm, y0, y1, z1 - FR, z1, FD), barNSN(xm, y0, y1, z0, z0 + FR, FD));
+        if (muntins) { const yv = y0 + (y1 - y0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barNSN(xm, yv - 0.022, yv + 0.022, z0, z1, FD), barNSN(xm, y0, y1, zq - 0.022, zq + 0.022, FD)); } }
       else {      // Fläche läuft Ost-West; Südseite von außen: links = Westen, Nordseite von außen: links = Osten
         const south = ym < 0;
-        o.push(bar(x0, x0 + FR, z0, z1, FD, ym), bar(x1 - FR, x1, z0, z1, FD, ym), bar(x0, x1, z1 - FR, z1, FD, ym), bar(x0, x1, z0, z0 + FR, FD, ym));
-        if (muntins) { const xv = south ? x0 + (x1 - x0) * 0.42 : x1 - (x1 - x0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(bar(xv - 0.022, xv + 0.022, z0, z1, FD, ym), bar(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
+        o.push(barN(x0, x0 + FR, z0, z1, FD, ym), barN(x1 - FR, x1, z0, z1, FD, ym), barN(x0, x1, z1 - FR, z1, FD, ym), barN(x0, x1, z0, z0 + FR, FD, ym));
+        if (muntins) { const xv = south ? x0 + (x1 - x0) * 0.42 : x1 - (x1 - x0) * 0.42, zq = z1 - (z1 - z0) * 0.28; o.push(barN(xv - 0.022, xv + 0.022, z0, z1, FD, ym), barN(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
       w.userData.bars = o; };
     const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
     for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
