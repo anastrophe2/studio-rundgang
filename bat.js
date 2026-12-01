@@ -2444,10 +2444,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   const colMat = new T.MeshBasicMaterial({ visible: false });
   const DOORS = [];
   for (const D of DOORDEF) {
-    const leaves = [], W = D.span[1] - D.span[0] - 0.02, Hh = D.h || 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
+    let W = D.span[1] - D.span[0] - 0.02; const leaves = [], Hh = D.h || 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
     for (const [a, b, side] of D.walls) {
       const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -0.01 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
       const hp = D.axis === 'x' ? RG.b2t(mid, hs, z0) : RG.b2t(hs, mid, z0);
+      { const ep = D.axis === 'x' ? RG.b2t(mid, D.span[1 - D.hinge], z0) : RG.b2t(D.span[1 - D.hinge], mid, z0); W = hp.distanceTo(new T.Vector3(ep.x, hp.y, ep.z)) - 0.01; }   // Breite aus umgerechneten Ecken (Vorschau v10)
       const piv = new T.Group(); piv.position.copy(hp); scene.add(piv);
       const along = D.axis === 'x' ? new T.Vector3(0, 0, -dirS) : new T.Vector3(dirS, 0, 0);      // Richtung des Blatts (three)
       const leaf = new T.Group(); piv.add(leaf);
