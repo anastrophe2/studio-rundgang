@@ -1182,7 +1182,7 @@ export function init(RG) {
   }
 
   // Highscore-Fernseher in der Lounge (Retro-Look), „Einschalten“ davor
-  const tvObj = true, TVB = { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
+  const tvObj = true, TVB = RG.RG_MAP ? { min: new V3(4.693, 5.03, -0.796), max: new V3(6.573, 6.11, -0.751) } : { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // 02.12.: Vorschau-Modell v10 – TV steht 0,375 m weiter nördlich (vorher Bild hinter der Wand -> nicht einschaltbar)   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
   const tvCv = document.createElement('canvas'); tvCv.width = 320; tvCv.height = 180;
   const tvTex = new T.CanvasTexture(tvCv); tvTex.magFilter = T.NearestFilter; tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
   const tvObjMesh = () => tvAim; let tvAim = null; let tvScr = null, tvOn = false, tvScores = null, tvLight = null, tvPos = null;
@@ -3036,6 +3036,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     // 02.12.: Portal wie im Spiel: Richtung und Tempo werden mitgenommen (vorwärts rein = vorwärts raus, rückwärts rein = mit Blick aufs Portal raus),
     // kein Anhalten, keine Sperrzeit – das Austrittsportal ist nur gesperrt, bis man seinen Bereich verlassen hat (Boden + Decke = endlos fallen)
     let pLock = -1; const pPrev = new T.Vector3(), YAX = new T.Vector3(0, 1, 0);
+    const sPortal = () => { if (!ok()) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();   // Durchgangs-Sound: Zisch + gleitender Ton
+      o.type = 'triangle'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(1300, t + 0.22); o.frequency.exponentialRampToValueAtTime(700, t + 0.38);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42); o.connect(g).connect(OUTB()); o.start(t); o.stop(t + 0.45);
+      const f = burst(0.35, 0.22, 'bandpass', 900, 2.5); if (f && f.frequency) f.frequency.exponentialRampToValueAtTime(3200, t + 0.3); };
     const pWall = P => Math.abs(P.n.y) < 0.7;
     const pNear = (P, pp, feet) => { const c = P.p; return pWall(P) ? Math.hypot(pp.x - c.x, pp.z - c.z) < 0.62 && feet > c.y - 1.1 && feet < c.y + 0.3
       : Math.hypot(pp.x - c.x, pp.z - c.z) < 0.55 && (P.n.y > 0 ? feet - c.y < 0.45 && feet - c.y > -0.6 : (pp.y - RG.R + RG.H) - c.y > -0.45 && (pp.y - RG.R + RG.H) - c.y < 0.6); };
@@ -3057,7 +3061,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         else nf = c.y - RG.H - 0.05;   // aus der Decke: Kopf knapp darunter, Fallen geht weiter
         RG.player.start.set(out.x, nf + RG.R, out.z); RG.player.end.set(out.x, nf + RG.H - RG.R, out.z); if (RG.vel) RG.vel.copy(vin);
         if (yawAdd !== null) cam.rotation.y += yawAdd; else if (yawSet !== null) cam.rotation.y = yawSet;
-        pLock = 1 - i; sZap(true); break; }
+        pLock = 1 - i; sPortal(); break; }
       if (RG.vel) pPrev.copy(RG.vel);
     }
     // Feuern: Klick/F/Knopf „Schlagen“; Uzi feuert, solange gedrückt
