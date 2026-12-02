@@ -1860,6 +1860,21 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const res = 512, rf = new Reflector(g, { textureWidth: res, textureHeight: res, color: 0x7d7f80, multisample: 0, clipBias: 0.003 });
       rf.material.transparent = true; rf.material.depthWrite = false; rf.material.side = T.DoubleSide; rf.material.uniforms.uOp = { value: 0 };   // DoubleSide: Flächen zeigten nach unten -> wurden weggeschnitten (02.12. 22:54)
       rf.material.fragmentShader = rf.material.fragmentShader.replace('uniform vec3 color;', 'uniform vec3 color; uniform float uOp;').replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );', 'gl_FragColor = vec4( blendOverlay( base.rgb, color ), uOp );');
+      {   const m = rf.material;   // 02.12. 22:58: Regentropfen-Ringe + leichtes Wabern/Weichzeichnen statt 1:1-Spiegel
+            m.uniforms.uTm = TIME; m.uniforms.uRain = WET;
+        m.vertexShader = m.vertexShader.replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec2 vWp;').replace('vUv = textureMatrix * vec4( position, 1.0 );', 'vUv = textureMatrix * vec4( position, 1.0 ); vWp = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+        m.fragmentShader = m.fragmentShader.replace('varying vec4 vUv;', `varying vec4 vUv; varying vec2 vWp; uniform float uTm; uniform float uRain;
+      float rfH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float rfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rfH(i), rfH(i + vec2(1, 0)), f.x), mix(rfH(i + vec2(0, 1)), rfH(i + vec2(1, 1)), f.x), f.y); }`)
+          .replace('vec4 base = texture2DProj( tDiffuse, vUv );', `vec2 off = vec2(0.0);
+        for (int i = 0; i < 2; i++) { float sc = i == 0 ? 0.45 : 0.31; vec2 g = vWp / sc + float(i) * 7.3, id = floor(g);
+          for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) { vec2 c = id + vec2(float(dx), float(dy)); float h = rfH(c + float(i) * 3.1);
+            vec2 ctr = c + vec2(rfH(c + 1.7), rfH(c + 5.3)); float t = fract(uTm * (0.55 + 0.3 * h) + h); vec2 d = g - ctr; float L = length(d), r = t * 1.1;
+            float w = (1.0 - t) * smoothstep(0.18, 0.0, abs(L - r)); off += (L > 0.001 ? d / L : vec2(0.0)) * sin((L - r) * 40.0) * w; } }
+        off *= 0.014 * clamp(uRain, 0.0, 1.0);
+        off += vec2(rfN(vWp * 3.0 + uTm * 0.3) - 0.5, rfN(vWp * 3.0 + 9.0 - uTm * 0.25) - 0.5) * 0.008;
+        vec4 q = vUv; q.xy += off * q.w; vec2 bl = vec2(0.005) * q.w;
+        vec4 base = (texture2DProj(tDiffuse, q) * 2.0 + texture2DProj(tDiffuse, q + vec4(bl.x, 0.0, 0.0, 0.0)) + texture2DProj(tDiffuse, q - vec4(bl.x, 0.0, 0.0, 0.0)) + texture2DProj(tDiffuse, q + vec4(0.0, bl.y, 0.0, 0.0)) + texture2DProj(tDiffuse, q - vec4(0.0, bl.y, 0.0, 0.0))) / 6.0;`); }
       rf.rotation.x = -Math.PI / 2; rf.position.set(0, y0 + 0.008, 0); rf.renderOrder = 2; rf.userData.noAO = true; rf.visible = false; scene.add(rf);
       setInterval(() => { const k = WET.value, cp = cam.position; rf.material.uniforms.uOp.value = Math.min(0.9, k * 1.2); rf.visible = HD && RG.active && k > 0.08 && cp.y < 3.6 && -cp.z < -4.7; }, 300);   // echtes Spiegelbild nur mit HD-Grafik (wie die Badspiegel)
     }).catch(() => {});
