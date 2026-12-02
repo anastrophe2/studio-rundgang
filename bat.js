@@ -1397,29 +1397,36 @@ export function init(RG) {
       x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(x0, y0 + bh - 5, bw, 5);         // Kante unten dunkel
     }
   });
-  // Kopfsteinpflaster („Hubbelstraße“): unregelmäßige, gewölbte Natursteine beige bis grau, ca. 10–13 cm, Kachel 1 × 1 m
+  // Kopfsteinpflaster („Hubbelstraße“): unregelmäßig eckige Natursteine (Voronoi aus versetztem Raster, 4–6 Ecken, leicht gefaste Kanten), beige bis grau, ca. 11–14 cm, Kachel 1 × 1 m (02.12.: eckig statt rund)
   const paveTex = canvasTex(1024, 1024, (x, W, H) => {
-    x.fillStyle = '#8c8475'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#7a7366'; x.fillRect(0, 0, W, H);
     for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,36,30' : '150,140,120'},${rnd(0.1, 0.3)})`; x.fillRect(rnd(0, W), rnd(0, H), rnd(1, 3), rnd(1, 3)); }   // Fugensand
-    const rows = 7, cols = 7, ch = H / rows, cw = W / cols;
-    const stone = (cx, cy, rx, ry, rot, col) => {
+    const rows = 8, cols = 8, ch = H / rows, cw = W / cols, pts = [];
+    for (let r = 0; r < rows; r++) { const off = rnd(0, cw); for (let k = 0; k < cols; k++) pts.push([k * cw + off + rnd(-0.2, 0.2) * cw, (r + 0.5) * ch + rnd(-0.2, 0.2) * ch]); }   // Reihen mit zufälligem Versatz, Steine leicht verrückt
+    const nb = []; for (const p of pts) for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) nb.push([p[0] + ox, p[1] + oy]);   // Nachbarn inkl. Kachel-Wiederholung (nahtlos)
+    const clip = (poly, nx, ny, d) => { const out = []; for (let i = 0; i < poly.length; i++) { const A = poly[i], B = poly[(i + 1) % poly.length], da = A[0] * nx + A[1] * ny - d, db = B[0] * nx + B[1] * ny - d; if (da <= 0) out.push(A); if (da * db < 0) { const t = da / (da - db); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } return out; };
+    for (const p of pts) {
+      let poly = [[p[0] - cw * 2, p[1] - ch * 2], [p[0] + cw * 2, p[1] - ch * 2], [p[0] + cw * 2, p[1] + ch * 2], [p[0] - cw * 2, p[1] + ch * 2]];
+      const gap = rnd(4, 7);   // halbe Fugenbreite in px (1 px ≈ 1 mm)
+      for (const q of nb) { const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy); if (L < 1 || L > cw * 2.6) continue; const nx = dx / L, ny = dy / L; poly = clip(poly, nx, ny, (p[0] + q[0]) / 2 * nx + (p[1] + q[1]) / 2 * ny - gap); }
+      if (poly.length < 3) continue;
+      const col = shade(['#a89c86', '#968f83', '#b5a991', '#8a857c', '#9f9580', '#7f7a72', '#b0a48c'][Math.floor(Math.random() * 7)], rnd(-0.05, 0.03));
+      const c = new T.Color(col), hi = '#' + c.clone().offsetHSL(0, 0, 0.07).getHexString(), lo = '#' + c.clone().offsetHSL(0, 0, -0.09).getHexString();
+      const rad = rnd(3, 7), spots = []; for (let k = 0; k < 16; k++) spots.push([rnd(-0.6, 0.6) * cw, rnd(-0.6, 0.6) * ch, rnd(1, 4), rnd(1, 3), Math.random() < 0.5, rnd(0.04, 0.1)]);
       for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) {
-        const X = cx + ox, Y = cy + oy; if (X < -rx * 2 || X > W + rx * 2 || Y < -ry * 2 || Y > H + ry * 2) continue;
-        x.save(); x.translate(X, Y); x.rotate(rot); x.beginPath();
-        const n = 9; for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, rr = 1 + Math.sin(a * 3 + cx) * 0.06 + Math.cos(a * 2 + cy) * 0.05; const px = Math.cos(a) * rx * rr, py = Math.sin(a) * ry * rr; k ? x.lineTo(px, py) : x.moveTo(px, py); }
+        const X = p[0] + ox, Y = p[1] + oy; if (X < -cw * 1.5 || X > W + cw * 1.5 || Y < -ch * 1.5 || Y > H + ch * 1.5) continue;
+        x.save(); x.translate(ox, oy); x.beginPath();
+        const n = poly.length, mid = (A, B) => [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], m0 = mid(poly[n - 1], poly[0]); x.moveTo(m0[0], m0[1]);
+        for (let i = 0; i < n; i++) { const P = poly[i], Q = mid(P, poly[(i + 1) % n]); x.arcTo(P[0], P[1], Q[0], Q[1], rad); }   // Ecken leicht gefast/abgerundet
         x.closePath();
-        const g = x.createRadialGradient(-rx * 0.3, -ry * 0.35, 1, 0, 0, Math.max(rx, ry) * 1.1);
-        const c = new T.Color(col); const hi = c.clone().offsetHSL(0, 0, 0.07), lo = c.clone().offsetHSL(0, 0, -0.08);
-        g.addColorStop(0, '#' + hi.getHexString()); g.addColorStop(0.55, col); g.addColorStop(1, '#' + lo.getHexString());
-        x.fillStyle = g; x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(40,35,28,.22)'; x.stroke();
-        for (let k = 0; k < 14; k++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '30,28,25' : '255,250,240'},${rnd(0.04, 0.1)})`; x.fillRect(rnd(-rx * 0.7, rx * 0.6), rnd(-ry * 0.7, ry * 0.6), rnd(1, 4), rnd(1, 3)); }
+        const g = x.createLinearGradient(p[0] - cw * 0.45, p[1] - ch * 0.45, p[0] + cw * 0.45, p[1] + ch * 0.45);
+        g.addColorStop(0, hi); g.addColorStop(0.5, col); g.addColorStop(1, lo);
+        x.fillStyle = g; x.fill(); x.clip();
+        x.lineWidth = 9; x.strokeStyle = 'rgba(30,26,20,.22)'; x.stroke();   // Kante innen dunkler -> leichte Wölbung (Hubbel-Normalen)
+        x.lineWidth = 3; x.strokeStyle = 'rgba(25,22,18,.25)'; x.stroke();
+        for (const s of spots) { x.fillStyle = `rgba(${s[4] ? '30,28,25' : '255,250,240'},${s[5]})`; x.fillRect(p[0] + s[0], p[1] + s[1], s[2], s[3]); }
         x.restore();
       }
-    };
-    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
-      const cx = (k + 0.5 + (r % 2) * 0.5) * cw + rnd(-cw * 0.08, cw * 0.08), cy = (r + 0.5) * ch + rnd(-ch * 0.08, ch * 0.08);
-      const col = shade(['#a89c86', '#968f83', '#b5a991', '#8a857c', '#9f9580', '#7f7a72', '#b0a48c'][Math.floor(Math.random() * 7)], rnd(-0.05, 0.03));
-      stone(cx, cy, cw * rnd(0.44, 0.5), ch * rnd(0.43, 0.49), rnd(-0.4, 0.4), col);
     }
   });
   // Parkett (Dielen 14 cm × 1,2 m, versetzt), Kachel 1,2 × 0,84 m
