@@ -681,7 +681,22 @@ export function init(RG) {
     });
     // Steine (Ø ca. 70 cm) zwischen den Parkplätzen, ca. 6 m vor der Fassade
     const stoneM = new T.MeshStandardMaterial({ color: 0x8b8781, roughness: 0.92 });
+    const stoneV = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.0 });
+    const hsh = (a, b, c) => { const t = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return t - Math.floor(t); };
     [[0.25, -10.95, 0.9], [1.55, -11.05, 1.7], [2.85, -10.9, 2.4]].forEach(([x, y, seed], i) => {
+      if (RG.RG_MAP) {   // 02.12.: kantiger Findling mit hellen/dunklen Stellen (Vertexfarben), facettiert
+        let g = new T.IcosahedronGeometry(0.36, 2); const p = g.attributes.position, v = new T.Vector3();
+        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, 0.24 + 0.08 * hsh(seed, c, 4)]); }
+        for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 11 + seed) * Math.cos(v.z * 9 + seed * 2) + 0.06 * Math.sin(v.y * 17 + seed * 3));
+          for (const [d, o] of cuts) { const t = v.dot(d); if (t > o) v.addScaledVector(d, o - t); }   // abgeschlagene Flächen -> Kanten
+          v.y *= 0.8; p.setXYZ(k, v.x, v.y, v.z); }
+        g = g.toNonIndexed(); g.computeVertexNormals();
+        const q = g.attributes.position, col = new Float32Array(q.count * 3), base = new T.Color().setHSL(0.08 + 0.03 * hsh(seed, 9, 9), 0.07 + 0.05 * hsh(seed, 8, 8), 0.36), c = new T.Color();
+        for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k); const n1 = 0.5 + 0.5 * Math.sin(v.x * 6.1 + seed * 3) * Math.sin(v.y * 7.3 + seed) * Math.sin(v.z * 5.7 + seed * 2);
+          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.12 ? 0.75 : 1;
+          c.copy(base).offsetHSL(0, 0, (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.1); c.multiplyScalar(dark * (0.85 + 0.3 * n1)); c.convertSRGBToLinear(); col.set([c.r, c.g, c.b], k * 3); }
+        g.setAttribute('color', new T.BufferAttribute(col, 3));
+        const o = add(g, stoneV, x, y, 0.18, seed); WEXTRA.push(o); return; }
       const g = new T.IcosahedronGeometry(0.36, 3), p = g.attributes.position, v = new T.Vector3(), nr = new Float32Array(p.count * 3);
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + 0.13 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7 + seed * 2) + 0.07 * Math.sin(v.z * 13 + seed * 3); v.multiplyScalar(n); v.y *= 0.78; p.setXYZ(k, v.x, v.y, v.z); const q = new T.Vector3(v.x, v.y / 0.6, v.z).normalize(); nr.set([q.x, q.y, q.z], k * 3); }
       g.setAttribute('normal', new T.BufferAttribute(nr, 3));   // weiche Normalen (rund statt facettiert)
@@ -1246,6 +1261,18 @@ export function init(RG) {
     const glassOn = new T.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb45a, emissiveIntensity: 2.2, roughness: 0.3 });
     for (const bx of [-0.35, 3.43]) {          // Eingang (Rundbogen) x 0,22–2,86, Fassade y −4,96
       const g = new T.Group(), add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+      if (RG.RG_MAP) {   // 02.12. wie auf dem Foto: Wandscheibe, Schwanenhals-Arm, runder flacher Schirm (grau), Birne darunter
+        const gm = mat(0x4a4f55, 0.45, 0.6);
+        add(new T.CylinderGeometry(0.075, 0.075, 0.03, 24), gm, 0, 0, 0.015).rotation.x = Math.PI / 2;
+        const curve = new T.CubicBezierCurve3(new T.Vector3(0, 0, 0.02), new T.Vector3(0, 0.42, 0.02), new T.Vector3(0, 0.46, 0.42), new T.Vector3(0, 0.2, 0.42));
+        g.add(new T.Mesh(new T.TubeGeometry(curve, 24, 0.016, 10, false), gm));
+        const prof = [new T.Vector2(0.035, 0.2), new T.Vector2(0.05, 0.17), new T.Vector2(0.09, 0.12), new T.Vector2(0.17, 0.07), new T.Vector2(0.215, 0.035), new T.Vector2(0.225, 0.02)];
+        const sh = add(new T.LatheGeometry(prof, 32), new T.MeshStandardMaterial({ color: 0x4a4f55, roughness: 0.4, metalness: 0.6, side: T.DoubleSide }), 0, 0, 0.42);
+        const glass = add(new T.SphereGeometry(0.05, 16, 12), glassOff, 0, 0.06, 0.42);
+        g.position.copy(RG.b2t(bx, -4.96, 3.45)); scene.add(g);
+        const Lp = new T.PointLight(0xffc887, 0, 11, 2); Lp.position.copy(RG.b2t(bx, -4.96 - 0.42, 3.4)); scene.add(Lp);
+        lanterns.push({ glass, L: Lp, on: null }); continue;
+      }
       add(new T.BoxGeometry(0.14, 0.22, 0.03), blk, 0, 0.05, 0.015);                    // Wandplatte
       add(new T.BoxGeometry(0.03, 0.03, 0.26), blk, 0, 0.1, 0.13);                      // Arm
       add(new T.BoxGeometry(0.2, 0.025, 0.2), blk, 0, -0.2, 0.33);                      // Boden
@@ -1472,7 +1499,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
       if (n.x > 0.7 && bx < -12.6 && bx > -14.2 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
       float bm = bx;   // Leerhäuser haben eigenes Beton-Material
-      if (((bm > -1.135 && bm < -0.845) || (bm > 3.925 && bm < 4.215)) && by > -4.5 && by < 5.78) z = 1;   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
+      if (((bm > -1.135 && bm < -0.845) || (bm > 3.925 && bm < 4.215)) && by > -4.5 && by < 5.78) z = 1;
+      if (bm > 3.925 && bm < 3.96 && by > 0.6 && by < 2.0 && h < 2.6) z = 0;   // Abstell-Kabuff: Betonwand innen weiß gestrichen   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
     }
   }
   float fh = h < 3.95 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z == 0;
@@ -1762,16 +1790,22 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: RG.RG_MAP ? 13.95 : -0.4, y: RG.RG_MAP ? 5.15 : 8.1, z: 0, yaw: 1.3, float: !!RG.RG_MAP, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
   RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
-  const WET = { value: 0 }, TIME = { value: 0 };
+  const WET = { value: 0 }, TIME = { value: 0 }; RG.WET = WET;
   /* ---------- Rasen hinter dem Gebäude (Nordseite), sonst Pflaster ---------- */
   const NWALL = (() => { const o = RG.b2t(-0.4, 14, 1), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(0, 0, 1))); return r ? 14 - r.distance : 6.0; })();
-  each(/^Asphalt/, m => {
+  const DRY = { value: 0 };
+  each(/^(Asphalt|Pflaster innen)/, m => {   // Pflaster innen (Treppenhaus/Nische): gleicher Look, wird aber nicht nass
     m.color = new T.Color(0xffffff); m.roughness = 0.9;
     m.onBeforeCompile = sh => {
-      sh.uniforms.tTri = { value: paveTex }; sh.uniforms.uNW = { value: NWALL }; sh.uniforms.uWet = WET;
+      sh.uniforms.tTri = { value: paveTex }; sh.uniforms.uNW = { value: NWALL }; sh.uniforms.uWet = RG.RG_MAP && /innen/.test(m.name) ? DRY : WET;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tTri; uniform float uNW; uniform float uWet; varying vec3 vTriP;' + GL_NOISE)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{ vec2 wq = vec2(vTriP.x, -vTriP.z); float pud = smoothstep(0.62, 0.75, rgN(wq * 0.35)); roughnessFactor = mix(roughnessFactor, mix(0.35, 0.04, pud), uWet); }')
+        .replace('#include <roughnessmap_fragment>', RG.RG_MAP ? '#include <roughnessmap_fragment>\n{ vec2 wq = vec2(vTriP.x, -vTriP.z); float hb = dot(texture2D(tTri, wq).rgb, vec3(0.333)); roughnessFactor = mix(roughnessFactor, mix(0.62, 0.38, hb), uWet); }'   /* nass: nur leichter Glanz auf den Steinkuppen, Pfützen sind eigene Flächen */
+          : '#include <roughnessmap_fragment>\n{ vec2 wq = vec2(vTriP.x, -vTriP.z); float pud = smoothstep(0.62, 0.75, rgN(wq * 0.35)); roughnessFactor = mix(roughnessFactor, mix(0.35, 0.04, pud), uWet); }')
+        .replace('#include <normal_fragment_maps>', RG.RG_MAP ? `#include <normal_fragment_maps>
+{ vec2 bq = vec2(vTriP.x, -vTriP.z); if (bq.y <= uNW + 0.02) {   // Hubbel: Höhe aus der Pflaster-Helligkeit -> gebrochene Lichtkanten/Spiegelungen
+  float e = 0.012, h0 = dot(texture2D(tTri, bq).rgb, vec3(0.333)), hx = dot(texture2D(tTri, bq + vec2(e, 0.0)).rgb, vec3(0.333)), hy = dot(texture2D(tTri, bq + vec2(0.0, e)).rgb, vec3(0.333));
+  vec3 nw = normalize(vec3(-(hx - h0) * 2.2, 1.0, (hy - h0) * 2.2)); normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz); } }` : '#include <normal_fragment_maps>')
         .replace('#include <map_fragment>', `#include <map_fragment>
 { vec2 bp = vec2(vTriP.x, -vTriP.z);
   if (bp.y > uNW + 0.02) {   // Rasen
@@ -1784,8 +1818,20 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   diffuseColor.rgb *= mix(1.0, 0.62, uWet);
 }`);
     };
-    m.customProgramCacheKey = () => 'ground2'; m.needsUpdate = true;
+    m.customProgramCacheKey = () => RG.RG_MAP ? 'ground3' : 'ground2'; m.needsUpdate = true;
   });
+  if (RG.RG_MAP) {   // 02.12.: Pfützen bei Regen – nur die sind spiegelglatt (SSR nur auf ihnen), der Rest bleibt diffus
+    const pm = new T.MeshStandardMaterial({ color: 0x0b0e11, roughness: 0.02, metalness: 0.0, side: T.DoubleSide, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const PUD = [[-6, -8, 1.2], [4.5, -14, 1.8], [-12, -12, 1.0], [9, -9.5, 0.9], [14, -17, 1.6], [-3, -19, 2.2], [-18, -7.5, 1.1], [20, -8, 1.3], [0.5, -24, 1.4], [-25, -15, 1.7], [26, -14, 1.2], [7, -21, 1.0], [-9, -25, 1.3], [-0.8, -7.0, 0.7], [11, -27, 1.5], [-30, -9, 1.2]];
+    const puds = [];
+    PUD.forEach(([x, y, r], i) => { const N = 30, pos = [0, 0, 0], idx = [];
+      for (let k = 0; k <= N; k++) { const a = k / N * Math.PI * 2, rr = r * (1 + 0.22 * Math.sin(3 * a + i * 1.7) + 0.12 * Math.sin(5 * a + i * 2.9) + 0.07 * Math.sin(9 * a + i)); pos.push(Math.cos(a) * rr * 1.25, 0, Math.sin(a) * rr); if (k) idx.push(0, k, k + 1); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const nrm = g.attributes.normal; for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
+      const w = RG.b2tN(x, y, 0), hit = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(w.x, 3, w.z), new T.Vector3(0, -1, 0)));
+      const m = new T.Mesh(g, pm); m.position.set(w.x, (hit ? 3 - hit.distance : 0) + 0.006, w.z); m.rotation.y = i * 0.9; m.userData.puddle = true; m.userData.noAO = true; m.visible = false; m.receiveShadow = true; scene.add(m); puds.push(m); });
+    setInterval(() => { const k = WET.value; pm.opacity = Math.min(0.78, k * 1.1); for (const m of puds) m.visible = k > 0.03; }, 400);
+  }
   /* ---------- Geister-Skateboard hinter dem Haus: fahren, Ollie, Kickflip, 360 Shove-it, Grinden ---------- */
   const SKH = RG.b2t(-4.0, 2.4, 4.1); SKH.y = groundAt(SKH.x, SKH.z, 4.5);   // Skateboard in der geheimen OG-Fläche
   const skB = new T.Group(), skDeck = new T.Group(); skB.add(skDeck); scene.add(skB);
@@ -2032,7 +2078,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const R = RG.renderer, w = innerWidth, h = innerHeight, comp = new E.EffectComposer(R); comp.setPixelRatio(Math.min(1.5, R.getPixelRatio())); comp.setSize(w, h);
     const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
     ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-    const wetSel = []; scene.traverse(o => { if (o.isMesh && o.material && /^Asphalt/.test(o.material.name || '')) wetSel.push(o); });
+    const wetSel = []; scene.traverse(o => { if (o.isMesh && o.material && (RG.RG_MAP ? o.userData.puddle : /^Asphalt/.test(o.material.name || ''))) wetSel.push(o); });   // Vorschau: nur die Pfützen spiegeln glatt
     const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = 10; ssr.thickness = 0.03; ssr.opacity = 0.55; ssr.blur = true; ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
     const rb = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uS: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
@@ -2122,7 +2168,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     if (probeEnv) probeEnv.dispose(); probeEnv = pmrem.fromCubemap(cubeRT.texture); scene.environment = probeEnv.texture;
   }
   // Glas: dünner, spiegelt stärker im flachen Winkel (Fresnel kommt aus dem Material)
-  each(/^Glas$/, m => { m.transparent = true; m.opacity = Math.min(m.opacity, 0.22); m.depthWrite = false; m.envMapIntensity = 1.6; m.roughness = 0.02; m.metalness = 0.0; });
+  each(/^Glas( innen)?$/, m => { m.transparent = true; m.opacity = Math.min(m.opacity, 0.22); m.depthWrite = false; m.envMapIntensity = 1.6; m.roughness = 0.02; m.metalness = 0.0; });
   // Kamera: leichtes Kopfwippen beim Gehen (nur beim Zeichnen versetzt)
   let bobPh = 0, bobK = 0; const bobV = new T.Vector3();
   function bobTick(dt) {
@@ -2541,9 +2587,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   for (const D of DOORDEF) {
     let W = D.span[1] - D.span[0] - 0.02; const leaves = [], Hh = D.h || 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
     for (const [a, b, side] of D.walls) {
-      const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -0.01 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
+      const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -1 : 1) * (RG.RG_MAP ? 0.003 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
       const hp = D.axis === 'x' ? RG.b2t(mid, hs, z0) : RG.b2t(hs, mid, z0);
-      { const ep = D.axis === 'x' ? RG.b2t(mid, D.span[1 - D.hinge], z0) : RG.b2t(D.span[1 - D.hinge], mid, z0); W = hp.distanceTo(new T.Vector3(ep.x, hp.y, ep.z)) - 0.01; }   // Breite aus umgerechneten Ecken (Vorschau v10)
+      { const ep = D.axis === 'x' ? RG.b2t(mid, D.span[1 - D.hinge], z0) : RG.b2t(D.span[1 - D.hinge], mid, z0); W = hp.distanceTo(new T.Vector3(ep.x, hp.y, ep.z)) - 0.003; }   /* 02.12.: Spalt zur Zarge kleiner */   // Breite aus umgerechneten Ecken (Vorschau v10)
       const piv = new T.Group(); piv.position.copy(hp); scene.add(piv);
       const along = D.axis === 'x' ? new T.Vector3(0, 0, -dirS) : new T.Vector3(dirS, 0, 0);      // Richtung des Blatts (three)
       const leaf = new T.Group(); piv.add(leaf);
@@ -2881,11 +2927,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   function hangLamp(LX, LY, tabTop, wp) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht)
     const p0 = wp || RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
-    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: 0.8, side: T.BackSide });   // halb so hell (30.11.)
+    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.35 : 0.8, side: T.BackSide });   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
     const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088 * K, 0.418 * K, shH * K, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
     const capM = new T.Mesh(new T.CylinderGeometry(0.06 * K, 0.09 * K, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
-    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
+    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: RG.RG_MAP ? 0x6b6457 : 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
     const iron = new T.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.55, metalness: 0.8 }), linkL = 0.05, nL = Math.max(1, Math.floor((ceil - bot - shH - 0.06) / linkL));
     const chain = new T.InstancedMesh(new T.TorusGeometry(0.014, 0.0035, 6, 10), iron, nL), mm = new T.Matrix4(), q = new T.Quaternion();
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
