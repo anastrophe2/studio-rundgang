@@ -694,18 +694,18 @@ export function init(RG) {
     const hsh = (a, b, c) => { const t = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return t - Math.floor(t); };
     (RG.RG_MAP ? [[-0.05, -10.95, 0.9], [1.55, -11.05, 1.7], [3.15, -10.9, 2.4]] : [[0.25, -10.95, 0.9], [1.55, -11.05, 1.7], [2.85, -10.9, 2.4]]).forEach(([x, y, seed], i) => {
       if (RG.RG_MAP) {   // 02.12.: kantiger Findling mit hellen/dunklen Stellen (Vertexfarben), facettiert
-        let g = new T.IcosahedronGeometry(0.36 * 1.8, 2); const p = g.attributes.position, v = new T.Vector3();   // 02.12.: 23:18 +20 %, 23:27 nochmal +50 % -> 1,8 ×
-        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, (0.24 + 0.08 * hsh(seed, c, 4)) * 1.8]); }
+        let g = new T.IcosahedronGeometry(0.36 * 1.44, 2); const p = g.attributes.position, v = new T.Vector3();   // 02.12.: 23:18 +20 %, 23:27 nochmal +50 % -> 1,8 ×
+        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, (0.24 + 0.08 * hsh(seed, c, 4)) * 1.44]); }
         for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 11 + seed) * Math.cos(v.z * 9 + seed * 2) + 0.06 * Math.sin(v.y * 17 + seed * 3));
           for (const [d, o] of cuts) { const t = v.dot(d); if (t > o) v.addScaledVector(d, o - t); }   // abgeschlagene Flächen -> Kanten
           v.y *= 0.8; p.setXYZ(k, v.x, v.y, v.z); }
         g = g.toNonIndexed(); g.computeVertexNormals();
         const q = g.attributes.position, col = new Float32Array(q.count * 3), base = new T.Color().setHSL(0.08 + 0.03 * hsh(seed, 9, 9), 0.07 + 0.05 * hsh(seed, 8, 8), 0.36), c = new T.Color();
         for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k); const n1 = 0.5 + 0.5 * Math.sin(v.x * 6.1 + seed * 3) * Math.sin(v.y * 7.3 + seed) * Math.sin(v.z * 5.7 + seed * 2);
-          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.21 ? 0.75 : 1;
+          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.17 ? 0.75 : 1;
           c.copy(base).offsetHSL(0, 0, (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.1); c.multiplyScalar(dark * (0.85 + 0.3 * n1)); c.convertSRGBToLinear(); col.set([c.r, c.g, c.b], k * 3); }
         g.setAttribute('color', new T.BufferAttribute(col, 3));
-        const o = add(g, stoneV, x, y, 0.324, seed); WEXTRA.push(o); return; }
+        const o = add(g, stoneV, x, y, 0.259, seed); WEXTRA.push(o); return; }
       const g = new T.IcosahedronGeometry(0.36, 3), p = g.attributes.position, v = new T.Vector3(), nr = new Float32Array(p.count * 3);
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + 0.13 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7 + seed * 2) + 0.07 * Math.sin(v.z * 13 + seed * 3); v.multiplyScalar(n); v.y *= 0.78; p.setXYZ(k, v.x, v.y, v.z); const q = new T.Vector3(v.x, v.y / 0.6, v.z).normalize(); nr.set([q.x, q.y, q.z], k * 3); }
       g.setAttribute('normal', new T.BufferAttribute(nr, 3));   // weiche Normalen (rund statt facettiert)
@@ -771,7 +771,8 @@ export function init(RG) {
     if (c.flipT > 0) { c.flipT -= dt; c.vel.multiplyScalar(Math.exp(-4 * dt)); c.w *= Math.exp(-6 * dt); if (c.flipT <= 0) c.unflip = true; return; }
     if (c.unflip) { const r = Math.max(0, Math.abs(c.roll) - 1.3 * dt); c.roll = Math.sign(c.roll) * r; c.rollV = 0; if (r === 0) c.unflip = false; return; }
     if (c.air) { c.roll += c.rollV * dt; c.rollV *= Math.exp(-0.5 * dt); return; }
-    const h = /Bus/.test(c.name) ? 0.95 : 0.62, w = 0.8, I = (h * h + w * w) * 1.4;
+    const h = /Bus/.test(c.name) ? 0.95 : 0.62, w = 0.8, I = (h * h + w * w) * 1.4, lim = 0.7 * GRAV * w / h;
+    aLat = Math.max(-lim, Math.min(lim, aLat));   // 02.12.: Kurven allein kippen kein Auto mehr (nur noch z. B. schief gelandet)
     const sg = c.roll !== 0 ? Math.sign(c.roll) : Math.sign(aLat) || 1, ph = Math.abs(c.roll), a = aLat * sg;
     const M = a * (h * Math.cos(ph) + w * Math.sin(ph)) - GRAV * (w * Math.cos(ph) - h * Math.sin(ph));
     if (ph < 1e-4 && M <= 0) { c.roll = 0; c.rollV = 0; return; }
@@ -3009,7 +3010,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
     const SH = 13.29 - 22.31;   // 02.12. 23:07 (v10f): Nachbargebäude 1 gegenüber mit Ostkante bündig zu unserer + 1 Element nach Westen
     for (const tx of [-14.54 + SH - WE, -14.54 + SH, -14.54 + SH + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
-    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 33.29, -lx - 24.12, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
+    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 33.29, -lx - 27.12, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
   }
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
@@ -3138,11 +3139,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     // Schlüssel-Schwert: Bart/Griff gold, Klinge (Schaft mit Bart-Zähnen) silber, 1,30 m
     const makeKey = () => { const g = new T.Group(), gold = mat(0xc9a03a, 0.45, 0.7), silver = mat(0xb9bec4, 0.55, 0.6);   // matteres Metall (02.12.)
       for (const [w, h, x, y] of [[0.40, 0.05, 0, 0.025], [0.40, 0.05, 0, 0.375], [0.05, 0.40, -0.175, 0.2], [0.05, 0.40, 0.175, 0.2]]) part(g, B(w, h, 0.045), gold, x, y, 0);   // Griff: viereckiger Ring 40 cm
-      part(g, C(0.03, 0.03, 0.30, 16), mat(0x141414, 0.85, 0.05), 0, 0.2, 0);   /* 02.12.: Griff = Klinge läuft durch den Ring, schwarz ummantelt */
+      part(g, C(0.045, 0.045, 0.30, 16), mat(0x141414, 0.85, 0.05), 0, 0.2, 0);   /* 02.12.: Griff = Klinge läuft durch den Ring, schwarz ummantelt */
       part(g, B(0.09, 0.06, 0.06), gold, 0, 0.43, 0); part(g, B(0.12, 0.02, 0.07), gold, 0, 0.47, 0);
-      part(g, C(0.025, 0.025, 0.79, 16), silver, 0, 0.875, 0); part(g, new T.ConeGeometry(0.025, 0.03, 16), silver, 0, 1.285, 0);   // Klinge: 5-cm-Stange
-      for (const [y, w] of [[1.06, 0.09], [1.13, 0.06], [1.2, 0.09]]) part(g, B(w, 0.05, 0.02), silver, 0.025 + w / 2, y, 0);
-      part(g, B(0.06, 0.19, 0.02), silver, 0.05, 1.13, 0); return g; };
+      part(g, C(0.04, 0.04, 0.99, 16), silver, 0, 0.975, 0); part(g, new T.ConeGeometry(0.04, 0.05, 16), silver, 0, 1.495, 0);   // Klinge: 5-cm-Stange
+      for (const [y, w] of [[1.26, 0.10], [1.33, 0.07], [1.40, 0.10]]) part(g, B(w, 0.055, 0.03), silver, 0.04 + w / 2, y, 0);
+      part(g, B(0.06, 0.2, 0.03), silver, 0.065, 1.33, 0); return g; };
     const keyWorld = () => { const g = new T.Group(), k = makeKey(); k.position.y = -0.65; g.add(k); return g; };
     addGuitar({ id: 'schluesselschwert', name: 'Schlüssel-Schwert', make: keyWorld, gt: 0.03, drop: 0.03, x: -9.8, y: 2.6, z: 4.1, yaw: 0.8, swing: { pw: 1.5, reach: 2.6 }, combo: true,
       hold: h => { h.scale.setScalar(0.72); h.position.set(0, (0.65 - 0.2) * 0.72, 0); }, snd: v => sClang() });   // Hand am Ring
