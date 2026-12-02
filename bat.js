@@ -692,18 +692,18 @@ export function init(RG) {
     const hsh = (a, b, c) => { const t = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return t - Math.floor(t); };
     [[0.25, -10.95, 0.9], [1.55, -11.05, 1.7], [2.85, -10.9, 2.4]].forEach(([x, y, seed], i) => {
       if (RG.RG_MAP) {   // 02.12.: kantiger Findling mit hellen/dunklen Stellen (Vertexfarben), facettiert
-        let g = new T.IcosahedronGeometry(0.36, 2); const p = g.attributes.position, v = new T.Vector3();
-        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, 0.24 + 0.08 * hsh(seed, c, 4)]); }
+        let g = new T.IcosahedronGeometry(0.36 * 1.2, 2);   // 02.12. 23:18: 20 % größer const p = g.attributes.position, v = new T.Vector3();
+        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, (0.24 + 0.08 * hsh(seed, c, 4)) * 1.2]); }
         for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 11 + seed) * Math.cos(v.z * 9 + seed * 2) + 0.06 * Math.sin(v.y * 17 + seed * 3));
           for (const [d, o] of cuts) { const t = v.dot(d); if (t > o) v.addScaledVector(d, o - t); }   // abgeschlagene Flächen -> Kanten
           v.y *= 0.8; p.setXYZ(k, v.x, v.y, v.z); }
         g = g.toNonIndexed(); g.computeVertexNormals();
         const q = g.attributes.position, col = new Float32Array(q.count * 3), base = new T.Color().setHSL(0.08 + 0.03 * hsh(seed, 9, 9), 0.07 + 0.05 * hsh(seed, 8, 8), 0.36), c = new T.Color();
         for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k); const n1 = 0.5 + 0.5 * Math.sin(v.x * 6.1 + seed * 3) * Math.sin(v.y * 7.3 + seed) * Math.sin(v.z * 5.7 + seed * 2);
-          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.12 ? 0.75 : 1;
+          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.14 ? 0.75 : 1;
           c.copy(base).offsetHSL(0, 0, (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.1); c.multiplyScalar(dark * (0.85 + 0.3 * n1)); c.convertSRGBToLinear(); col.set([c.r, c.g, c.b], k * 3); }
         g.setAttribute('color', new T.BufferAttribute(col, 3));
-        const o = add(g, stoneV, x, y, 0.18, seed); WEXTRA.push(o); return; }
+        const o = add(g, stoneV, x, y, 0.216, seed); WEXTRA.push(o); return; }
       const g = new T.IcosahedronGeometry(0.36, 3), p = g.attributes.position, v = new T.Vector3(), nr = new Float32Array(p.count * 3);
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + 0.13 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7 + seed * 2) + 0.07 * Math.sin(v.z * 13 + seed * 3); v.multiplyScalar(n); v.y *= 0.78; p.setXYZ(k, v.x, v.y, v.z); const q = new T.Vector3(v.x, v.y / 0.6, v.z).normalize(); nr.set([q.x, q.y, q.z], k * 3); }
       g.setAttribute('normal', new T.BufferAttribute(nr, 3));   // weiche Normalen (rund statt facettiert)
@@ -2630,6 +2630,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: RG.RG_MAP ? [3.06, 3.76] : [3.00, 3.82], h: RG.RG_MAP ? 2.09 : undefined, hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
+    ...(RG.RG_MAP ? [   // 02.12. 23:18: Doppeltüren im EG (Treppenhaus -> Regie 1 / Koppler), Zarge innen 1,21 × 2,27; nw = Koordinaten schon neu (b2tN)
+      { id: 'Treppenhaus ↔ Regie 1', grp: 'D2', nw: true, axis: 'x', span: [-1.253, -0.648], hinge: 0, glass: false, h: 2.26, z: 0.0, walls: [[-1.12, -0.86, -1]] },
+      { id: 'Treppenhaus ↔ Regie 1', grp: 'D2', nw: true, axis: 'x', span: [-0.648, -0.043], hinge: 1, glass: false, h: 2.26, z: 0.0, walls: [[-1.12, -0.86, -1]] },
+      { id: 'Treppenhaus ↔ Koppler', grp: 'D7', nw: true, axis: 'x', span: [-0.947, -0.342], hinge: 0, glass: false, h: 2.26, z: 0.0, walls: [[3.94, 4.20, 1]] },
+      { id: 'Treppenhaus ↔ Koppler', grp: 'D7', nw: true, axis: 'x', span: [-0.342, 0.263], hinge: 1, glass: false, h: 2.26, z: 0.0, walls: [[3.94, 4.20, 1]] }] : []),
     { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
   const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2) };
@@ -2640,8 +2645,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     let W = D.span[1] - D.span[0] - 0.02; const leaves = [], Hh = D.h || 2.07, z0 = D.z != null ? D.z + 0.01 : 4.11;
     for (const [a, b, side] of D.walls) {
       const mid = (a + b) / 2, hs = D.span[D.hinge] + (D.hinge ? -1 : 1) * (RG.RG_MAP ? 0.003 : 0.01), dirS = D.hinge ? -1 : 1;   // Blatt läuft vom Scharnier zur anderen Seite
-      const hp = D.axis === 'x' ? RG.b2t(mid, hs, z0) : RG.b2t(hs, mid, z0);
-      { const ep = D.axis === 'x' ? RG.b2t(mid, D.span[1 - D.hinge], z0) : RG.b2t(D.span[1 - D.hinge], mid, z0); W = hp.distanceTo(new T.Vector3(ep.x, hp.y, ep.z)) - 0.003; }   /* 02.12.: Spalt zur Zarge kleiner */   // Breite aus umgerechneten Ecken (Vorschau v10)
+      const B2T = D.nw && RG.b2tN ? RG.b2tN : RG.b2t, hp = D.axis === 'x' ? B2T(mid, hs, z0) : B2T(hs, mid, z0);
+      { const ep = D.axis === 'x' ? B2T(mid, D.span[1 - D.hinge], z0) : B2T(D.span[1 - D.hinge], mid, z0); W = hp.distanceTo(new T.Vector3(ep.x, hp.y, ep.z)) - 0.003; }   /* 02.12.: Spalt zur Zarge kleiner */   // Breite aus umgerechneten Ecken (Vorschau v10)
       const piv = new T.Group(); piv.position.copy(hp); scene.add(piv);
       const along = D.axis === 'x' ? new T.Vector3(0, 0, -dirS) : new T.Vector3(dirS, 0, 0);      // Richtung des Blatts (three)
       const leaf = new T.Group(); piv.add(leaf);
@@ -2665,7 +2670,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     }
     // jede Tür einzeln bedienbar (Mitte = Türblatt in seiner Wand)
     D.walls.forEach(([a, b], i) => { const mid = (a + b) / 2, sm = (D.span[0] + D.span[1]) / 2;
-      const zc = D.z != null ? D.z : 4.1, c = D.axis === 'x' ? RG.b2t(mid, sm, zc) : RG.b2t(sm, mid, zc); DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });
+      const B2 = D.nw && RG.b2tN ? RG.b2tN : RG.b2t, zc = D.z != null ? D.z : 4.1, c = D.axis === 'x' ? B2(mid, sm, zc) : B2(sm, mid, zc);
+      const same = D.grp && DOORS.find(d => d.D.grp === D.grp); if (same) { same.leaves.push(leaves[i]); same.center.lerp(c, 0.5); } else DOORS.push({ D, leaves: [leaves[i]], center: c, k: 0, target: 0 }); });   // Doppeltür: beide Flügel zusammen
     scene.updateMatrixWorld(true); for (const l of leaves) statics.push(l.col);
   }
   // Türen mit open0 stehen zu Beginn offen (Treppenhaus -> Küche OG, Treppenhaus -> Flur EG)
@@ -2734,6 +2740,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
   /* ---------- Kühlschrank (silber, Side-by-Side): Eisspender – 3 s lang schießen Eiswürfel raus ---------- */
   each(/^Kühlschrank silber/, m => { m.metalness = 0.8; m.roughness = 0.28; });
+  if (RG.RG_MAP) each(/^Sofa schwarz/, m => { m.roughness = 0.3; m.metalness = 0.0; m.envMapIntensity = 1.3; m.color.multiplyScalar(1.15); });   // 02.12.: glänzendes Leder
   const ICE = { p: RG.b2t(0.135, 1.24, 4.1 + 1.07), dir: new T.Vector3(0, 0, -1), t: 0, acc: 0, n: 0 };
   const iceGeo = new T.BoxGeometry(0.024, 0.02, 0.024), iceMat = new T.MeshStandardMaterial({ color: 0xdff3ff, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 });
   const iceIM = new T.InstancedMesh(iceGeo, iceMat, 200); iceIM.count = 0; iceIM.frustumCulled = false; iceIM.userData.noAO = true; scene.add(iceIM);
@@ -2980,17 +2987,17 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   function hangLamp(LX, LY, tabTop, wp) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht)
     const p0 = wp || RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
-    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.22 : 0.8, side: T.BackSide });   // 02.12.: nochmals dunkler   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
+    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.11 : 0.8, side: T.BackSide });   // 02.12.: nochmals dunkler (23:18 halbiert, blendete)   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
     const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088 * K, 0.418 * K, shH * K, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
     const capM = new T.Mesh(new T.CylinderGeometry(0.06 * K, 0.09 * K, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
-    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: RG.RG_MAP ? 0x4d483f : 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
+    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: RG.RG_MAP ? 0x37332c : 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
     const iron = new T.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.55, metalness: 0.8 }), linkL = 0.05, nL = Math.max(1, Math.floor((ceil - bot - shH - 0.06) / linkL));
     const chain = new T.InstancedMesh(new T.TorusGeometry(0.014, 0.0035, 6, 10), iron, nL), mm = new T.Matrix4(), q = new T.Quaternion();
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 2 : 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
+    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 1.2 : 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
