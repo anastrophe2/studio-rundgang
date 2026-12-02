@@ -1857,11 +1857,11 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         for (let k = 0; k < pa.count; k++) { v.fromBufferAttribute(pa, k).applyMatrix4(m.matrixWorld); P.push(v.x, -v.z, v.y - y0); }
         for (let k = 0; k < ix.count; k++) I.push(b + ix.getX(k)); }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-      const res = HD ? 512 : 256, rf = new Reflector(g, { textureWidth: res, textureHeight: res, color: 0x6e7072, multisample: 0, clipBias: 0.003 });
+      const res = 512, rf = new Reflector(g, { textureWidth: res, textureHeight: res, color: 0x6e7072, multisample: 0, clipBias: 0.003 });
       rf.material.transparent = true; rf.material.depthWrite = false; rf.material.uniforms.uOp = { value: 0 };
       rf.material.fragmentShader = rf.material.fragmentShader.replace('uniform vec3 color;', 'uniform vec3 color; uniform float uOp;').replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );', 'gl_FragColor = vec4( blendOverlay( base.rgb, color ), uOp );');
       rf.rotation.x = -Math.PI / 2; rf.position.set(0, y0 + 0.008, 0); rf.renderOrder = 2; rf.userData.noAO = true; rf.visible = false; scene.add(rf);
-      setInterval(() => { const k = WET.value, cp = cam.position; rf.material.uniforms.uOp.value = Math.min(0.85, k * 1.2); rf.visible = RG.active && k > 0.08 && cp.y < 3.6 && -cp.z < -4.7; }, 300);
+      setInterval(() => { const k = WET.value, cp = cam.position; rf.material.uniforms.uOp.value = Math.min(0.85, k * 1.2); rf.visible = HD && RG.active && k > 0.08 && cp.y < 3.6 && -cp.z < -4.7; }, 300);   // echtes Spiegelbild nur mit HD-Grafik (wie die Badspiegel)
     }).catch(() => {});
     // 02.12.: Autos bei Regen nass – Lack glänzender, mehr Spiegelung
     setInterval(() => { const k = WET.value; for (const c of CARS) for (const o of (c.ms || [])) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
