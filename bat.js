@@ -651,15 +651,17 @@ export function init(RG) {
     for (const o of c.ms) { const n = (o.material && o.material.name) || '';
       if (/scheinwerfer/i.test(n)) { o.material = o.material.clone(); o.material.emissive = new T.Color(0xfff2d0); o.material.emissiveIntensity = 1.6; c.head = o; }
       else if (/r(ü|u|\u00fc)?cklicht|rcklicht/i.test(n)) { o.material = o.material.clone(); o.material.emissive = new T.Color(0xff1a0a); o.material.emissiveIntensity = 0.7; (c.tails = c.tails || []).push(o); } }
-    c.spot = new T.SpotLight(0xfff0d0, 30, 28, 0.5, 0.55, 1.4); c.spot.target = new T.Object3D(); scene.add(c.spot, c.spot.target);
     c.tailL = new T.PointLight(0xff2010, 0.6, 4, 2); scene.add(c.tailL);
   }
+  // 02.12. 23:27: zwei Scheinwerfer-Kegel (links/rechts) statt einem; nur das gefahrene Auto leuchtet, daher ein gemeinsames Paar für alle Autos (gleiche Lichterzahl wie vorher)
+  const HL = [0, 1].map(() => { const sp = new T.SpotLight(0xfff0d0, 0, 28, 0.42, 0.55, 1.4); sp.target = new T.Object3D(); scene.add(sp, sp.target); return sp; }); let hlOwner = null;
   const carLights = c => {
-    const f = fwdOf(c), lift = Math.sin(c.pitch);
-    c.spot.position.set(c.x + f.x * (c.hz - 0.1), c.y + 0.75 + lift * c.hz, c.z + f.z * (c.hz - 0.1));
-    c.spot.target.position.set(c.x + f.x * 14, c.y - 0.6 + lift * 14, c.z + f.z * 14); c.spot.target.updateMatrixWorld();
+    const f = fwdOf(c), r = rightOf(c), lift = Math.sin(c.pitch);
     const lit = c === drv;   // Licht nur, solange jemand im Auto sitzt
-    const headOk = lit && c.head && !c.head.userData.broken && !st8(c.name).boom; c.spot.intensity = headOk ? 30 : 0;
+    const headOk = lit && c.head && !c.head.userData.broken && !st8(c.name).boom;
+    if (headOk) { hlOwner = c; HL.forEach((sp, i) => { const sd = (i ? 1 : -1) * 0.62; sp.position.set(c.x + f.x * (c.hz - 0.1) + r.x * sd, c.y + 0.75 + lift * c.hz, c.z + f.z * (c.hz - 0.1) + r.z * sd);
+      sp.target.position.set(c.x + f.x * 14 + r.x * sd * 1.6, c.y - 0.6 + lift * 14, c.z + f.z * 14 + r.z * sd * 1.6); sp.target.updateMatrixWorld(); sp.intensity = 18; }); }
+    else if (hlOwner === c) { HL.forEach(sp => { sp.intensity = 0; }); hlOwner = null; }
     if (c.head && !c.head.userData.broken && c.head.material.emissive) { c.head.material.emissive.set(headOk ? 0xfff2d0 : 0); c.head.material.emissiveIntensity = headOk ? 1.6 : 0; }
     let tailOk = false;
     for (const o of c.tails || []) { if (o.userData.broken || st8(c.name).boom) continue; if (!lit) { if (o.material.emissive) o.material.emissiveIntensity = 0; continue; } tailOk = true; if (o.material.emissive) { o.material.emissive.set(0xff1a0a); o.material.emissiveIntensity = c.brake ? 3.2 : 0.7; } }
@@ -690,20 +692,20 @@ export function init(RG) {
     const stoneM = new T.MeshStandardMaterial({ color: 0x8b8781, roughness: 0.92 });
     const stoneV = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.0 });
     const hsh = (a, b, c) => { const t = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return t - Math.floor(t); };
-    [[0.25, -10.95, 0.9], [1.55, -11.05, 1.7], [2.85, -10.9, 2.4]].forEach(([x, y, seed], i) => {
+    (RG.RG_MAP ? [[-0.05, -10.95, 0.9], [1.55, -11.05, 1.7], [3.15, -10.9, 2.4]] : [[0.25, -10.95, 0.9], [1.55, -11.05, 1.7], [2.85, -10.9, 2.4]]).forEach(([x, y, seed], i) => {
       if (RG.RG_MAP) {   // 02.12.: kantiger Findling mit hellen/dunklen Stellen (Vertexfarben), facettiert
-        let g = new T.IcosahedronGeometry(0.36 * 1.2, 2);   // 02.12. 23:18: 20 % größer const p = g.attributes.position, v = new T.Vector3();
-        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, (0.24 + 0.08 * hsh(seed, c, 4)) * 1.2]); }
+        let g = new T.IcosahedronGeometry(0.36 * 1.8, 2);   // 02.12.: 23:18 +20 %, 23:27 nochmal +50 % -> 1,8 × const p = g.attributes.position, v = new T.Vector3();
+        const cuts = []; for (let c = 0; c < 7; c++) { const d = new T.Vector3(hsh(seed, c, 1) - 0.5, (hsh(seed, c, 2) - 0.35) * 0.8, hsh(seed, c, 3) - 0.5).normalize(); cuts.push([d, (0.24 + 0.08 * hsh(seed, c, 4)) * 1.8]); }
         for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 11 + seed) * Math.cos(v.z * 9 + seed * 2) + 0.06 * Math.sin(v.y * 17 + seed * 3));
           for (const [d, o] of cuts) { const t = v.dot(d); if (t > o) v.addScaledVector(d, o - t); }   // abgeschlagene Flächen -> Kanten
           v.y *= 0.8; p.setXYZ(k, v.x, v.y, v.z); }
         g = g.toNonIndexed(); g.computeVertexNormals();
         const q = g.attributes.position, col = new Float32Array(q.count * 3), base = new T.Color().setHSL(0.08 + 0.03 * hsh(seed, 9, 9), 0.07 + 0.05 * hsh(seed, 8, 8), 0.36), c = new T.Color();
         for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k); const n1 = 0.5 + 0.5 * Math.sin(v.x * 6.1 + seed * 3) * Math.sin(v.y * 7.3 + seed) * Math.sin(v.z * 5.7 + seed * 2);
-          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.14 ? 0.75 : 1;
+          const n2 = hsh(Math.floor(v.x * 22), Math.floor(v.y * 22), Math.floor(v.z * 22) + seed), dark = v.y < -0.21 ? 0.75 : 1;
           c.copy(base).offsetHSL(0, 0, (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.1); c.multiplyScalar(dark * (0.85 + 0.3 * n1)); c.convertSRGBToLinear(); col.set([c.r, c.g, c.b], k * 3); }
         g.setAttribute('color', new T.BufferAttribute(col, 3));
-        const o = add(g, stoneV, x, y, 0.216, seed); WEXTRA.push(o); return; }
+        const o = add(g, stoneV, x, y, 0.324, seed); WEXTRA.push(o); return; }
       const g = new T.IcosahedronGeometry(0.36, 3), p = g.attributes.position, v = new T.Vector3(), nr = new Float32Array(p.count * 3);
       for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + 0.13 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7 + seed * 2) + 0.07 * Math.sin(v.z * 13 + seed * 3); v.multiplyScalar(n); v.y *= 0.78; p.setXYZ(k, v.x, v.y, v.z); const q = new T.Vector3(v.x, v.y / 0.6, v.z).normalize(); nr.set([q.x, q.y, q.z], k * 3); }
       g.setAttribute('normal', new T.BufferAttribute(nr, 3));   // weiche Normalen (rund statt facettiert)
@@ -3007,7 +3009,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
     const SH = 13.29 - 22.31;   // 02.12. 23:07 (v10f): Nachbargebäude 1 gegenüber mit Ostkante bündig zu unserer + 1 Element nach Westen
     for (const tx of [-14.54 + SH - WE, -14.54 + SH, -14.54 + SH + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
-    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 33.29, -lx - 19.12, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
+    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 33.29, -lx - 32.54, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
   }
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
@@ -3190,7 +3192,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   (function tick() {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
     hand.visible = has && RG.active && !gHeld() && !RG.drive;
-    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = HG === XBOW ? 'Schießen' : 'Schlagen'; }
+    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = (HG === XBOW || (HG && HG.cfg.gun)) ? 'Schießen' : 'Schlagen'; }
     const ph = padHit(); if (ph && !padPrev) doSwing(); padPrev = ph;
     climbBoost(now);
     if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
