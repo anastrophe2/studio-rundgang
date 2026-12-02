@@ -1474,9 +1474,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         .replace('#include <map_fragment>', `#include <map_fragment>
 { vec2 bp = vec2(vTriP.x, -vTriP.z); vec3 wood;
   bool julian = vTriP.y > 3.5 && bp.x > 8.6 && bp.x < 12.6 && bp.y > 0.7 && bp.y < 5.5;
-  if (julian) { wood = pow(texture2D(tTri, bp * vec2(1.0 / 1.2, 1.0 / 0.84)).rgb, vec3(2.2)); }
+  bool rot90 = vTriP.y > 3.5 && bp.x > 4.2 && bp.x < 12.6 && bp.y > -4.2 && bp.y < 0.5;   // 02.12.: Regie 2 + Aufnahme 2 um 90° gedreht
+  if (julian) { wood = pow(texture2D(tTri, bp.yx * vec2(1.0 / 1.2, 1.0 / 0.84)).rgb, vec3(2.2)); }   // 02.12.: Julian um 90° gedreht
   else {
-    vec2 r = vec2(bp.x + bp.y, bp.y - bp.x) * 0.70710678 / 0.07; float L = 6.0;
+    vec2 hp = rot90 ? vec2(bp.y, -bp.x) : bp; vec2 r = vec2(hp.x + hp.y, hp.y - hp.x) * 0.70710678 / 0.07; float L = 6.0;
     vec2 c = floor(r); float s = c.x + c.y, m = mod(s, 2.0 * L); vec2 id; float u, v;
     if (m < L) { id = vec2(c.x - m, c.y); u = (r.x - id.x) / L; v = fract(r.y); } else { id = vec2(c.x, c.y - (m - L)); u = (r.y - id.y) / L; v = fract(r.x); }
     float h = rgH(id), g = rgN(vec2(u * 3.0 + h * 10.0, v * 18.0 + h * 5.0));
@@ -1503,7 +1504,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   if (abs(n.y) < 0.5) {
     // Fliesen: EG-WC und OG-Bad (Innenseiten)
     if (bx > 2.77 && bx < 3.97 && by > 3.86 && by < 5.80 && h < 2.56) z = 2;                    // EG-Bad innen (Flurseite der Wände nicht)
-    if (bx > -0.88 && bx < 2.70 && by > 3.86 && by < 5.80 && h < 3.80) z = 2;                   // Werkstatt innen bis Höhe Bad-Decke
+    if (bx > -0.88 && bx < 2.70 && by > 3.86 && by < 5.80 && h < 2.56) z = 2;                   // Werkstatt innen nur so hoch wie die Bad-Box daneben (02.12.: darüber war die alte Bad-Decke)
     if (bx > 1.60 && bx < 3.97 && by > 4.21 && by < 5.80 && h > 4.07 && h < 6.62) z = 2;        // OG-Bad innen (Küchenseite nicht)
     if (z == 0) {
       if (n.x > 0.7 && bx > -0.92 && bx < -0.45 && by > -4.6 && by < 0.5) z = 1;                 // Treppenhaus West
@@ -1835,7 +1836,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     m.customProgramCacheKey = () => RG.RG_MAP ? 'ground3' : 'ground2'; m.needsUpdate = true;
   });
   if (RG.RG_MAP) {   // 02.12.: Pfützen bei Regen – nur die sind spiegelglatt (SSR nur auf ihnen), der Rest bleibt diffus
-    const pm = new T.MeshStandardMaterial({ color: 0x0b0e11, roughness: 0.02, metalness: 0.0, side: T.DoubleSide, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const pm = new T.MeshStandardMaterial({ color: 0x050607, roughness: 0.0, metalness: 0.0, envMapIntensity: 1.6, side: T.DoubleSide, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     const PUD = [[-6, -8, 1.2], [4.5, -14, 1.8], [-12, -12, 1.0], [9, -9.5, 0.9], [14, -17, 1.6], [-3, -19, 2.2], [-18, -7.5, 1.1], [20, -8, 1.3], [0.5, -24, 1.4], [-25, -15, 1.7], [26, -14, 1.2], [7, -21, 1.0], [-9, -25, 1.3], [-0.8, -7.0, 0.7], [11, -27, 1.5], [-30, -9, 1.2]];
     const puds = [];
     PUD.forEach(([x, y, r], i) => { const N = 30, pos = [0, 0, 0], idx = [];
@@ -2093,7 +2094,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
     ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     const wetSel = []; scene.traverse(o => { if (o.isMesh && o.material && (RG.RG_MAP ? o.userData.puddle : /^Asphalt/.test(o.material.name || ''))) wetSel.push(o); });   // Vorschau: nur die Pfützen spiegeln glatt
-    const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = 10; ssr.thickness = 0.03; ssr.opacity = 0.55; ssr.blur = true; ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
+    const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = RG.RG_MAP ? 40 : 10; ssr.thickness = 0.03; ssr.opacity = RG.RG_MAP ? 0.95 : 0.55; ssr.blur = !RG.RG_MAP;   // 02.12.: Pfützen = klares Spiegelbild (nur sie sind in der Auswahl) ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
     const rb = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uS: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
     comp.addPass(rp); comp.addPass(ssr); comp.addPass(ao); comp.addPass(bl); comp.addPass(rb); comp.addPass(op);
@@ -2662,6 +2663,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       w.userData.bars = o; };
     const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
     for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
+    if (RG.RG_MAP) for (const w of wins) if (/^OG-F0[34]$/.test(w.name)) { const b = new T.Box3().setFromObject(w), xm = (b.min.x + b.max.x) / 2, ym = -(b.min.z + b.max.z) / 2; w.userData.bars = (w.userData.bars || []).concat([barN(xm - 0.03, xm + 0.03, b.min.y, b.max.y, FD, ym)]); }   // 02.12.: OG-Südfenster Ost = Doppel-Balkontüren, senkrechte Mittelstrebe
     for (const p of panes) p.userData.bars = [];
   }
   rebuildWinOct();
@@ -2941,17 +2943,17 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   function hangLamp(LX, LY, tabTop, wp) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht)
     const p0 = wp || RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
-    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.35 : 0.8, side: T.BackSide });   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
+    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.22 : 0.8, side: T.BackSide });   // 02.12.: nochmals dunkler   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
     const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088 * K, 0.418 * K, shH * K, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
     const capM = new T.Mesh(new T.CylinderGeometry(0.06 * K, 0.09 * K, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
-    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: RG.RG_MAP ? 0x6b6457 : 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
+    const bulb = new T.Mesh(new T.SphereGeometry(0.06 * K, 16, 12), new T.MeshBasicMaterial({ color: RG.RG_MAP ? 0x4d483f : 0xb3a996, toneMapped: false })); bulb.position.y = shH - 0.1; g.add(bulb);
     const iron = new T.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.55, metalness: 0.8 }), linkL = 0.05, nL = Math.max(1, Math.floor((ceil - bot - shH - 0.06) / linkL));
     const chain = new T.InstancedMesh(new T.TorusGeometry(0.014, 0.0035, 6, 10), iron, nL), mm = new T.Matrix4(), q = new T.Quaternion();
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    if (!wp) { const lamp = new T.PointLight(0xffd6a0, 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
+    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 2 : 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
@@ -2967,7 +2969,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     : (x, y, m) => (x > 2.6 - m && x < 3.95 + m && y > 0.45 - m && y < 5.65 + m) || (x > -0.85 - m && x < 3.95 + m && y > 0.45 - m && y < 3.45 + m);
   function duckTick() {
     if (!RG.active || RG.drive) return;
-    const p = RG.player.start, feet = p.y - RG.R, onStair = RG.RG_MAP && p.x > 0.3 && p.x < 2.78 && -p.z < 2.0, want = feet > 2.25 && feet < 3.4 && !onStair && inSlab(p.x, -p.z, 0.6);   // Treppe/Podest: nicht ducken (sonst ruckelt man im oberen Lauf in die Stufen)
+    const p = RG.player.start, feet = p.y - RG.R, onStair = RG.RG_MAP && p.x > 0.3 && p.x < 2.78 && -p.z < 2.0, air = !!RG.vel && Math.abs(RG.vel.y) > 0.05, bx = p.x, by = -p.z;
+    const inBox = (m) => bx > 1.495 - m && bx < 3.94 + m && by > 4.105 - m && by < 5.76 + m;   // OG-Badbox: oben drauf nur geduckt (Sparren/Balken darüber)
+    const want = (feet > 2.25 && feet < 3.4 && !onStair && inSlab(bx, by, 0.6)) || (RG.RG_MAP && air && feet > 1.0 && feet < 3.4 && !onStair && inSlab(bx, by, 0.9))   // 02.12.: schon im Sprung ducken, sonst stößt der Kopf an die Decke, bevor man oben ist
+      || (RG.RG_MAP && feet > 5.75 && feet < 7.6 && inBox(air ? 0.9 : 0.6));   // Treppe/Podest: nicht ducken (sonst ruckelt man im oberen Lauf in die Stufen)
     if (want) { duck = true; RG.player.end.set(p.x, p.y + (HC - 2 * RG.R), p.z); }
     else if (duck) { capT.start.copy(p); capT.end.set(p.x, p.y + RG.H - 2 * RG.R, p.z); capT.radius = RG.R;
       if (!(RG.octree.capsuleIntersect(capT) || (RG.winOct && RG.winOct.capsuleIntersect(capT)))) { duck = false; RG.player.end.set(p.x, p.y + RG.H - 2 * RG.R, p.z); }
