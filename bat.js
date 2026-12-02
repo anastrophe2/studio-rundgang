@@ -1369,6 +1369,10 @@ export function init(RG) {
   const loadLive = () => fetch(BASE + '/live', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return; const was = LIVE.working; LIVE.working = !!j.working; LIVE.screen = j.screen || null; LIVE.ok = true;
     if (was !== LIVE.working || !alexMoved) { setAlex(LIVE.working); alexMoved = true; } drawMonitor(); }).catch(() => {});
+  if (RG.RG_MAP) scene.children.forEach(o => {   // 02.12.: Deckenleuchte Flur hing im Kriechboden (über dem Zwischenboden) -> an die Flurdecke darunter
+    const x = o.position.x, y = -o.position.z; if (!(x > -0.8 && x < 3.9 && y > 0.65 && y < 3.75)) return;
+    if (o.isPointLight && Math.abs(o.position.y - 3.2) < 0.05) o.position.y = 2.38;
+    else if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters.width === 0.6 && o.geometry.parameters.height === 0.02 && Math.abs(o.position.y - 3.4) < 0.05) o.position.y = 2.538; });
   let alexMoved = false; loadLive(); setInterval(loadLive, 30e3);
   let tvChk = 0;
   let monT = 0;
@@ -1408,18 +1412,18 @@ export function init(RG) {
   const paveTex = canvasTex(1024, 1024, (x, W, H) => {
     x.fillStyle = '#7a7366'; x.fillRect(0, 0, W, H);
     for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,36,30' : '150,140,120'},${rnd(0.1, 0.3)})`; x.fillRect(rnd(0, W), rnd(0, H), rnd(1, 3), rnd(1, 3)); }   // Fugensand
-    const rows = 8, cols = 8, ch = H / rows, cw = W / cols, pts = [];
+    const rows = 5, cols = 5, ch = H / rows, cw = W / cols, pts = [];
     for (let r = 0; r < rows; r++) { const off = rnd(0, cw); for (let k = 0; k < cols; k++) pts.push([k * cw + off + rnd(-0.2, 0.2) * cw, (r + 0.5) * ch + rnd(-0.2, 0.2) * ch]); }   // Reihen mit zufälligem Versatz, Steine leicht verrückt
     const nb = []; for (const p of pts) for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) nb.push([p[0] + ox, p[1] + oy]);   // Nachbarn inkl. Kachel-Wiederholung (nahtlos)
     const clip = (poly, nx, ny, d) => { const out = []; for (let i = 0; i < poly.length; i++) { const A = poly[i], B = poly[(i + 1) % poly.length], da = A[0] * nx + A[1] * ny - d, db = B[0] * nx + B[1] * ny - d; if (da <= 0) out.push(A); if (da * db < 0) { const t = da / (da - db); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } return out; };
     for (const p of pts) {
       let poly = [[p[0] - cw * 2, p[1] - ch * 2], [p[0] + cw * 2, p[1] - ch * 2], [p[0] + cw * 2, p[1] + ch * 2], [p[0] - cw * 2, p[1] + ch * 2]];
-      const gap = rnd(4, 7);   // halbe Fugenbreite in px (1 px ≈ 1 mm)
+      const gap = rnd(5, 8);   // halbe Fugenbreite in px (1 px ≈ 1 mm)
       for (const q of nb) { const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy); if (L < 1 || L > cw * 2.6) continue; const nx = dx / L, ny = dy / L; poly = clip(poly, nx, ny, (p[0] + q[0]) / 2 * nx + (p[1] + q[1]) / 2 * ny - gap); }
       if (poly.length < 3) continue;
       const col = shade(['#a89c86', '#968f83', '#b5a991', '#8a857c', '#9f9580', '#7f7a72', '#b0a48c'][Math.floor(Math.random() * 7)], rnd(-0.05, 0.03));
       const c = new T.Color(col), hi = '#' + c.clone().offsetHSL(0, 0, 0.07).getHexString(), lo = '#' + c.clone().offsetHSL(0, 0, -0.09).getHexString();
-      const rad = rnd(3, 7), spots = []; for (let k = 0; k < 16; k++) spots.push([rnd(-0.6, 0.6) * cw, rnd(-0.6, 0.6) * ch, rnd(1, 4), rnd(1, 3), Math.random() < 0.5, rnd(0.04, 0.1)]);
+      const rad = rnd(4, 9), spots = []; for (let k = 0; k < 30; k++) spots.push([rnd(-0.6, 0.6) * cw, rnd(-0.6, 0.6) * ch, rnd(1, 4), rnd(1, 3), Math.random() < 0.5, rnd(0.04, 0.1)]);
       for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) {
         const X = p[0] + ox, Y = p[1] + oy; if (X < -cw * 1.5 || X > W + cw * 1.5 || Y < -ch * 1.5 || Y > H + ch * 1.5) continue;
         x.save(); x.translate(ox, oy); x.beginPath();
@@ -1429,7 +1433,7 @@ export function init(RG) {
         const g = x.createLinearGradient(p[0] - cw * 0.45, p[1] - ch * 0.45, p[0] + cw * 0.45, p[1] + ch * 0.45);
         g.addColorStop(0, hi); g.addColorStop(0.5, col); g.addColorStop(1, lo);
         x.fillStyle = g; x.fill(); x.clip();
-        x.lineWidth = 9; x.strokeStyle = 'rgba(30,26,20,.22)'; x.stroke();   // Kante innen dunkler -> leichte Wölbung (Hubbel-Normalen)
+        x.lineWidth = 14; x.strokeStyle = 'rgba(30,26,20,.22)'; x.stroke();   // Kante innen dunkler -> leichte Wölbung (Hubbel-Normalen)
         x.lineWidth = 3; x.strokeStyle = 'rgba(25,22,18,.25)'; x.stroke();
         for (const s of spots) { x.fillStyle = `rgba(${s[4] ? '30,28,25' : '255,250,240'},${s[5]})`; x.fillRect(p[0] + s[0], p[1] + s[1], s[2], s[3]); }
         x.restore();
@@ -1846,6 +1850,24 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const w = RG.b2tN(x, y, 0), hit = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(w.x, 3, w.z), new T.Vector3(0, -1, 0)));
       const m = new T.Mesh(g, pm); m.position.set(w.x, (hit ? 3 - hit.distance : 0) + 0.006, w.z); m.rotation.y = i * 0.9; m.userData.puddle = true; m.userData.noAO = true; m.visible = false; m.receiveShadow = true; scene.add(m); puds.push(m); });
     setInterval(() => { const k = WET.value; pm.opacity = Math.min(0.78, k * 1.1); for (const m of puds) m.visible = k > 0.03; }, 400);
+    // 02.12.: echtes Spiegelbild in den Pfützen – ein Reflector mit allen Pfützenflächen; rendert nur bei Nässe und wenn man draußen vor dem Haus ist
+    import('three/addons/objects/Reflector.js').then(({ Reflector }) => {
+      const P = [], I = []; let y0 = 0; for (const m of puds) y0 += m.position.y / puds.length;
+      for (const m of puds) { m.updateMatrixWorld(true); const pa = m.geometry.attributes.position, ix = m.geometry.index, b = P.length / 3, v = new T.Vector3();
+        for (let k = 0; k < pa.count; k++) { v.fromBufferAttribute(pa, k).applyMatrix4(m.matrixWorld); P.push(v.x, -v.z, v.y - y0); }
+        for (let k = 0; k < ix.count; k++) I.push(b + ix.getX(k)); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+      const res = HD ? 512 : 256, rf = new Reflector(g, { textureWidth: res, textureHeight: res, color: 0x6e7072, multisample: 0, clipBias: 0.003 });
+      rf.material.transparent = true; rf.material.depthWrite = false; rf.material.uniforms.uOp = { value: 0 };
+      rf.material.fragmentShader = rf.material.fragmentShader.replace('uniform vec3 color;', 'uniform vec3 color; uniform float uOp;').replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );', 'gl_FragColor = vec4( blendOverlay( base.rgb, color ), uOp );');
+      rf.rotation.x = -Math.PI / 2; rf.position.set(0, y0 + 0.008, 0); rf.renderOrder = 2; rf.userData.noAO = true; rf.visible = false; scene.add(rf);
+      setInterval(() => { const k = WET.value, cp = cam.position; rf.material.uniforms.uOp.value = Math.min(0.85, k * 1.2); rf.visible = RG.active && k > 0.08 && cp.y < 3.6 && -cp.z < -4.7; }, 300);
+    }).catch(() => {});
+    // 02.12.: Autos bei Regen nass – Lack glänzender, mehr Spiegelung
+    setInterval(() => { const k = WET.value; for (const c of CARS) for (const o of (c.ms || [])) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (!m || !m.isMeshStandardMaterial || m.transparent || (m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0)) continue;
+      if (m.userData.r0 === undefined) { m.userData.r0 = m.roughness; m.userData.e0 = m.envMapIntensity; }
+      m.roughness = m.userData.r0 + (Math.min(m.userData.r0, 0.12) - m.userData.r0) * k; m.envMapIntensity = m.userData.e0 * (1 + 0.7 * k); } }, 1000);
   }
   /* ---------- Geister-Skateboard hinter dem Haus: fahren, Ollie, Kickflip, 360 Shove-it, Grinden ---------- */
   const SKH = RG.b2t(-4.0, 2.4, 4.1); SKH.y = groundAt(SKH.x, SKH.z, 4.5);   // Skateboard in der geheimen OG-Fläche
@@ -2094,11 +2116,11 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const rp = new Rp.RenderPass(scene, cam), ao = new G.GTAOPass(scene, cam, w, h), bl = new B.UnrealBloomPass(new T.Vector2(w, h), 0.45, 0.4, 1.9), op = new O.OutputPass();
     ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     const wetSel = []; scene.traverse(o => { if (o.isMesh && o.material && (RG.RG_MAP ? o.userData.puddle : /^Asphalt/.test(o.material.name || ''))) wetSel.push(o); });   // Vorschau: nur die Pfützen spiegeln glatt
-    const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = RG.RG_MAP ? 40 : 10; ssr.thickness = 0.03; ssr.opacity = RG.RG_MAP ? 0.95 : 0.55; ssr.blur = !RG.RG_MAP;   // 02.12.: Pfützen = klares Spiegelbild (nur sie sind in der Auswahl) ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
+    const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = RG.RG_MAP ? 40 : 10; ssr.thickness = 0.03; ssr.opacity = RG.RG_MAP ? 0.95 : 0.55; ssr.blur = !RG.RG_MAP; ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
     const rb = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uS: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
     comp.addPass(rp); comp.addPass(ssr); comp.addPass(ao); comp.addPass(bl); comp.addPass(rb); comp.addPass(op);
-    setInterval(() => { const on = WET.value > 0.25; if (ssr.enabled !== on) { ssr.enabled = on; rp.enabled = !on; } }, 500);
+    setInterval(() => { const on = !RG.RG_MAP && WET.value > 0.25; if (ssr.enabled !== on) { ssr.enabled = on; rp.enabled = !on; } }, 500);
     { const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO || (o.material && o.material.transparent && !o.material.depthWrite)) o.visible = false; }); }; }   // Lichtstrahlen, Himmel, Glas nicht in die Verdeckung
     scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
     const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
