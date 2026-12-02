@@ -2998,7 +2998,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -5.00 - 25 - 5.00, LX = [-7.6, (4.20 + 8.13) / 2];
     const add = (x, y, z) => hangLamp(0, 0, 0, RG.b2tN(x, y, z));
     for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
-    for (const tx of [-14.54, -14.54 + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
+    const SH = 13.29 - 22.31;   // 02.12. 23:07 (v10f): Nachbargebäude 1 gegenüber mit Ostkante bündig zu unserer + 1 Element nach Westen
+    for (const tx of [-14.54 + SH - WE, -14.54 + SH, -14.54 + SH + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
+    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 33.29, -lx - 19.12, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
   }
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
