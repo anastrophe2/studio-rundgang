@@ -445,7 +445,7 @@ export function init(RG) {
   };
   const swordWorld = () => { const g = new T.Group(), b = makeSword(); b.position.y = -1.15; g.add(b); return g; };
   // Breitschwert liegt in der geheimen OG-Fläche neben der Keule; doppelte Schlagkraft der Keule
-  addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.04, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 3.0 },
+  addGuitar({ id: 'schwert', name: 'Breitschwert', make: swordWorld, gt: 0.04, drop: 0.26, x: -6.5, y: 1.4, z: 4.1, yaw: 0.4, swing: { pw: 2, reach: 3.0 },
     hold: h => { h.scale.setScalar(0.7); const a = RG.RG_MAP ? -0.35 : 0, L = 1.15 * 0.7; h.rotation.x = a; h.position.set(0, L * Math.cos(a), L * Math.sin(a)); }, snd: v => sClang() });
   // Langschwert (eigenes Design: schlanke lange Klinge, goldenes Stichblatt, dunkelroter Griff) – bekommt man von Alex; doppelte Schlagkraft der Keule
   const makeLong = () => {   // Griff 0,5 m, Klinge 3,8 m, Spitze an der Rückenseite
@@ -469,7 +469,7 @@ export function init(RG) {
     return g;
   };
   const longWorld = () => { const g = new T.Group(), b = makeLong(); b.position.y = -2.2; g.add(b); return g; };
-  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.03, x: -7.0, y: -3.3, z: 4.1, yaw: Math.PI / 2, swing: { pw: 2, reach: 4.5 },
+  const SWORD = addGuitar({ id: 'langschwert', name: 'Langschwert', make: longWorld, gt: 0.03, drop: 0.2, x: -7.0, y: -3.3, z: 4.1, yaw: Math.PI / 2, swing: { pw: 2, reach: 4.5 },
     hold: h => { h.scale.setScalar(0.6); const a = RG.RG_MAP ? -0.75 : 0, L = 2.2 * 0.6; h.rotation.x = a; h.position.set(0, L * Math.cos(a), L * Math.sin(a)); }, snd: v => sClang() });   // Vorschau: um den Griff nach vorn geneigt (Spitze im Bild)
   // Mikrofon auf Alex' Schreibtisch (klassisches dynamisches Mikro, ohne Marke) – nur werfen
   const makeMic = () => {
@@ -512,9 +512,16 @@ export function init(RG) {
   let gThrowT = -1;
   const heldG = () => GUITARS.find(g => g.state === 'held');
   function gHeld() { return !!heldG(); }
+  // 02.12.: Schlagwaffen in Ruhe tiefer -> Griff etwa zur Hälfte unter dem Bildrand (die Hand wäre außerhalb). cfg.drop je Waffe, Keule 0,12
+  function restY() { const H = heldG(); return -0.36 - (H ? (H.cfg.drop || 0) : has ? 0.12 : 0); }
+  function dropToss(g) { release(g); g.vel.multiplyScalar(0.3); g.vel.y = Math.max(g.vel.y, 1.6); g.spin *= 0.4; }   // 02.12.: beim Tauschen bisherigen Gegenstand locker wegwerfen
   function pickUp() {
-    if (heldG()) return;
     const g = GUITARS.find(g => g.state === 'rest' && g.near); if (!g) return;
+    if (RG.drive || !RG.active || RG.frozen || swing >= 0 || gThrowT >= 0) return;
+    const H = heldG(); if (H) dropToss(H);   // Waffe tauschen: in der Hand gehaltenes wegwerfen, neues nehmen
+    if (has && !g.cfg.isBat) { has = false; hand.visible = false; const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
+      BATG.pos.copy(o).addScaledVector(d, 0.3); BATG.pos.y -= 0.15; BATG.vel.copy(d).multiplyScalar(4); BATG.vel.y += 1.6; BATG.axis.set(1, 0, 0).applyQuaternion(cam.getWorldQuaternion(new T.Quaternion())).normalize(); BATG.spin = -5;
+      held.getWorldQuaternion(BATG.w.quaternion); BATG.w.position.copy(BATG.pos); BATG.w.visible = true; BATG.state = 'fly'; BATG.fly = 0; sWhoosh(); }
     if (g.cfg.isBat) { if (has) return; g.state = 'off'; g.w.visible = false; bPick.hidden = true; has = true; if (!play(YEAH) && ok()) tone(660, 0.12, 0.05, 'triangle');
       if (g.first) { g.first = false; toast('Baseballkeule! Schlagen: ' + (RG.touch ? 'Knopf <b>Schlagen</b>' : 'Klick oder <b>F</b>') + ', werfen: ' + (RG.touch ? 'Knopf <b>Werfen</b>' : '<b>R</b>') + (RG.pad ? ' · Controller <b>B</b>/<b>RT</b> schlagen, <b>Y</b> werfen' : ''), 5000); } return; }
     g.state = 'held'; g.w.visible = false; bPick.hidden = true; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
@@ -599,7 +606,7 @@ export function init(RG) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
         const dy = g.pos.y - feet;
-        g.near = !H && !RG.drive && g.state === 'rest' && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0 && (() => { const bb = new T.Box3().setFromObject(g.w), c = bb.getCenter(new T.Vector3()); return aimSphere(c.x, c.y, c.z, Math.max(0.2, bb.getSize(new T.Vector3()).length() * 0.4)); })();
+        g.near = !RG.drive && g.state === 'rest' && !(g.cfg.isBat && has) && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 1.6 && dy > -0.8 && dy < 2.0 && (() => { const bb = new T.Box3().setFromObject(g.w), c = bb.getCenter(new T.Vector3()); return aimSphere(c.x, c.y, c.z, Math.max(0.2, bb.getSize(new T.Vector3()).length() * 0.4)); })();
         if (g.near) {   // nicht durch Wände hindurch aufheben
           const eye = RG.player.end, d = g.pos.clone().sub(eye), L = d.length(), r = RG.octree.rayIntersect(new T.Ray(eye.clone(), d.normalize()));
           if (r && r.distance < L - 0.25) g.near = false;
@@ -608,7 +615,7 @@ export function init(RG) {
       }
       const talk = document.getElementById('rgTalk'), talkOn = talk && !talk.hidden;
       bPick.hidden = !near; bPick.classList.toggle('up', !!talkOn);
-      if (near) bPick.innerHTML = near.cfg.name + ' aufheben' + (RG.touch ? '' : '<kbd>' + (talkOn ? 'G' : 'E') + '</kbd>');
+      if (near) bPick.innerHTML = near.cfg.name + ((H || has) ? ' nehmen' : ' aufheben') + (RG.touch ? '' : '<kbd>' + (talkOn ? 'G' : 'E') + '</kbd>');
     }
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
     if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed), t = document.getElementById('rgTalk'); if (b && !padPick) { if (!t || t.hidden) pickUp(); else play('menu'); } padPick = b; }
@@ -616,10 +623,10 @@ export function init(RG) {
     hand2.visible = !!H && RG.active && !RG.drive;
     if (gThrowT >= 0) {
       gThrowT += dt; const k = gThrowT;
-      if (k < 0.16) { const a = k / 0.16; hand2.position.set(0.30 + 0.04 * a, -0.36 + 0.2 * a, -0.52 + 0.24 * a); hand2.rotation.set(REST.x - 0.9 * a, REST.y, REST.z + 0.2 * a); }
-      else if (H) { release(H); hand2.position.set(0.30, -0.36, -0.52); hand2.rotation.set(REST.x, REST.y, REST.z); }
+      if (k < 0.16) { const a = k / 0.16; hand2.position.set(0.30 + 0.04 * a, restY() + 0.2 * a, -0.52 + 0.24 * a); hand2.rotation.set(REST.x - 0.9 * a, REST.y, REST.z + 0.2 * a); }
+      else if (H) { release(H); hand2.position.set(0.30, restY(), -0.52); hand2.rotation.set(REST.x, REST.y, REST.z); }
       if (k > 0.4) gThrowT = -1;
-    } else if (H && swing < 0) hand2.position.y = -0.36;   // kein Wippen (lange Schwerter zitterten)
+    } else if (H && swing < 0) hand2.position.y = restY();   // kein Wippen (lange Schwerter zitterten)
   };
   RG.guitar = { list: GUITARS, get state() { return GUITARS.map(g => g.cfg.id + ':' + g.state).join(' '); }, pickUp(id) { const g = GUITARS.find(g => g.cfg.id === (id || 'akustik')); if (g && g.state === 'rest') { g.near = true; pickUp(); } }, throwNow: doThrow, home: () => GUITARS.forEach(home) };
 
@@ -1794,7 +1801,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     bCans.hidden = !canNear || !bPick.hidden; if (canNear) bCans.innerHTML = 'Dosen aufbauen' + (RG.touch ? '' : '<kbd>T</kbd>');
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
-  addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, x: RG.RG_MAP ? 13.95 : -0.4, y: RG.RG_MAP ? 5.15 : 8.1, z: 0, yaw: 1.3, float: !!RG.RG_MAP, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
+  addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, drop: 0.12, x: RG.RG_MAP ? 13.95 : -0.4, y: RG.RG_MAP ? 5.15 : 8.1, z: 0, yaw: 1.3, float: !!RG.RG_MAP, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
   RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
   const WET = { value: 0 }, TIME = { value: 0 }; RG.WET = WET;
@@ -3019,24 +3026,39 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const pp = RG.player.start; if (pp.distanceTo(pt) < 4 && typeof hurt === 'function' && !RG.drive) hurt(Math.round(45 * (1 - pp.distanceTo(pt) / 4)) + 10);
     }
     // Portal-Gun: abwechselnd blaues und oranges Portal an Wand/Boden; durchlaufen = rüber zum anderen
-    const portals = [null, null]; let pNext = 0, pCool = 0;
+    const portals = [null, null]; let pNext = 0;
     const PORTAL = gunDef('portalgun', 'Portal-Gun', makePortal, -7.6, 3.2, { sc: 1.7, hs: 1.6, hp: [0.2, -0.26, -0.45], fire: G => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3()), h = cast(o, d, 120);
       sZap(pNext === 1); G.rec = 0.7; if (!h) return; const n = h.n.clone().normalize(), pt = o.clone().addScaledVector(d, h.dist).addScaledVector(n, 0.02);
       const i = pNext; pNext = 1 - pNext; if (portals[i]) scene.remove(portals[i].m);
       const m = new T.Mesh(new T.RingGeometry(0.42, 0.55, 40), new T.MeshBasicMaterial({ color: i ? 0xff8a1f : 0x2f9bff, side: T.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
       const inner = new T.Mesh(new T.CircleGeometry(0.42, 40), new T.MeshBasicMaterial({ color: i ? 0x5a2a05 : 0x06243f, side: T.DoubleSide })); m.add(inner);
       m.scale.set(1, 1.6, 1); m.position.copy(pt); m.lookAt(pt.clone().add(n)); if (Math.abs(n.y) < 0.7) { m.up.set(0, 1, 0); m.lookAt(pt.clone().add(n)); } scene.add(m); portals[i] = { m, p: pt.clone(), n }; } });
+    // 02.12.: Portal wie im Spiel: Richtung und Tempo werden mitgenommen (vorwärts rein = vorwärts raus, rückwärts rein = mit Blick aufs Portal raus),
+    // kein Anhalten, keine Sperrzeit – das Austrittsportal ist nur gesperrt, bis man seinen Bereich verlassen hat (Boden + Decke = endlos fallen)
+    let pLock = -1; const pPrev = new T.Vector3(), YAX = new T.Vector3(0, 1, 0);
+    const pWall = P => Math.abs(P.n.y) < 0.7;
+    const pNear = (P, pp, feet) => { const c = P.p; return pWall(P) ? Math.hypot(pp.x - c.x, pp.z - c.z) < 0.62 && feet > c.y - 1.1 && feet < c.y + 0.3
+      : Math.hypot(pp.x - c.x, pp.z - c.z) < 0.55 && (P.n.y > 0 ? feet - c.y < 0.45 && feet - c.y > -0.6 : (pp.y - RG.R + RG.H) - c.y > -0.45 && (pp.y - RG.R + RG.H) - c.y < 0.6); };
     function portalTick(dt) {
-      pCool -= dt; if (!portals[0] || !portals[1] || pCool > 0 || RG.drive) return;
+      if (!portals[0] || !portals[1] || RG.drive) { pLock = -1; if (RG.vel) pPrev.copy(RG.vel); return; }
       const pp = RG.player.start, feet = pp.y - RG.R;
-      for (let i = 0; i < 2; i++) { const P = portals[i], Q = portals[1 - i], c = P.p;
-        const near = Math.abs(P.n.y) > 0.7 ? Math.hypot(pp.x - c.x, pp.z - c.z) < 0.55 && Math.abs(feet - c.y) < 0.4 : Math.hypot(pp.x - c.x, pp.z - c.z) < 0.6 && feet > c.y - 1.1 && feet < c.y + 0.3;
-        if (!near) continue;
-        const out = Q.p.clone().addScaledVector(Q.n, 0.75); let fy = Math.abs(Q.n.y) > 0.7 ? out.y : floorAt(out.x, out.y + 0.6, out.z);
-        if (!isFinite(fy)) fy = out.y - 0.6;
-        RG.player.start.set(out.x, fy + RG.R + 0.02, out.z); RG.player.end.set(out.x, fy + RG.H - RG.R + 0.02, out.z); if (RG.vel) RG.vel.set(0, 0, 0);
-        if (Math.abs(Q.n.y) < 0.7) cam.rotation.y = Math.atan2(-Q.n.x, -Q.n.z) + Math.PI;
-        pCool = 1.0; sZap(true); break; }
+      if (pLock >= 0 && !pNear(portals[pLock], pp, feet)) pLock = -1;
+      for (let i = 0; i < 2; i++) { const P = portals[i], Q = portals[1 - i];
+        if (i === pLock || !pNear(P, pp, feet)) continue;
+        const vin = RG.vel ? (pPrev.lengthSq() > RG.vel.lengthSq() ? pPrev.clone() : RG.vel.clone()) : new T.Vector3();   // Tempo von vor dem Aufprall (Kollision hat es schon gebremst)
+        const inD = P.n.clone().negate(), outD = Q.n.clone(); let yawAdd = null, yawSet = null;
+        if (pWall(P) && pWall(Q)) { const rot = Math.atan2(outD.x, outD.z) - Math.atan2(inD.x, inD.z); vin.applyAxisAngle(YAX, rot); yawAdd = rot; }
+        else { const q = new T.Quaternion(); if (inD.dot(outD) < -0.999) q.setFromAxisAngle(pWall(P) ? YAX : new T.Vector3(1, 0, 0), Math.PI); else q.setFromUnitVectors(inD.normalize(), outD.normalize()); vin.applyQuaternion(q);
+          if (pWall(Q)) yawSet = Math.atan2(-outD.x, -outD.z); }
+        let nf;   // neue Fußhöhe
+        const c = Q.p, out = c.clone().addScaledVector(outD, pWall(Q) ? 0.66 : 0);
+        if (pWall(Q)) { nf = pWall(P) ? c.y + (feet - P.p.y) : c.y - 0.85; const fl = floorAt(out.x, c.y + 0.3, out.z); if (isFinite(fl)) nf = Math.max(nf, fl + 0.01); }
+        else if (Q.n.y > 0) { nf = c.y + 0.05; if (vin.y < 2.5) vin.y = 2.5; }   // aus dem Boden: nach oben raus
+        else nf = c.y - RG.H - 0.05;   // aus der Decke: Kopf knapp darunter, Fallen geht weiter
+        RG.player.start.set(out.x, nf + RG.R, out.z); RG.player.end.set(out.x, nf + RG.H - RG.R, out.z); if (RG.vel) RG.vel.copy(vin);
+        if (yawAdd !== null) cam.rotation.y += yawAdd; else if (yawSet !== null) cam.rotation.y = yawSet;
+        pLock = 1 - i; sZap(true); break; }
+      if (RG.vel) pPrev.copy(RG.vel);
     }
     // Feuern: Klick/F/Knopf „Schlagen“; Uzi feuert, solange gedrückt
     let gDown = false;
@@ -3059,12 +3081,13 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     // Schlüssel-Schwert: Bart/Griff gold, Klinge (Schaft mit Bart-Zähnen) silber, 1,30 m
     const makeKey = () => { const g = new T.Group(), gold = mat(0xc9a03a, 0.45, 0.7), silver = mat(0xb9bec4, 0.55, 0.6);   // matteres Metall (02.12.)
       for (const [w, h, x, y] of [[0.40, 0.05, 0, 0.025], [0.40, 0.05, 0, 0.375], [0.05, 0.40, -0.175, 0.2], [0.05, 0.40, 0.175, 0.2]]) part(g, B(w, h, 0.045), gold, x, y, 0);   // Griff: viereckiger Ring 40 cm
+      part(g, C(0.03, 0.03, 0.30, 16), mat(0x141414, 0.85, 0.05), 0, 0.2, 0);   /* 02.12.: Griff = Klinge läuft durch den Ring, schwarz ummantelt */
       part(g, B(0.09, 0.06, 0.06), gold, 0, 0.43, 0); part(g, B(0.12, 0.02, 0.07), gold, 0, 0.47, 0);
       part(g, C(0.025, 0.025, 0.79, 16), silver, 0, 0.875, 0); part(g, new T.ConeGeometry(0.025, 0.03, 16), silver, 0, 1.285, 0);   // Klinge: 5-cm-Stange
       for (const [y, w] of [[1.06, 0.09], [1.13, 0.06], [1.2, 0.09]]) part(g, B(w, 0.05, 0.02), silver, 0.025 + w / 2, y, 0);
       part(g, B(0.06, 0.19, 0.02), silver, 0.05, 1.13, 0); return g; };
     const keyWorld = () => { const g = new T.Group(), k = makeKey(); k.position.y = -0.65; g.add(k); return g; };
-    addGuitar({ id: 'schluesselschwert', name: 'Schlüssel-Schwert', make: keyWorld, gt: 0.03, x: -9.8, y: 2.6, z: 4.1, yaw: 0.8, swing: { pw: 1.5, reach: 2.6 }, combo: true,
+    addGuitar({ id: 'schluesselschwert', name: 'Schlüssel-Schwert', make: keyWorld, gt: 0.03, drop: 0.03, x: -9.8, y: 2.6, z: 4.1, yaw: 0.8, swing: { pw: 1.5, reach: 2.6 }, combo: true,
       hold: h => { h.scale.setScalar(0.72); h.position.set(0, (0.65 - 0.2) * 0.72, 0); }, snd: v => sClang() });   // Hand am Ring
   }
   // Startbereit erst, wenn alle Shader übersetzt sind (Ladebalken der Seite wartet darauf)
@@ -3122,6 +3145,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     liveTick(dt, now);
     extraTick(dt);
     if (RG.gunTick) RG.gunTick(dt);
+    SP.rest.p[1] = restY();   // Ruhehöhe je nach gehaltenem Gegenstand
     if (swing >= 0) {
       swing += dt; const t = swing;
       // realistischer Schwung: über die rechte Schulter ausholen, schnell diagonal durch die Mitte, durchschwingen, zurück
@@ -3133,7 +3157,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       else if (t < 0.38) ease(CP.hit, CP.follow, (t - 0.30) / 0.08, k => 1 - (1 - k) * (1 - k));
       else if (t < SW) ease(CP.follow, SP.rest, (t - 0.38) / (SW - 0.38), k => k * k * (3 - 2 * k));
       else { swingPose(SP.rest, SP.rest, 0); swing = -1; comboEnd = performance.now(); if (swQ) { swQ = false; doSwing(); } }   // Druck während des Schlags wird gemerkt -> Kombo flüssig
-    } else if (has) hand.position.y = -0.36;
+    } else if (has) hand.position.y = restY();
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.life -= dt; const a = q.p.geometry.attributes.position;
       for (let j = 0; j < q.vel.length; j++) { q.vel[j].y -= GRAV * dt; a.array[j * 3] += q.vel[j].x * dt; a.array[j * 3 + 1] = Math.max(0.01, a.array[j * 3 + 1] + q.vel[j].y * dt); a.array[j * 3 + 2] += q.vel[j].z * dt; }
