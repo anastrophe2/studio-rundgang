@@ -1642,9 +1642,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       o.castShadow = !glass && o !== rain && o !== snow; o.receiveShadow = true; ms.forEach(m => { if (m) m.needsUpdate = true; }); });
   }
   // Umgebungslicht als Spiegelquelle (RoomEnvironment), Stärke folgt Tag/Nacht
-  let envOk = false;
+  let envOk = false, envIn = null, envOut = null, envT = 0;
   import('three/addons/environments/RoomEnvironment.js').then(({ RoomEnvironment }) => {
-    const pm = new T.PMREMGenerator(RG.renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); envOk = true;
+    const pm = new T.PMREMGenerator(RG.renderer); envIn = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = envIn;
+    { const sk = new T.Scene(), sm = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec3 vD; void main(){ float y = vD.y; vec3 top = vec3(0.42, 0.52, 0.62), hor = vec3(0.70, 0.73, 0.76), gnd = vec3(0.16, 0.155, 0.15); vec3 c = y > 0.0 ? mix(hor, top, pow(y, 0.6)) : mix(hor, gnd, pow(-y, 0.35)); gl_FragColor = vec4(c * 1.6, 1.0); }' });
+      sk.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), sm)); envOut = pm.fromScene(sk, 0).texture; }   // 03.12. 23:05: draußen Himmel statt RoomEnvironment – dessen helle Licht-Rechtecke spiegelten sich wie Fenster auf Pflaster und Autolack und wanderten mit
+    pm.dispose(); envOk = true;
   }).catch(() => {});
   RG.look = { brickTex, paveTex, parkTex };
   RG.live = { LIVE, WX, setAlex, drawMonitor, tvToggle, sunPos, loadLive, set: o => { WX.override = o; } };
@@ -2480,7 +2484,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     const gx = gc.getContext('2d'), img = gx.createImageData(256, 256); let gT = 0;
     RG.grain = dt => { v.hidden = gc.hidden = !RG.active; if (!RG.active || (gT += dt) < 0.08) return; gT = 0; const d = img.data; for (let i = 0; i < d.length; i += 4) { const n = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = n; d[i + 3] = 255; } gx.putImageData(img, 0, 0); };
   }
-  function real2Tick(dt) { exposureTick(dt); bobTick(dt);   // probeTick aus (Ruckler beim Raumwechsel)
+  function real2Tick(dt) { exposureTick(dt); bobTick(dt);   if (envOk && envOut && (envT += dt) > 0.25) { envT = 0; const cp = cam.position, inB = cp.x > BLD.x0 && cp.x < BLD.x1 && cp.z > BLD.z0 && cp.z < BLD.z1, want = inB ? envIn : envOut; if (scene.environment !== want && (scene.environment === envIn || scene.environment === envOut)) scene.environment = want; }   // probeTick aus (Ruckler beim Raumwechsel)
     RG.grain(dt); real3Tick(dt); }
   /* ---------- 29.11. (3): Sonnenstrahlen + Staub, Licht je Raum + flackernde Röhre, echte Spiegel, Regen auf Scheiben, Goblin ---------- */
   // Sonnenstrahlen durch die Fenster (leicht sichtbar) + Staub in der Luft
