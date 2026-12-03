@@ -2630,7 +2630,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Lounge ↔ Julian', axis: 'x', span: [1.32, 2.33], hinge: 0, glass: false, walls: [[8.258, 8.378, -1], [8.532, 8.655, 1]] },     // Scharniere Süd
     { id: 'Lounge ↔ Regie 2', axis: 'y', span: [6.76, 7.77], hinge: 1, glass: false, walls: [[0.256, 0.376, 1], [0.102, 0.225, -1]] },   // Scharniere Ost
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
-    { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: RG.RG_MAP ? [3.06, 3.76] : [3.00, 3.82], h: RG.RG_MAP ? 2.09 : undefined, hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
+    RG.RG_MAP ? { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', nw: true, span: [2.98, 3.70], h: 2.09, hinge: 1, glass: false, black: true, open0: true, walls: [[0.457, 0.61, -1]] } : { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
     { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
@@ -3083,7 +3083,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     for (const k of [1, 2]) for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) add(lx - WE * k, 0.8, c - 1.1);
     const SH = 13.29 - 22.31;   // 02.12. 23:07 (v10f): Nachbargebäude 1 gegenüber mit Ostkante bündig zu unserer + 1 Element nach Westen
     for (const tx of [-14.54 + SH - WE, -14.54 + SH, -14.54 + SH + WE]) for (const lx of LX) for (const c of [3.79, ZT - 0.29, ROOF(0.8) + HX - 0.16]) add(tx - lx, TY - 0.8, c - 1.1);
-    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 33.29, -lx - 27.12, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
+    for (const lx of LX) for (const c of [3.79, ROOF(0.8) - 0.16]) { add(0.8 + 28.297, -lx - 27.12, c - 1.1); add(lx + 37.41, 0.8, c - 1.1); }   // Nachbargebäude 2 (90° gedreht, östlich gegenüber) und 3 (10 m östlich von uns)
   }
   /* ---------- Kriechboden über Flur/Bad (EG, 1,06 m Luft): automatisch ducken, Rennen aus ---------- */
   let duck = false; RG.duck = false; const capT = RG.player.clone(), HC = 0.95;
