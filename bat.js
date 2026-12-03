@@ -2605,7 +2605,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   }
   { const foil = new T.MeshStandardMaterial({ color: 0xa9bab8, roughness: 0.95, emissive: 0x1a2221, emissiveIntensity: 0.6 }), frame = mat(0x8a8f94, 0.5, 0.4);
     if (RG.RG_MAP) for (const [xc, ry] of [[-0.99, Math.PI / 2], [4.07, -Math.PI / 2]]) {   // v10: neue Fenster 0,95 × 0,95 in den Betonwänden (y −3,99…−3,04, z 1,30–2,25)
-      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -3.515, 1.775));   /* 0,50 m Abstand zur Südwand (−4,49) */ g.rotation.y = ry;
+      const g = new T.Group(); g.position.copy(RG.b2tN(xc, -2.945, 1.775));   /* 03.12.: 1,07 m Abstand zur Südwand (−4,49), y −3,42…−2,47 */ g.rotation.y = ry;
       const pane = new T.Mesh(new T.PlaneGeometry(0.95, 0.95), foil); pane.material.side = T.DoubleSide; g.add(pane);
       for (const sd of [-1, 1]) for (const [w, h, x, y] of [[1.03, 0.04, 0, 0.495], [1.03, 0.04, 0, -0.495], [0.04, 0.95, -0.495, 0], [0.04, 0.95, 0.495, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, sd * 0.11); g.add(f); }
       scene.add(g); }
@@ -2705,7 +2705,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       w.userData.bars = o; };
     const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
     for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
-    if (RG.RG_MAP) for (const w of wins) if (/^OG-F0[34]$/.test(w.name)) { const b = new T.Box3().setFromObject(w), xm = (b.min.x + b.max.x) / 2, ym = -(b.min.z + b.max.z) / 2; w.userData.bars = (w.userData.bars || []).concat([barN(xm - 0.03, xm + 0.03, b.min.y, b.max.y, FD, ym)]); }   // 02.12.: OG-Südfenster Ost = Doppel-Balkontüren, senkrechte Mittelstrebe
+    // 03.12.: OG-Südfenster außen sind Einzelfenster (Mittelstrebe wieder raus); die Doppelfenster sind die Innenfenster im Modell
     for (const p of panes) p.userData.bars = [];
   }
   rebuildWinOct();
