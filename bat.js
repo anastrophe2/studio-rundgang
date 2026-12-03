@@ -1055,7 +1055,7 @@ export function init(RG) {
     has = false; swing = -1; setPose(REST, REST, 0);
     for (const g of GUITARS) home(g); gThrowT = -1;
     if (RG.extraReset) RG.extraReset();
-    if (typeof hdCars !== 'undefined') setTimeout(() => hdCarShow(HD), 0);
+    if (typeof hdCars !== 'undefined') setTimeout(() => hdCarShow(true), 0);
     rebuildWinOct();
     for (const sn of snap) if (sn.pg) { const o = sn.o; o.geometry = sn.pg.clone(); o.material = sn.pm.clone(); o.userData.rgPrep = true; o.userData.orig = o.geometry.attributes.position.array.slice(); }   // vorbereitete Autoteile direkt wiederherstellen (kein erneutes Unterteilen)
     CARS.forEach(placeCar);   // alle Autoteile (auch HD) wieder an ihre Stelle – sonst landet das HD-Auto im Ursprung (Treppenhaus)
@@ -3146,10 +3146,11 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   const hdCars = [{ c: CARS.find(c => /SUV/.test(c.name)), url: HDB + 'x1_hd.glb', ms: [], state: 'none' },
                   { c: CARS.find(c => /Bus/.test(c.name)), url: HDB + 'vw_hd.glb', ms: [], state: 'none' }];   // VW: „volkswagen t3 poly“ von Dzhusi one (Sketchfab), CC BY 4.0, verändert
   for (const r of [ray, gRay, _ar]) r.layers.enableAll();   // Treffer-Strahlen sehen auch die unsichtbaren Platzhalter
+  for (const h of hdCars) if (h.c) for (const o of h.c.ms) if (!o.userData.hdPart) o.layers.set(1);   // 03.12.: einfache Autos ganz unsichtbar (nur noch Platzhalter für Kollision/Treffer)
   function hdCarShow(on) { for (const h of hdCars) hdShow1(h, on); }
   function hdShow1(hdCar, on) {
     const c = hdCar.c; if (!c || hdCar.state !== 'ready') return;
-    for (const o of c.ms) if (o.userData.hdPart) o.visible = on && !o.userData.hdGone; else o.layers.set(on ? 1 : 0);
+    for (const o of c.ms) if (o.userData.hdPart) o.visible = on && !o.userData.hdGone; else o.layers.set(1);
     c.head = on ? (hdCar.head || c.headP) : c.headP; c.tails = on ? (hdCar.tails.length ? hdCar.tails : c.tailsP) : c.tailsP; carLights(c);
   }
   function hdCarLoad() { for (const h of hdCars) hdLoad1(h); }
@@ -3185,7 +3186,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       placeCar(c); for (const sn of snap) if (sn.hd) sn.mx = sn.o.matrix.clone();
       hdCar.state = 'ready'; hdShow1(hdCar, true);
       try { await R0.compileAsync(scene, cam); } catch (e) {}
-      hdShow1(hdCar, HD);
+      hdShow1(hdCar, true);
     } catch (e) { console.warn('HD-Auto', e); hdCar.state = 'error'; }
   }
   // 03.12.: HD-Autos – Räder abtrennen: Reifen = runde, tiefe Teile außen (Zusammenhangskomponenten); alles, was in so einen Radzylinder passt (Felge, Bremse, Radkappe), gehört zum Rad
@@ -3232,7 +3233,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
     if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
     try { R0.setPixelRatio(HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
-    if (HD) { hdCarLoad(); gobHdLoad(); } hdCarShow(HD); gobHdShow(HD);
+    hdCarLoad(); if (HD) { gobHdLoad(); lmInject(); } hdCarShow(true); gobHdShow(HD);   // 03.12.: Autos immer HD; vorberechnetes Licht fest in HD
     hdLoadUI(true, 0.45); await raf();
     try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {}
     hdLoadUI(true, 0.85); await raf(); await raf();
@@ -3241,14 +3242,14 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   if (!RG.touch && !HD) { try { R0.setPixelRatio(1); R0.setSize(innerWidth, innerHeight); } catch (e) {} }
   { const st = document.createElement('style'); st.textContent = '#rgHdBox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}#rgHdBox input{width:20px;height:20px;accent-color:#5fb3bf}#rgHdBox small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
     const add = () => { const card = document.querySelector('#start .card'); if (!card || document.getElementById('rgHdBox')) return;
-      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, Effekte, Spiegel, Detail-Autos, volle Auflösung. Aus = flüssiger</small></span>';
+      const l = document.createElement('label'); l.id = 'rgHdBox'; l.innerHTML = '<input type="checkbox"><span>HD-Grafik<small>Schatten, vorberechnetes Licht, Kamera-Effekte, Spiegel, volle Auflösung. Aus = flüssiger</small></span>';
       const cb = l.querySelector('input'); cb.checked = HD; cb.addEventListener('change', () => setHD(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
       const snd = card.querySelector('#rgSnd'); if (snd && snd.parentNode) snd.parentNode.after(l); else (card.querySelector('#rgSet') || card).appendChild(l); };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
   /* ---------- 03.12.: Vorberechnetes Licht (Lightmap aus Blender), Tageslicht durch die Fenster, Kamera-Effekte, FPS-Anzeige ---------- */
   const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch (e) { return d; } }, LSset = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} };
-  const LM = { on: LS('rg_lm', true), ready: false, U: { tLM: { value: null }, uLm: { value: 0 }, uLmDay: { value: 0 }, uLmAO: { value: 1 }, uLmTint: { value: new T.Color(1, 1, 1) } } };
+  const LM = { get on() { return HD; }, ready: false, U: { tLM: { value: null }, uLm: { value: 0 }, uLmDay: { value: 0 }, uLmAO: { value: 1 }, uLmTint: { value: new T.Color(1, 1, 1) } } };
   { const at = scene.getObjectByName('LIGHTMAP_ATLAS'); if (at) { LM.U.tLM.value = at.material.map; at.parent.remove(at); LM.ready = !!at.material.map; } }
   function lmInject() {
     if (LM.done || !LM.ready) return; LM.done = true; const mats = new Set(), lmMeshes = [];
@@ -3274,9 +3275,9 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     U.uLmAO.value = HD && RG.fx && RG.fx.on && RG.fx.ao && RG.fx.ao.enabled ? 0.5 : 1;   // mit Live-Verdeckung (HD) nur halb, sonst doppelt dunkel
     if (w.sky) { const c = w.sky, mx = Math.max(c.r, c.g, c.b, 1e-3); U.uLmTint.value.setRGB(c.r / mx, c.g / mx, c.b / mx).lerp(new T.Color(1, 1, 1), 0.45); if (w.dusk) U.uLmTint.value.lerp(new T.Color(1.0, 0.78, 0.55), Math.min(0.6, w.dusk * 0.6)); }
   }
-  if (LM.on) lmInject();
+  if (HD) lmInject();
   // Kamera-Effekte: Autofokus per Strahl aus der Bildmitte (im Fahrzeug/auf Rad/Board aufs Fahrzeug)
-  RG.camFx = { on: LS('rg_cam', true), focus: 5 }; let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3();
+  RG.camFx = { on: true, focus: 5 };   // 03.12.: fest in HD let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3();
   function camFocusTick(dt) {
     if (!RG.camFx.on || !HD) return;
     if ((focT += dt) > 0.1) { focT = 0;
@@ -3286,18 +3287,9 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   }
   // FPS-Anzeige (zum Vergleichen der Leistung)
   const fpsEl = document.createElement('div'); fpsEl.id = 'rgFps'; fpsEl.style.cssText = 'position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));z-index:20;font:600 12px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:6px;pointer-events:none';
-  fpsEl.hidden = !LS('rg_fps', false); document.body.appendChild(fpsEl); let fpsN = 0, fpsT = 0;
+  fpsEl.hidden = true;   // 03.12.: FPS-Anzeige wieder raus document.body.appendChild(fpsEl); let fpsN = 0, fpsT = 0;
   function fpsTick(dt) { if (fpsEl.hidden) return; fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' FPS' + (HD ? ' · HD' : '') + (LM.on ? ' · Licht' : '') + (HD && RG.camFx.on ? ' · Kamera' : ''); fpsN = 0; fpsT = 0; } }
-  // Schalter im Start-/Pausemenü (unter „HD-Grafik“)
-  { const mk = (id, title, sub, get, set) => { const l = document.createElement('label'); l.id = id; l.className = 'rgOpt'; l.innerHTML = '<input type="checkbox"><span>' + title + '<small>' + sub + '</small></span>';
-      const cb = l.querySelector('input'); cb.checked = get(); cb.addEventListener('change', () => set(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation()); return l; };
-    const st = document.createElement('style'); st.textContent = '.rgOpt{display:flex;align-items:center;gap:10px;margin:8px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}.rgOpt input{width:20px;height:20px;accent-color:#5fb3bf}.rgOpt small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
-    const add = () => { const hd = document.getElementById('rgHdBox'); if (!hd || document.getElementById('rgLmBox')) return;
-      const a = mk('rgLmBox', 'Vorberechnetes Licht', 'Weiche Schatten in Ecken, Tageslicht durch die Fenster. Kostet kaum Leistung', () => LM.on, v => { LM.on = v; LSset('rg_lm', v); if (v && !LM.done) { hdLoadUI(true, 0.3); requestAnimationFrame(() => { lmInject(); (R0.compileAsync ? R0.compileAsync(scene, cam) : Promise.resolve()).catch(() => {}).then(() => hdLoadUI(false)); }); } });
-      const b = mk('rgCamBox', 'Kamera-Effekte', 'Tiefenunschärfe mit Autofokus, Farblook, leichte Farbsäume am Rand. Nur mit HD', () => RG.camFx.on, v => { RG.camFx.on = v; LSset('rg_cam', v); });
-      const c = mk('rgFpsBox', 'FPS anzeigen', 'Bilder pro Sekunde unten links', () => !fpsEl.hidden, v => { fpsEl.hidden = !v; LSset('rg_fps', v); });
-      hd.after(a); a.after(b); b.after(c); };
-    add(); setInterval(add, 1000); }
+  // (03.12. 22:06: Schalter „Vorberechnetes Licht“, „Kamera-Effekte“, „FPS anzeigen“ entfernt – Licht + Kamera fest in HD)
   /* ---------- 03.12.: Raum-Infos (virtuelles Museum, erster Schritt) + Klatschen ---------- */
   // Jeder Raum zeigt beim ersten Betreten (pro Gerät) ein Info-Fenster im Hub-Design. Zonen in Blender-Koordinaten (v10), ca. 1 m in den Raum hinein.
   // Nicht während der Coin-Jagd, nicht im Auto, nicht bei offenem Menü/Gespräch. Gelesene Räume: localStorage rg_info_seen.
@@ -3376,7 +3368,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       bClap.hidden = !(inStudio && !other && performance.now() < clapUntil && RG.active && !RG.drive && !open && !busy());
     }, 200);
   }
-  if (HD) setTimeout(() => { hdCarLoad(); gobHdLoad(); }, 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
+  setTimeout(() => { hdCarLoad(); if (HD) gobHdLoad(); }, 1500);   // 03.12.: HD-Autos auch ohne HD-Grafik   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
   function hangLamp(LX, LY, tabTop, wp, nw) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht); nw: LX/LY schon in neuen Koordinaten
     const p0 = wp || (nw && RG.b2tN ? RG.b2tN(LX, LY, bot) : RG.b2t(LX, LY, bot)), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
