@@ -183,6 +183,7 @@ export function init(RG) {
   };
   const ray = new T.Raycaster();
   function strike(pw = 1, reach = REACH, snd = null) {
+    if (pw <= 0) { if (snd) snd(0.4); return; }   // 03.12.: Klobürste u. ä. – macht keinen Schaden
     const o = cam.getWorldPosition(new T.Vector3()), d0 = cam.getWorldDirection(new T.Vector3()), objs = things.concat(wins, hitExtra).filter(c => c.visible && c.layers.mask !== 2);
     const up = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), rt = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const dirs = [d0]; if (reach > 2.2) for (const [a, b] of [[0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]]) dirs.push(d0.clone().addScaledVector(rt, a).addScaledVector(up, b).normalize());   // große Waffen: breiter Treffbereich
@@ -417,7 +418,7 @@ export function init(RG) {
   const GUITARS = [];
   const floorAt = (x, y, z) => { const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y, z), new T.Vector3(0, -1, 0))); return r ? y - r.distance : 0; };
   const restAt = (g, p, yaw) => { g.state = 'rest'; g.yaw = yaw; g.pos.copy(p); g.w.position.copy(p); g.w.rotation.set(-Math.PI / 2, 0, yaw); g.w.visible = true; };
-  const home = g => { if ((g.cfg.isBat && has) || g.cfg.startOff) { g.state = 'off'; g.w.visible = false; return; } const c = g.cfg, p = RG.b2t(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); };
+  const home = g => { if ((g.cfg.isBat && has) || g.cfg.startOff) { g.state = 'off'; g.w.visible = false; return; } const c = g.cfg, p = (c.nw && RG.b2tN ? RG.b2tN : RG.b2t)(c.x, c.y, c.z); p.y = floorAt(p.x, p.y + 1.5, p.z) + c.gt; restAt(g, p, c.yaw); if (c.stand) { g.w.rotation.set(0, c.yaw, 0); g.w.position.y = p.y - c.gt + (c.standY || 0); } };   // 03.12.: nw = neue Koordinaten, stand = aufrecht (Klobürste im Halter)
   function addGuitar(cfg) {
     const w = cfg.make(); scene.add(w);
     let h; if (cfg.isBat) h = held; else { h = cfg.make(); if (cfg.hold) cfg.hold(h); else { h.scale.setScalar(0.8); h.rotation.set(0, 0, Math.PI); h.position.set(0, 0.86 * 0.8, 0); } h.visible = false; hand2.add(h); }   // Gitarren: am Kopf gehalten, Korpus oben
@@ -484,6 +485,23 @@ export function init(RG) {
   };
   addGuitar({ id: 'mikro', name: 'Mikrofon', make: makeMic, gt: 0.021, x: 11.35, y: 2.35, z: 0.81, yaw: 1.1, hold: h => { h.scale.setScalar(1.6); h.rotation.set(-0.5, 0, 0.15); h.position.set(0, 0.05, 0); },
     snd: v => { if (!ok()) return; burst(0.1, 0.3 * v, 'lowpass', 500, 1); tone(240, 0.12, 0.05 * v, 'triangle'); } });
+  // 03.12.: Klobürsten (EG- und OG-Bad, im Halter) – nehmen, werfen, schlagen, aber ohne jeden Schaden
+  const makeBrush = () => { const g = new T.Group(), w = mat(0xf0f0f0, 0.35, 0), dk = mat(0x3a3d40, 0.9, 0);
+    const head = new T.Mesh(new T.SphereGeometry(0.042, 14, 10), dk); head.scale.set(1, 1.15, 1); head.position.y = 0.048; g.add(head);
+    const st = new T.Mesh(new T.CylinderGeometry(0.009, 0.009, 0.34, 10), w); st.position.y = 0.25; g.add(st);
+    const cap = new T.Mesh(new T.SphereGeometry(0.014, 10, 8), w); cap.position.y = 0.42; g.add(cap); return g; };
+  const sBrush = v => { if (!ok()) return; burst(0.08, 0.18 * v, 'bandpass', 1800, 1.5); tone(300, 0.05, 0.015 * v, 'triangle'); };
+  for (const [id, z] of [['klobuerste_eg', 0.0], ['klobuerste_og', 4.08]])
+    addGuitar({ id, name: 'Klobürste', make: makeBrush, gt: 0.012, nw: true, stand: true, standY: -0.10, x: 3.75, y: 5.55, z, yaw: 0, noDmg: true, swing: { pw: 0, reach: 1.6 }, snd: sBrush,
+      hold: h => { h.rotation.set(0, 0, Math.PI); h.position.set(0, 0.40, 0); } });
+  // 03.12.: Fernbedienung auf dem Couchtisch (Lounge) – nehmen, nur locker ablegen (kein Schlagen), damit den Fernseher schalten
+  const makeRemote = () => { const g = new T.Group(), b = mat(0x161618, 0.5, 0.1), k = mat(0x55585c, 0.6, 0), r = mat(0xb3261e, 0.5, 0);
+    const body = new T.Mesh(new T.BoxGeometry(0.045, 0.17, 0.018), b); g.add(body);
+    const pw = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.004, 10), r); pw.rotation.x = Math.PI / 2; pw.position.set(0, 0.07, 0.010); g.add(pw);
+    for (let i = 0; i < 9; i++) { const q = new T.Mesh(new T.BoxGeometry(0.009, 0.007, 0.003), k); q.position.set(((i % 3) - 1) * 0.013, 0.035 - Math.floor(i / 3) * 0.014, 0.010); g.add(q); }
+    return g; };
+  addGuitar({ id: 'fernbedienung', name: 'Fernbedienung', make: makeRemote, gt: 0.009, nw: true, x: 6.30, y: 4.02, z: 4.54, yaw: 0.4, noDmg: true, toss: true,
+    hold: h => { h.rotation.set(-1.1, 0, 0); h.position.set(0, 0.06, 0); }, snd: v => { if (!ok()) return; tone(900, 0.03, 0.02 * v, 'square'); burst(0.05, 0.12 * v, 'lowpass', 600, 1); } });
   function giveSword() {
     const H = heldG(); if (H === SWORD) return;
     if (H) { const p = RG.player.start.clone(); p.y = floorAt(p.x, p.y + 0.5, p.z) + H.cfg.gt; restAt(H, p, cam.rotation.y); }
@@ -531,8 +549,8 @@ export function init(RG) {
   function release(g) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
     g.pos.copy(o).addScaledVector(d, 0.25); g.pos.y -= 0.12;
-    g.vel.copy(d).multiplyScalar(12.5); g.vel.y += 2.4; if (RG.vel) g.vel.addScaledVector(RG.vel, 0.5);
-    g.axis.set(1, 0, 0).applyQuaternion(cam.getWorldQuaternion(new T.Quaternion())).normalize(); g.spin = -9 - Math.random() * 4;
+    g.vel.copy(d).multiplyScalar(g.cfg.toss ? 1.3 : 12.5); g.vel.y += g.cfg.toss ? 1.0 : 2.4; if (RG.vel) g.vel.addScaledVector(RG.vel, 0.5);   // toss: nur locker vor sich ablegen (ca. 0,8 m)
+    g.axis.set(1, 0, 0).applyQuaternion(cam.getWorldQuaternion(new T.Quaternion())).normalize(); g.spin = g.cfg.toss ? -2 : -9 - Math.random() * 4;
     g.h.getWorldQuaternion(g.w.quaternion); g.w.position.copy(g.pos); g.w.visible = true;
     g.state = 'fly'; g.fly = 0; sWhoosh();
   }
@@ -564,7 +582,7 @@ export function init(RG) {
       g.pos.addScaledVector(dv, Math.max(0, hit.dist - GR));
       const sp = g.vel.length(), vn = g.vel.dot(hit.n), now = performance.now();
       if (vn < 0) {
-        if (hit.mesh && sp > 3 && now - g.lastImp > 180) { g.lastImp = now; impact(hit.mesh, g.vel.clone().normalize(), Math.min(1.5, sp / 9)); g.cfg.snd(Math.min(1, sp / 10));
+        if (hit.mesh && sp > 3 && now - g.lastImp > 180) { g.lastImp = now; if (!g.cfg.noDmg) impact(hit.mesh, g.vel.clone().normalize(), Math.min(1.5, sp / 9)); g.cfg.snd(Math.min(1, sp / 10));
           if (wins.includes(hit.mesh.object) && !hit.mesh.object.visible) { g.vel.multiplyScalar(0.85); continue; } }   // Scheibe beim Durchfliegen zersprungen: weiterfliegen
         else if (-vn > 2.2 && now - g.lastImp > 120) { g.lastImp = now; g.cfg.snd(Math.min(1, -vn / 9)); }
         vN.copy(hit.n).multiplyScalar(vn); vT.copy(g.vel).sub(vN);
@@ -1046,7 +1064,9 @@ export function init(RG) {
     const bez = new T.Mesh(new T.BoxGeometry(0.03, 0.4, 0.69), dark); bez.position.set(0.017, 0.33, 0); mon.add(bez);
     const neck = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.05), dark); neck.position.set(0.06, 0.1, 0); mon.add(neck);
     const foot = new T.Mesh(new T.BoxGeometry(0.2, 0.012, 0.26), dark); foot.position.set(0.06, 0.006, 0); mon.add(foot);
-    mon.position.copy(RG.b2t(11.55, 3.24, 0.875)); scene.add(mon); }   // Schreibtisch steht auf 13,5 cm Studioboden
+    mon.position.copy(RG.b2t(11.55, 3.24, 0.875)); if (RG.RG_MAP) mon.position.x += 0.12; scene.add(mon);   // 03.12.: 12 cm weiter nach hinten (Osten)
+    if (RG.RG_MAP) { const kb = new T.Mesh(new T.BoxGeometry(0.12, 0.012, 0.42), mat(0xdcdddf, 0.45, 0.2)); kb.position.set(mon.position.x - 0.36, mon.position.y + 0.006, mon.position.z); kb.castShadow = true; scene.add(kb);   // Tastatur + weiße Maus davor
+      const ms = new T.Mesh(new T.SphereGeometry(0.03, 20, 12), mat(0xf4f4f4, 0.25, 0)); ms.scale.set(1.9, 0.36, 1.0); ms.position.set(mon.position.x - 0.36, mon.position.y + 0.008, mon.position.z + 0.33); ms.castShadow = true; scene.add(ms); } }   // Schreibtisch steht auf 13,5 cm Studioboden
   const esc = s => String(s == null ? '' : s);
   // Pro-Q-Gesicht (aus der Anwendung „Ich Bin Pro Q“): Ruhe-Gesicht mit Blinzeln und Blickwechseln
   const PQ = (() => {
@@ -1185,7 +1205,7 @@ export function init(RG) {
   }
 
   // Highscore-Fernseher in der Lounge (Retro-Look), „Einschalten“ davor
-  const tvObj = true, TVB = RG.RG_MAP ? { min: new V3(4.693, 5.03, -0.796), max: new V3(6.573, 6.11, -0.751) } : { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // 02.12.: Vorschau-Modell v10 – TV steht 0,375 m weiter nördlich (vorher Bild hinter der Wand -> nicht einschaltbar)   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
+  const tvObj = true, TVB = RG.RG_MAP ? { min: new V3(4.643, 5.03, -0.796), max: new V3(6.523, 6.11, -0.751) } : { min: new V3(4.627, 5.05, -0.421), max: new V3(6.507, 6.13, -0.376) };   // 02.12.: Vorschau-Modell v10 – TV steht 0,375 m weiter nördlich (vorher Bild hinter der Wand -> nicht einschaltbar)   // Fernseher Lounge (Blender-Maße, in three: z = −y), Bild nach Norden
   const tvCv = document.createElement('canvas'); tvCv.width = 320; tvCv.height = 180;
   const tvTex = new T.CanvasTexture(tvCv); tvTex.magFilter = T.NearestFilter; tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
   const tvObjMesh = () => tvAim; let tvAim = null; let tvScr = null, tvOn = false, tvScores = null, tvLight = null, tvPos = null;
@@ -1387,7 +1407,8 @@ export function init(RG) {
     if ((tvChk += dt) > 0.15) {
       tvChk = 0; tvNear = false;
       if (tvPos && RG.active && !RG.drive) { const e = RG.player.end, dx = e.x - tvPos.x, dz = e.z - tvPos.z;
-        if (dz < -0.3 && Math.hypot(dx, dz) < 4.5 && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = (!r || r.distance > L - 0.2) && !!aimHit([tvObjMesh()]); } }
+        const rem = (heldG() || {}).cfg && heldG().cfg.id === 'fernbedienung';   // 03.12.: mit Fernbedienung aus der ganzen Lounge
+        if (dz < -0.3 && Math.hypot(dx, dz) < (rem ? 7.5 : 4.5) && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = (!r || r.distance > L - 0.2) && !!aimHit([tvObjMesh()]); } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Coin-Jagd starten' + (RG.touch ? '' : '<kbd>Enter</kbd>');
@@ -2432,7 +2453,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y + 0.8, z), new T.Vector3(0, -1, 0))); return r && r.distance < 40 ? y + 0.8 - r.distance : (y < 0.5 ? 0 : y - 0.5); };
   function gobReset() { GOB.angry = false; GOB.atkT = 1.5; GOB.swing = -1; if (typeof gClub !== 'undefined') gClub.visible = false; GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.escJ = false; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
-  const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Ne, das war’s erstmal.'];
+  const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Suno ist halt wie Samplen.', 'Prompten ist auch Kunst.', 'Musik machen kann doch jeder.', 'Hast du Lust auf eine Nachtsession?'];   // 03.12.: „Ne, das war’s erstmal.“ raus
   const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
   const bGob = document.createElement('button'); bGob.id = 'rgGob'; bGob.hidden = true; document.body.appendChild(bGob);
   { const s = document.createElement('style'); s.textContent = '#rgBubble{position:fixed;z-index:15;transform:translate(-50%,-100%);max-width:240px;padding:8px 12px;border-radius:14px;background:#fff;color:#1c1b19;font:700 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none;text-align:center}#rgBubble:after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#fff}' +
