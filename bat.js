@@ -664,6 +664,31 @@ export function init(RG) {
     }
   }
   const fwdOf = c => new V3(-Math.sin(c.th), 0, -Math.cos(c.th)), rightOf = c => new V3(Math.cos(c.th), 0, -Math.sin(c.th));
+  // 03.12.: Räder drehen sich – Reifen (+ Felgen/Radkappen aus Chrom in Radnähe) je Auto in 4 Räder zerlegen, Drehpunkt = Radmitte
+  function wheelSplit(c) {
+    const isT = o => /reifen/i.test((o.material && o.material.name) || ''), isC = o => /reifen|chrom/i.test((o.material && o.material.name) || '');
+    const V = new V3(), hubs = {};
+    for (const o of c.ms) { if (!isT(o)) continue; const M = c.rel[c.ms.indexOf(o)], p = o.geometry.attributes.position;
+      for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k).applyMatrix4(M); if (V.y > 1.2) continue; const key = (V.x > 0 ? 'r' : 'l') + (V.z > 0 ? 'b' : 'f'); (hubs[key] = hubs[key] || new T.Box3()).expandByPoint(V); } }
+    const H = Object.keys(hubs).map(k => { const b = hubs[k]; return { c: b.getCenter(new V3()), r: (b.max.y - b.min.y) / 2, hx: (b.max.x - b.min.x) / 2, front: k[1] === 'f' }; });
+    if (H.length !== 4 || H.some(h => h.r < 0.15)) return;
+    c.wheels = H; c.spin = 0; c.px = c.x; c.pz = c.z;
+    for (const o of [...c.ms]) { if (!isC(o)) continue; const i0 = c.ms.indexOf(o), M = c.rel[i0], g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g0.attributes.position, n = g0.attributes.normal;
+      const nm = new T.Matrix3().getNormalMatrix(M), G = H.map(() => ({ p: [], n: [] })), rest = { p: [], n: [] }, a = new V3(), b = new V3(), d = new V3(), nv = new V3();
+      for (let t = 0; t + 2 < p.count; t += 3) { a.fromBufferAttribute(p, t).applyMatrix4(M); b.fromBufferAttribute(p, t + 1).applyMatrix4(M); d.fromBufferAttribute(p, t + 2).applyMatrix4(M);
+        const cx = (a.x + b.x + d.x) / 3, cy = (a.y + b.y + d.y) / 3, cz = (a.z + b.z + d.z) / 3; let gi = -1;
+        H.forEach((h, i) => { if (Math.hypot(cy - h.c.y, cz - h.c.z) < h.r * 1.02 && Math.abs(cx - h.c.x) < h.hx + 0.05) gi = i; });
+        const dst = gi < 0 ? rest : G[gi], off = gi < 0 ? null : H[gi].c;
+        for (const v of [a, b, d]) dst.p.push(off ? v.x - off.x : v.x, off ? v.y - off.y : v.y, off ? v.z - off.z : v.z);
+        for (let q = 0; q < 3; q++) { if (n) nv.fromBufferAttribute(n, t + q).applyMatrix3(nm).normalize(); else nv.set(0, 1, 0); dst.n.push(nv.x, nv.y, nv.z); } }
+      if (G.every(g => !g.p.length)) continue;
+      const mk = dd => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(dd.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(dd.n, 3)); g.computeBoundingSphere(); return g; };
+      o.geometry = mk(rest); c.rel[i0] = new T.Matrix4();
+      G.forEach((dd, gi) => { if (!dd.p.length) return; const w = new T.Mesh(mk(dd), o.material); w.name = carOf(o) + '_' + (80 + gi * 4 + (isT(o) ? 0 : 1)); w.castShadow = o.castShadow; w.receiveShadow = o.receiveShadow; w.matrixAutoUpdate = false;
+        w.userData.wh = H[gi]; (o.parent || scene).add(w); c.ms.push(w); c.rel.push(new T.Matrix4().makeTranslation(H[gi].c.x, H[gi].c.y, H[gi].c.z)); things.push(w); }); }
+  }
+  for (const c of CARS) { try { wheelSplit(c); } catch (e) { console.warn('Räder', e); } }
+  const _wm = new T.Matrix4(), _wr = new T.Matrix4();
   // Licht: Scheinwerfer + Rücklichter leuchten immer, Bremslicht heller; je Auto ein Scheinwerfer-Kegel
   for (const c of CARS) {
     for (const o of c.ms) { const n = (o.material && o.material.name) || '';
@@ -689,7 +714,11 @@ export function init(RG) {
     const P = new T.Matrix4().makeRotationY(c.th).multiply(new T.Matrix4().makeRotationX(c.pitch));
     if (c.roll) { const e = -Math.sign(c.roll) * 0.8; P.multiply(new T.Matrix4().makeTranslation(e, 0, 0)).multiply(new T.Matrix4().makeRotationZ(c.roll)).multiply(new T.Matrix4().makeTranslation(-e, 0, 0)); }   // Kippen um die Radkante
     P.setPosition(new V3().setFromMatrixPosition(P).add(new V3(c.x, c.y, c.z)));
-    c.ms.forEach((o, i) => { o.matrixAutoUpdate = false; o.matrix.multiplyMatrices(P, c.rel[i]); o.userData.base = o.matrix.clone(); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true); });
+    if (c.wheels) { const f = fwdOf(c), dd = (c.x - c.px) * f.x + (c.z - c.pz) * f.z; if (Math.abs(dd) < 2) c.spin -= dd / c.wheels[0].r; c.px = c.x; c.pz = c.z; }
+    c.ms.forEach((o, i) => { o.matrixAutoUpdate = false; const wh = o.userData.wh;
+      if (wh) { _wm.multiplyMatrices(P, c.rel[i]); if (wh.front) _wm.multiply(_wr.makeRotationY(-Math.max(-0.6, Math.min(0.6, (c.steer || 0) * 0.55)))); o.matrix.multiplyMatrices(_wm, _wr.makeRotationX(c.spin)); }   // Rad: lenken (vorn) + drehen
+      else o.matrix.multiplyMatrices(P, c.rel[i]);
+      o.userData.base = o.matrix.clone(); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true); });
     carLights(c);
   };
   /* ---------- Vor dem Eingang: 2 silberne Briefkästen (links vor dem festen Glasteil) + große Steine zwischen den Parkplätzen ---------- */
@@ -1050,9 +1079,11 @@ export function init(RG) {
       alexObj.matrix.copy(new T.Matrix4().makeTranslation(p.x, p0.y, p.z).multiply(new T.Matrix4().makeRotationY(ALEX_DESK.yaw)).multiply(new T.Matrix4().makeTranslation(-p0.x, -p0.y, -p0.z)).multiply(alexM0)); }
     else alexObj.matrix.copy(alexM0);
     alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true);
-    { const bb = new T.Box3().setFromObject(alexObj), c = bb.getCenter(new V3()), o = new V3(c.x, bb.min.y + 1.0, c.z);   // Füße auf den Boden darunter (Studioboden/Parkett liegt höher als der Rohboden)
-      const hit = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new V3(0, -1, 0)));
-      if (hit && hit.distance < 1.6) { const dy = (o.y - hit.distance) - bb.min.y; alexObj.matrix.elements[13] += dy; alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true); } }
+    { const bb = new T.Box3().setFromObject(alexObj), c = bb.getCenter(new V3()); let fy = -1e9;   // Füße auf den Boden darunter (Studioboden/Parkett liegt höher als der Rohboden)
+      for (const [dx, dz] of [[0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {   // 03.12.: neben ihm messen – der Strahl aus der Mitte traf seine eigenen Beine
+        const o = new V3(c.x + dx, bb.min.y + 0.6, c.z + dz), hit = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new V3(0, -1, 0)));
+        if (hit) { const y = o.y - hit.distance; if (y > bb.min.y - 0.2 && y < bb.min.y + 0.3) fy = Math.max(fy, y); } }   // nur Boden in Fußhöhe (kein Schreibtisch/Sofa)
+      if (fy > -1e8) { alexObj.matrix.elements[13] += fy - bb.min.y; alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true); } }
   }
   setAlex(false);
   // Bildschirm auf Alex' Schreibtisch
@@ -2170,7 +2201,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   function bkMount() {
     if (BK.on || SK.on || !RG.active || RG.drive) return;
     buildWorldOct(); BK.on = true; BK.v = 0; BK.air = false; BK.pitch = 0; BK.wd = 0; BK.lean = 0; BK.steer = 0; BK.pos.y = groundAt(BK.pos.x, BK.pos.z, BK.pos.y + 0.5);
-    BK.cam.copy(BK.pos).addScaledVector(skFwd(BK.th), -2.2).setY(BK.pos.y + 1.4);
+    BK.cam.copy(BK.pos).add(new T.Vector3(0, 1.8, 3.0));   // 03.12.: von Süden auf das Rad (nicht von der Wandseite)
+    offYaw = Math.atan2(Math.sin(-BK.th), Math.cos(-BK.th)); offPitch = 0; lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
     RG.drive = bkStep; hand.visible = false; if (hand2) hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__bk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (BK.on) bkOff(true); prev(v); }, { __bk: true, __sk: prev.__sk, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
@@ -2188,6 +2220,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0);
     cam.rotation.set(-0.35, Math.atan2(-(BK.pos.x - spot.x), -(BK.pos.z - spot.z)), 0);   // 03.12.: Blick aufs Rad -> „Fahrrad fahren“ erscheint wieder
     { const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen'; } bTret.hidden = bWhee.hidden = bBrems.hidden = true; bkChk = 1; if (RG.btnArb) RG.btnArb();
+    { const br = document.getElementById('bRun'); if (br) { br.hidden = false; br.style.display = ''; br.style.translate = ''; br.classList.remove('rgSupp'); } document.documentElement.classList.remove('rgSkate'); }
     BK.lean = 0.12; BK.steer = 0.3; bkPlace();   // abgestellt: leicht schräg auf dem Ständer
   }
   const bkCap = new (RG.player.constructor)();
@@ -2240,7 +2273,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
     offYaw = Math.max(-Math.PI, Math.min(Math.PI, offYaw + dY)); offPitch = Math.max(-0.35, Math.min(0.5, offPitch + dP)); if (Math.abs(BK.v) > 1.5) offYaw *= Math.exp(-1.5 * dt);
     const yw = BK.th + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
-    const tgt = BK.pos.clone().setY(BK.pos.y + 0.7), want = BK.pos.clone().setY(BK.pos.y + 1.55 - offPitch * 1.4).addScaledVector(back, 2.3);
+    const tgt = BK.pos.clone().setY(BK.pos.y + 0.7), want = BK.pos.clone().setY(BK.pos.y + 1.85 - offPitch * 1.6).addScaledVector(back, 3.1);   // 03.12.: etwas weiter weg
     BK.cam.lerp(want, 1 - Math.exp(-7 * dt));
     const dir = BK.cam.clone().sub(tgt), L = dir.length(); dir.normalize(); const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
     cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.3, hit.distance - 0.2)) : BK.cam);
@@ -2254,6 +2287,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   bBk.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); bkKey(); }, { passive: false });
   bBk.addEventListener('mousedown', e => e.stopPropagation());
   function bkTick(dt) {
+    if (!RG.drive && document.documentElement.classList.contains('rgSkate')) document.documentElement.classList.remove('rgSkate');   // Sicherheitsnetz: Rennen-Knopf nach Rad/Board wieder da
     if ((bkChk += dt) > 0.12) {
       bkChk = 0; const p = RG.player.start, feet = p.y - RG.R;
       bkNear = !BK.on && !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - BK.pos.x, p.z - BK.pos.z) < 1.8 && Math.abs(feet - BK.pos.y) < 0.9 && aimSphere(BK.pos.x, BK.pos.y + 0.6, BK.pos.z, 0.75);
@@ -2932,7 +2966,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
   /* ---------- Kühlschrank (silber, Side-by-Side): Eisspender – 3 s lang schießen Eiswürfel raus ---------- */
   each(/^Kühlschrank silber/, m => { m.metalness = 0.8; m.roughness = 0.28; });
-  if (RG.RG_MAP) each(/^Sofa schwarz/, m => { m.roughness = 0.2; m.metalness = 0.0; m.envMapIntensity = 1.7; m.color.multiplyScalar(1.15);   // 02.12.: glänzendes Leder; 03.12.: glänzender + knautschige Falten
+  if (RG.RG_MAP) each(/^Sofa schwarz/, m => { m.roughness = 0.2; m.metalness = 0.0; m.envMapIntensity = 1.7; m.color.multiplyScalar(1.75);   // 03.12. 21:37: heller, damit Ritzen/Falten sichtbar   // 02.12.: glänzendes Leder; 03.12.: glänzender + knautschige Falten
     const prev = m.onBeforeCompile; m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSofP; varying vec3 vSofN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSofP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSofN = normalize(mat3(modelMatrix) * objectNormal);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSofP; varying vec3 vSofN;' + GL_NOISE + `
