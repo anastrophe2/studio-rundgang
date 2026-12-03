@@ -2969,6 +2969,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
   /* ---------- Kühlschrank (silber, Side-by-Side): Eisspender – 3 s lang schießen Eiswürfel raus ---------- */
   each(/^Kühlschrank silber/, m => { m.metalness = 0.8; m.roughness = 0.28; });
+  each(/^Zarge anthrazit/, m => { m.color.setRGB(0.10, 0.105, 0.112); m.roughness = 0.45; });   // 03.12. 22:38: Türzargen heller (Modell 0,030 -> ca. 3,3-fach)
   if (RG.RG_MAP) each(/^Sofa schwarz/, m => { m.roughness = 0.2; m.metalness = 0.0; m.envMapIntensity = 1.7; m.color.multiplyScalar(1.75);   // 03.12. 21:37: heller, damit Ritzen/Falten sichtbar   // 02.12.: glänzendes Leder; 03.12.: glänzender + knautschige Falten
     const prev = m.onBeforeCompile; m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSofP; varying vec3 vSofN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSofP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSofN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -3406,6 +3407,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     if (!RG.active || RG.drive) return;
     const p = RG.player.start, feet = p.y - RG.R, onStair = RG.RG_MAP && p.x > 0.3 && p.x < 2.78 && -p.z < 2.0, air = !!RG.vel && Math.abs(RG.vel.y) > 0.05, bx = p.x, by = -p.z;
     const inBox = (m) => bx > 1.495 - m && bx < 3.94 + m && by > 4.105 - m && by < 5.76 + m;   // OG-Badbox: oben drauf nur geduckt (Sparren/Balken darüber)
+    if (RG.RG_MAP && air && RG.vel.y > 3 && RG.vel.y < 6.7 && bx > 0.75 && bx < 1.5 && by > 5.4 && by < 5.8 && Math.abs(feet - 5.58) < 0.15) RG.vel.y = 7.8;   // 03.12. 22:38: vom Tresen (1,50 m) auf die Badbox (2,64 m) – normaler Sprung (0,95 m) reicht nicht ganz
     const want = (feet > 2.25 && feet < 3.4 && !onStair && inSlab(bx, by, 0.6)) || (RG.RG_MAP && air && feet > 1.0 && feet < 3.4 && !onStair && inSlab(bx, by, 0.9))   // 02.12.: schon im Sprung ducken, sonst stößt der Kopf an die Decke, bevor man oben ist
       || (RG.RG_MAP && feet > 5.75 && feet < 7.6 && inBox(air ? 0.9 : 0.6));   // Treppe/Podest: nicht ducken (sonst ruckelt man im oberen Lauf in die Stufen)
     if (want) { duck = true; RG.player.end.set(p.x, p.y + (HC - 2 * RG.R), p.z); }
