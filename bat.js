@@ -2697,6 +2697,13 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     else if (GOB.hp <= 70) { if (!GOB.angry) { GOB.angry = true; gClub.visible = true; bubble.textContent = 'Jetzt reicht’s!'; GOB.talkT = 1.6; gobVoice(5, 300); } GOB.flee = 0; }
     else { GOB.flee = 6; gobVoice(3, 900); bubble.textContent = ['Hey!', 'Aua! Lass das!', 'Ich sag’s Suno!', 'Hilfe!'][Math.random() * 4 | 0]; GOB.talkT = 1.4; }
   };
+  function gobFall(n) {   // 03.12. 23:31: Sturzschaden Goblin
+    if (GOB.dead) return; GOB.hp -= n; GOB.hurtT = 0.3; if (ok()) { burst(0.2, 0.4, 'lowpass', 180, 1); sFlesh(0.8); }
+    spray(GOB.pos.clone().setY(GOB.pos.y + 0.3), 0x6f9a3a, 10, 2, 0.03);
+    if (GOB.hp <= 0) { GOB.dead = true; GOB.fallK = 0; GOB.fallDir = GOB.yaw; gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; }
+    else { bubble.textContent = ['Aua, mein Rücken!', 'Uff! Das tat weh!', 'Wer hat das Loch da hingemacht?'][Math.random() * 3 | 0]; GOB.talkT = 1.6; gobVoice(3, 700); }
+  }
+  RG.gob = { GOB, fall: gobFall };
   const gV = new T.Vector3();
   function gobTick(dt) {
     const p = RG.player.start;
@@ -2730,7 +2737,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       gV.set(GOB.tgt.x - GOB.pos.x, 0, GOB.tgt.z - GOB.pos.z); const L = gV.length();
       if (speed > 0 && L > 0.05) { gV.multiplyScalar(Math.min(L, speed * 0.8 * dt) / L);   /* 01.12.: 20 % langsamer */ const wy = Math.atan2(gV.x, gV.z); GOB.yaw += Math.atan2(Math.sin(wy - GOB.yaw), Math.cos(wy - GOB.yaw)) * Math.min(1, dt * 8); }
       else gV.set(0, 0, 0);
-      gV.addScaledVector(GOB.kb, dt); GOB.kb.multiplyScalar(Math.exp(-6 * dt));
+      gV.addScaledVector(GOB.kb, dt); GOB.kb.multiplyScalar(Math.exp(-(GOB.vy !== 0 ? 0.6 : 6) * dt));   // in der Luft kaum bremsen (Schwung aus dem Portal)
       const np = GOB.pos.clone().add(gV); gobCap.start.set(np.x, GOB.pos.y + 0.3, np.z); gobCap.end.set(np.x, GOB.pos.y + 0.75, np.z);
       let blocked = false; for (const oc of [RG.octW || RG.octree, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(gobCap); if (r && Math.abs(r.normal.y) < 0.6) { np.x += r.normal.x * r.depth; np.z += r.normal.z * r.depth; blocked = true; } }
       GOB.stuck = blocked && gV.lengthSq() > 1e-8 ? (GOB.stuck || 0) + dt : 0; if (GOB.flee > 0 && GOB.stuck > 0.3) { GOB.flee = 0; gobPick(); }
@@ -2743,8 +2750,10 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
           else if (GOB.stuck > 0.4 && speed > 0 && Math.random() < 0.3) j = 3.6;
           else if (speed > 0 && Math.random() < dt * 0.035) j = 3.2;
           if (j) { GOB.vy = j; GOB.jT = nw; GOB.pos.y += 0.02; if (ok()) { tone(300, 0.08, 0.025, 'triangle'); } } } }
-      { const gy = gobGround(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.vy -= 17 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; if (GOB.vy < -9) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }
-        else { GOB.vy = 0; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
+      { const gy = gobGround(GOB.pos.x, GOB.pos.z, GOB.pos.y); if (GOB.pos.y > gy + 0.25 || GOB.vy > 0) { GOB.apex = Math.max(GOB.apex == null ? GOB.pos.y : GOB.apex, GOB.pos.y); GOB.vy -= 17 * dt; GOB.pos.y += GOB.vy * dt; if (GOB.pos.y <= gy) { GOB.pos.y = gy; const drop = GOB.apex - gy; GOB.apex = null;
+          if (drop > FALL_MIN) gobFall(20); else if (GOB.vy < -9) { bubble.textContent = 'Uff!'; GOB.talkT = 1.2; if (ok()) burst(0.15, 0.3, 'lowpass', 200, 1); } GOB.vy = 0; } }   // 03.12. 23:31: Sturzschaden wie beim Spieler (ab 4 m: 20)
+        else { GOB.vy = 0; GOB.apex = null; GOB.pos.y += (gy - GOB.pos.y) * Math.min(1, dt * 12); } }
+      GOB.vhx = gV.x / Math.max(dt, 1e-4); GOB.vhz = gV.z / Math.max(dt, 1e-4);
       const mv = gV.length() / Math.max(dt, 1e-4); GOB.walkPh += dt * (mv > 0.2 ? (6 + mv * 3) * 3 : 0);   /* SD: 3× schnellere Beine */
       const sw = mv > 0.2 ? Math.sin(GOB.walkPh) * Math.min(0.9, 0.3 + mv * 0.15) : 0;
       gParts['leg-1'].rotation.x = sw; gParts['leg1'].rotation.x = -sw; gParts['arm-1'].rotation.x = -sw * 0.8; gParts['arm1'].rotation.x = sw * 0.8 - (gobNear && !GOB.angry ? 0.6 : 0) - (GOB.angry ? 0.4 : 0);
@@ -3489,7 +3498,26 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const pWall = P => Math.abs(P.n.y) < 0.7;
     const pNear = (P, pp, feet) => { const c = P.p; return pWall(P) ? Math.hypot(pp.x - c.x, pp.z - c.z) < 0.62 && feet > c.y - 1.1 && feet < c.y + 0.3
       : Math.hypot(pp.x - c.x, pp.z - c.z) < 0.55 && (P.n.y > 0 ? feet - c.y < 0.45 && feet - c.y > -0.6 : (pp.y - RG.R + RG.H) - c.y > -0.45 && (pp.y - RG.R + RG.H) - c.y < 0.6); };
+    let gLock = -1;
+    function gobPortal() {   // 03.12. 23:31: Goblin läuft zufällig durch ein Portal – gleiche Logik wie beim Spieler (Richtung + Schwung mitnehmen)
+      const G = RG.gob && RG.gob.GOB; if (!G || G.dead || !portals[0] || !portals[1]) { gLock = -1; return; }
+      const feet = G.pos.y, head = feet + 1.1, near = P => { const c = P.p, r = Math.hypot(G.pos.x - c.x, G.pos.z - c.z);
+        return pWall(P) ? r < 0.6 && feet > c.y - 1.1 && feet < c.y + 0.3 : P.n.y > 0 ? r < 0.55 && feet - c.y < 0.45 && feet - c.y > -0.6 : r < 0.55 && head - c.y > -0.45 && head - c.y < 0.6; };
+      if (gLock >= 0 && !near(portals[gLock])) gLock = -1;
+      for (let i = 0; i < 2; i++) { const P = portals[i], Q = portals[1 - i]; if (i === gLock || !near(P)) continue;
+        const vin = new T.Vector3(G.vhx || 0, G.vy || 0, G.vhz || 0), inD = P.n.clone().negate(), outD = Q.n.clone();
+        if (pWall(P) && pWall(Q)) vin.applyAxisAngle(YAX, Math.atan2(outD.x, outD.z) - Math.atan2(inD.x, inD.z));
+        else { const q = new T.Quaternion(); if (inD.dot(outD) < -0.999) q.setFromAxisAngle(pWall(P) ? YAX : new T.Vector3(1, 0, 0), Math.PI); else q.setFromUnitVectors(inD.normalize(), outD.normalize()); vin.applyQuaternion(q); }
+        const c = Q.p, out = c.clone().addScaledVector(outD, pWall(Q) ? 0.55 : 0); let nf;
+        if (pWall(Q)) { nf = pWall(P) ? c.y + (feet - P.p.y) : c.y - 0.85; const fl = floorAt(out.x, c.y + 0.3, out.z); if (isFinite(fl)) nf = Math.max(nf, fl + 0.01); if (Math.hypot(vin.x, vin.z) < 2) { vin.x = outD.x * 2; vin.z = outD.z * 2; } }
+        else if (Q.n.y > 0) { nf = c.y + 0.05; if (vin.y < 3) vin.y = 3; }
+        else nf = c.y - 1.15;
+        G.pos.set(out.x, nf, out.z); G.vy = vin.y > 0 ? vin.y : Math.min(vin.y, -0.01); G.kb.set(vin.x, 0, vin.z); G.apex = null; G.free = true; G.escape = null;
+        if (Math.hypot(vin.x, vin.z) > 0.1) G.yaw = Math.atan2(vin.x, vin.z);
+        gLock = 1 - i; sPortal(); break; }
+    }
     function portalTick(dt) {
+      gobPortal();
       if (!portals[0] || !portals[1] || RG.drive) { pLock = -1; if (RG.vel) pPrev.copy(RG.vel); return; }
       const pp = RG.player.start, feet = pp.y - RG.R;
       if (pLock >= 0 && !pNear(portals[pLock], pp, feet)) pLock = -1;
