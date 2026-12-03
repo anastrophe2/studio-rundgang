@@ -1335,6 +1335,7 @@ export function init(RG) {
     // Himmel
     tmpC.copy(base0.bg).lerp(skyCloud, Math.min(1, cloud * 0.8 + (wet ? 0.3 : 0))); tmpC.lerp(skyNight, 1 - day); tmpC.lerp(skyDusk, dusk * 0.45);
     if (flashT > 0) { flashT -= dt; tmpC.lerp(new T.Color(0xffffff), Math.max(0, flashT) * 3); }
+    RG.wxNow.flash = Math.max(0, flashT); RG.wxNow.dusk = dusk; RG.wxNow.sky = (RG.wxNow.sky || new T.Color()).copy(tmpC);   // 03.12.: für das Tageslicht durch die Fenster
     if (scene.background && scene.background.isColor) scene.background.copy(tmpC);
     if (!scene.fog) scene.fog = new T.Fog(tmpC.getHex(), 40, 160);
     scene.fog.color.copy(tmpC); scene.fog.near = wet || code === 45 || code === 48 ? 15 : 40; scene.fog.far = code === 45 || code === 48 ? 60 : wet ? 110 : 220;
@@ -1832,7 +1833,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
   addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, drop: 0.12, x: RG.RG_MAP ? 13.95 : -0.4, y: RG.RG_MAP ? 5.15 : 8.1, z: 0, yaw: 1.3, float: !!RG.RG_MAP, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
-  RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
+  RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.bike) { if (RG.bike.BK.on) RG.bike.off(true); RG.bike.home(); } if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
   const WET = { value: 0 }, TIME = { value: 0 }; RG.WET = WET;
   /* ---------- Rasen hinter dem Gebäude (Nordseite), sonst Pflaster ---------- */
@@ -2111,6 +2112,157 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }
   }
   RG.skate = { SK, mount: skMount, off: skOff, RAILS, NWALL };
+  /* ---------- 03.12.: Fahrrad fahren (schwarzes Herrenrad an der Südfassade): treten, bremsen, lenken, Bunny Hop, Wheelie ---------- */
+  const BKH = { x: 8.375, y: -5.49, lean: 0.21 };   // Abstellplatz (neue Koordinaten): Mitte zwischen den Naben, an die Fassade gelehnt
+  const bkB = new T.Group(), bkP = new T.Group(), bkM = new T.Group(); bkB.add(bkP); bkP.add(bkM); scene.add(bkB);
+  bkP.position.z = 0.54; bkM.position.z = -0.54;   // Drehpunkt für den Wheelie = Aufstandspunkt Hinterrad
+  const BKW = [], bkCrank = new T.Group(), bkFront = new T.Group();
+  {
+    const frm = mat(0x111214, 0.35, 0.4), alu = mat(0x9ea3a8, 0.3, 0.9), rub = mat(0x0d0d0d, 0.85), blk = mat(0x161618, 0.5);
+    const P = (u, h, w = 0) => new T.Vector3(w, h, -(u - 0.54));   // Blender-Bauplan (u vorwärts ab Hinterrad, h hoch) -> lokal (vorn = −z)
+    const tube = (par, a, b, r, m) => { const d = b.clone().sub(a), o = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 10), m); o.position.copy(a).add(b).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); o.castShadow = true; par.add(o); return o; };
+    const wheel = (u, par) => { const g = new T.Group(); g.position.copy(P(u, 0.355)); par.add(g);
+      const t = new T.Mesh(new T.TorusGeometry(0.335, 0.02, 8, 40), rub); t.rotation.y = Math.PI / 2; t.castShadow = true; g.add(t);
+      const rim = new T.Mesh(new T.TorusGeometry(0.31, 0.008, 6, 36), alu); rim.rotation.y = Math.PI / 2; g.add(rim);
+      for (let k = 0; k < 8; k++) { const a = Math.PI * k / 8; tube(g, new T.Vector3(0, -0.3 * Math.sin(a), 0.3 * Math.cos(a)), new T.Vector3(0, 0.3 * Math.sin(a), -0.3 * Math.cos(a)), 0.0025, alu); }
+      const hub = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.1, 10), alu); hub.rotation.z = Math.PI / 2; g.add(hub); BKW.push(g); return g; };
+    wheel(0.0, bkM);
+    for (const [a, b, r] of [['bb', 'st', 0.016], ['st', 'ht', 0.015], ['bb', 'hb', 0.018], ['hr', 'bb', 0.01], ['hr', 'st', 0.009]]) {
+      const Q = { hr: P(0, 0.355), bb: P(0.43, 0.29), st: P(0.31, 0.86), ht: P(0.96, 0.86), hb: P(1.0, 0.72) }; for (const s of [-1, 1]) if (r <= 0.01) { tube(bkM, Q[a].clone().setX(s * 0.04), Q[b].clone().setX(s * 0.03), r, frm); } if (r > 0.01) tube(bkM, Q[a], Q[b], r, frm); }
+    tube(bkM, P(0.31, 0.86), P(0.29, 0.93), 0.012, alu);
+    const sad = new T.Mesh(new T.BoxGeometry(0.13, 0.05, 0.26), blk); sad.position.copy(P(0.29, 0.955)); sad.castShadow = true; bkM.add(sad);
+    const nose = new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.1), blk); nose.position.copy(P(0.43, 0.95)); bkM.add(nose);
+    // Lenkung: Gabel, Vorderrad, Vorbau, Lenker drehen um das Steuerrohr
+    bkFront.position.copy(P(0.98, 0)); bkM.add(bkFront); const F = (u, h, w = 0) => P(u, h, w).sub(bkFront.position);
+    for (const s of [-1, 1]) tube(bkFront, F(1.0, 0.72, s * 0.045), F(1.08, 0.355, s * 0.05), 0.011, frm);
+    tube(bkFront, F(0.96, 0.86), F(1.0, 0.72), 0.02, frm); tube(bkFront, F(0.96, 0.86), F(0.93, 1.0), 0.012, alu); tube(bkFront, F(0.93, 1.0, -0.28), F(0.93, 1.0, 0.28), 0.011, frm);
+    for (const s of [-1, 1]) tube(bkFront, F(0.93, 1.0, s * 0.22), F(0.93, 1.0, s * 0.28), 0.016, blk);
+    const fw = wheel(1.08, bkFront); fw.position.copy(F(1.08, 0.355));
+    // Kurbel mit Pedalen
+    bkCrank.position.copy(P(0.43, 0.29)); bkM.add(bkCrank);
+    const ring = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.006, 24), alu); ring.rotation.z = Math.PI / 2; ring.position.x = 0.05; bkCrank.add(ring);
+    for (const s of [-1, 1]) { const arm = new T.Group(); arm.rotation.x = s > 0 ? 0 : Math.PI; bkCrank.add(arm);
+      tube(arm, new T.Vector3(s * 0.07, 0, 0), new T.Vector3(s * 0.07, -0.17, 0), 0.009, alu);
+      const ped = new T.Mesh(new T.BoxGeometry(0.1, 0.02, 0.07), blk); ped.position.set(s * 0.13, -0.17, 0); ped.castShadow = true; arm.add(ped); ped.userData.ped = arm; }
+  }
+  // Modell-Fahrrad aus dem GLB ausblenden (das eigene steht an derselben Stelle)
+  { const rm = []; scene.traverse(o => { if (/^Fahrrad/.test(o.name || '')) rm.push(o); }); for (const o of rm) if (o.parent) o.parent.remove(o); }
+  const BK = { on: false, pos: new T.Vector3(), th: 0, v: 0, vy: 0, air: false, apex: 0, slope: 0, pitch: 0, lean: 0, steer: 0, crank: 0, roll: 0, prevJ: false, cam: new T.Vector3(), wd: 0, tick: 0 };
+  const bkHome = () => { const p = RG.b2tN(BKH.x, BKH.y, 0); BK.pos.set(p.x, groundAt(p.x, p.z, 1.5), p.z); BK.th = -Math.PI / 2; BK.v = BK.vy = 0; BK.air = false; BK.pitch = 0; BK.lean = BKH.lean; BK.steer = 0.25; bkPlace(); };
+  function bkPlace() {
+    bkB.position.copy(BK.pos); bkB.rotation.set(0, BK.th, 0, 'YXZ'); bkB.rotateZ(BK.lean); bkB.rotateX(Math.atan(BK.slope) * (BK.air ? 0 : 1));
+    bkP.rotation.x = BK.pitch; bkFront.rotation.y = BK.steer; bkCrank.rotation.x = BK.crank;
+    bkCrank.traverse(o => { if (o.userData.ped) o.rotation.x = -BK.crank - o.userData.ped.rotation.x; });   // Pedale bleiben waagerecht
+    for (const w of BKW) w.rotation.x = BK.roll;
+  }
+  bkHome();
+  const bBk = document.createElement('button'); bBk.id = 'rgBk'; bBk.hidden = true; document.body.appendChild(bBk);
+  { const src = [...document.querySelectorAll('style')].find(s => s.textContent.includes('#rgSk{')); const s = document.createElement('style');
+    s.textContent = (src ? src.textContent.split("html.rgSkate")[0].replace(/#rgSk/g, '#rgBk').replace(/#rgTrick[^}]*}(#rgTrick small[^}]*})?/g, '') : '') +
+      '#bTret{right:calc(24px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(106,63,181,.45);border-color:#9b74e0;font-size:14px}#bWhee{right:calc(124px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}#bBrems{right:calc(124px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));background:rgba(220,70,60,.35);border-color:#e0584c;font-size:13px}';
+    document.head.appendChild(s); }
+  const bTret = tb('bTret', 'Treten'), bWhee = tb('bWhee', 'Wheelie'), bBrems = tb('bBrems', 'Bremsen');
+  let tretDown = false, wheeDown = false, bremsDown = false, mWhee = false;
+  for (const [b, f] of [[bTret, v => tretDown = v], [bWhee, v => wheeDown = v], [bBrems, v => bremsDown = v]]) {
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); f(true); }, { passive: false });
+    b.addEventListener('touchend', e => { e.preventDefault(); f(false); }, { passive: false }); b.addEventListener('touchcancel', () => f(false)); }
+  addEventListener('mousedown', e => { if (BK.on && e.button === 0) mWhee = true; }, true); addEventListener('mouseup', e => { if (e.button === 0) mWhee = false; }, true);
+  function bkMount() {
+    if (BK.on || SK.on || !RG.active || RG.drive) return;
+    buildWorldOct(); BK.on = true; BK.v = 0; BK.air = false; BK.pitch = 0; BK.wd = 0; BK.lean = 0; BK.steer = 0; BK.pos.y = groundAt(BK.pos.x, BK.pos.z, BK.pos.y + 0.5);
+    BK.cam.copy(BK.pos).addScaledVector(skFwd(BK.th), -2.2).setY(BK.pos.y + 1.4);
+    RG.drive = bkStep; hand.visible = false; if (hand2) hand2.visible = false; bPick.hidden = true; play('menu');
+    if (RG.onTp && !RG.onTp.__bk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (BK.on) bkOff(true); prev(v); }, { __bk: true, __sk: prev.__sk, __car: prev.__car }); }
+    document.documentElement.classList.add('rgSkate');
+    toast('Fahrrad: ' + (RG.touch ? 'Stick = lenken, <b>Treten</b>, <b>Bremsen</b>, <b>Bunny Hop</b>, <b>Wheelie</b> halten' : '<b>W</b> treten, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Bunny Hop, <b>Maustaste/Q</b> halten = Wheelie, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT treten, LT bremsen, A Bunny Hop, B Wheelie' : ''), 6500);
+  }
+  function bkOff(force) {
+    if (!BK.on) return; BK.on = false; RG.drive = null; BK.v = 0; BK.air = false; BK.pitch = 0;
+    BK.pos.y = groundAt(BK.pos.x, BK.pos.z, BK.pos.y + 0.5); BK.lean = 0; BK.slope = 0; bkPlace(); skSound(false); document.documentElement.classList.remove('rgSkate');
+    if (force) return;
+    const r = new T.Vector3(Math.cos(BK.th), 0, -Math.sin(BK.th)), test = RG.player.clone(); let spot = null;
+    for (const d of [r.clone().multiplyScalar(0.7), r.clone().multiplyScalar(-0.7), skFwd(BK.th).multiplyScalar(-1.2), new T.Vector3()]) {
+      const p = BK.pos.clone().add(d); test.start.set(p.x, p.y + RG.R + 0.06, p.z); test.end.set(p.x, p.y + RG.H - RG.R + 0.06, p.z);
+      if (!RG.octW.capsuleIntersect(test) && !(RG.winOct && RG.winOct.capsuleIntersect(test))) { spot = p; break; } }
+    spot = spot || BK.pos.clone().setY(BK.pos.y + 0.5);
+    RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0); cam.rotation.set(0, BK.th, 0);
+    BK.lean = 0.12; BK.steer = 0.3; bkPlace();   // abgestellt: leicht schräg auf dem Ständer
+  }
+  const bkCap = new (RG.player.constructor)();
+  function bkStep(dt) {
+    const k = RG.keys || {}, ip = RG.inp || {}, pi = RG.padIn, live = RG.active && !RG.frozen && !overT;
+    const gp = gp_(), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
+    let thr = 0, br = 0, str = 0, J = false, Wh = false;
+    if (live) {
+      thr = (k.KeyW || k.ArrowUp ? 1 : 0) + (RG.touch ? (tretDown ? 1 : 0) : Math.max(0, ip.y || 0)) + (pi ? Math.max(0, pi.y) : 0) + bv(7);
+      br = (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (bremsDown ? 1 : 0) : Math.max(0, -(ip.y || 0))) + (pi ? Math.max(0, -pi.y) : 0) + bv(6);
+      str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
+      thr = Math.min(1, thr); br = Math.min(1, br); str = Math.max(-1, Math.min(1, str));
+      J = !!(k.Space || ip.jump || (pi && pi.jump)); Wh = !!(k.KeyQ || mWhee || wheeDown || bv(1) > 0.5);
+    }
+    const jP = J && !BK.prevJ; BK.prevJ = J;
+    const grass = -BK.pos.z > NWALL + 0.02 && !BK.air && BK.pos.y < 0.3, VM = grass ? 4.5 : 9.5;
+    if (!BK.air) {
+      const turn = str * (2.2 - Math.min(1.4, Math.abs(BK.v) / 6)) * dt * Math.min(1, Math.abs(BK.v) / 1.2 + 0.15) * (BK.v < 0 ? -1 : 1);
+      BK.th -= turn * (BK.pitch > 0.2 ? 0.5 : 1);
+      if (thr > 0 && BK.v < VM) BK.v += thr * (grass ? 2.0 : 3.0) * (1 - BK.v / (VM + 2)) * dt;
+      if (br > 0) BK.v = BK.v > 0 ? Math.max(0, BK.v - br * 7 * dt) : Math.max(-1.2, BK.v - br * 1.0 * dt);
+      BK.v *= Math.exp(-(grass ? 0.35 : 0.06) * dt); if (BK.v > VM) BK.v -= (BK.v - VM) * Math.min(1, 2 * dt);
+      const f0 = skFwd(BK.th), gF = groundAt(BK.pos.x + f0.x * 0.5, BK.pos.z + f0.z * 0.5, BK.pos.y + 0.4), gB = groundAt(BK.pos.x - f0.x * 0.5, BK.pos.z - f0.z * 0.5, BK.pos.y + 0.4);
+      BK.slope = Math.max(-0.8, Math.min(0.8, (gF - gB) / 1.0)); BK.v -= 9.8 * BK.slope * 0.8 * dt;
+      if (jP) { BK.air = true; BK.vy = 4.1 + Math.min(0.8, Math.abs(BK.v) * 0.06); BK.apex = BK.pos.y; BK.hop = true; sPop(); }
+    } else BK.th -= str * 0.9 * dt;
+    // Wheelie: Vorderrad hoch, solange gehalten und genug Tempo; beim Bunny Hop kurz mit Vorderrad zuerst
+    const wT = BK.air ? (BK.vy > 0 ? 0.28 : 0.05) : (Wh && BK.v > 1.2 ? 0.45 : 0);
+    BK.pitch += (wT - BK.pitch) * Math.min(1, (wT > BK.pitch ? 3.2 : 4.5) * dt);
+    if (!BK.air && BK.pitch > 0.3) { BK.wd += Math.abs(BK.v) * dt; BK.v -= 0.25 * dt; }
+    else if (BK.wd > 0 && (!Wh || BK.air || BK.v <= 1.2)) { if (BK.wd > 2) showTrick('Wheelie', Math.round(BK.wd * 10) / 10 + ' m'); BK.wd = 0; }
+    const f = skFwd(BK.th), np = BK.pos.clone().addScaledVector(f, BK.v * dt);
+    bkCap.start.set(np.x, np.y + 0.5, np.z); bkCap.end.set(np.x, np.y + 1.1, np.z); bkCap.radius = 0.3;
+    for (const oc of [RG.octW, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(bkCap); if (r && Math.abs(r.normal.y) < 0.6) { np.addScaledVector(r.normal, r.depth); bkCap.translate(r.normal.clone().multiplyScalar(r.depth)); const into = -f.dot(r.normal); if (into > 0.3) { if (Math.abs(BK.v) > 3) sLand(0.7); BK.v *= into > 0.8 ? -0.15 : 0.5; } } }
+    BK.pos.x = np.x; BK.pos.z = np.z;
+    const g = groundAt(BK.pos.x, BK.pos.z, BK.pos.y + 0.4);
+    if (!BK.air) { if (g < BK.pos.y - 0.3) { BK.air = true; BK.vy = Math.max(0, BK.v * BK.slope); BK.apex = BK.pos.y; BK.hop = false; } else BK.pos.y += (g - BK.pos.y) * Math.min(1, 25 * dt); }
+    if (BK.air) { BK.vy -= 12 * dt; BK.pos.y += BK.vy * dt; BK.apex = Math.max(BK.apex, BK.pos.y);
+      if (BK.pos.y <= g) { const drop = BK.apex - g; BK.pos.y = g; BK.air = false; BK.vy = 0; sLand(Math.min(1, 0.4 + drop * 0.2));
+        if (BK.hop && drop > 0.35) showTrick('Bunny Hop', drop > 1.2 ? Math.round(drop * 10) / 10 + ' m' : ''); else if (drop > 1.5) showTrick('Drop', Math.round(drop * 10) / 10 + ' m');
+        if (drop > 0.8 && RG.shake) RG.shake(Math.min(0.5, drop * 0.12)); if (drop > 2.2) hurt(20); BK.hop = false; } }
+    if (BK.pos.y < -5) { bkOff(true); bkHome(); return; }
+    // Optik: Lenkeinschlag, Schräglage in Kurven, Räder + Kurbel (Freilauf: Kurbel steht beim Rollen)
+    BK.steer += (str * 0.45 * (1 - Math.min(0.7, Math.abs(BK.v) / 12)) - BK.steer) * Math.min(1, 10 * dt);
+    BK.lean += ((BK.air ? 0 : -str * Math.min(1, Math.abs(BK.v) / 5) * 0.38) - BK.lean) * Math.min(1, 5 * dt);
+    BK.roll -= BK.v / 0.355 * dt; if (thr > 0 && !BK.air) BK.crank -= Math.max(2.2, BK.v / 0.355 / 2.4) * dt;
+    if (!(thr > 0) && Math.abs(BK.v) > 0.8 && (BK.tick -= dt * BK.v) < 0) { BK.tick = 0.35; if (ok()) tone(3200, 0.006, 0.006, 'square'); }   // Freilauf-Klicken
+    bkPlace();
+    RG.player.start.set(BK.pos.x, BK.pos.y + RG.R + 0.15, BK.pos.z); RG.player.end.set(BK.pos.x, BK.pos.y + RG.H - RG.R + 0.15, BK.pos.z); RG.vel.set(0, 0, 0);
+    const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
+    offYaw = Math.max(-Math.PI, Math.min(Math.PI, offYaw + dY)); offPitch = Math.max(-0.35, Math.min(0.5, offPitch + dP)); if (Math.abs(BK.v) > 1.5) offYaw *= Math.exp(-1.5 * dt);
+    const yw = BK.th + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
+    const tgt = BK.pos.clone().setY(BK.pos.y + 0.7), want = BK.pos.clone().setY(BK.pos.y + 1.55 - offPitch * 1.4).addScaledVector(back, 2.3);
+    BK.cam.lerp(want, 1 - Math.exp(-7 * dt));
+    const dir = BK.cam.clone().sub(tgt), L = dir.length(); dir.normalize(); const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
+    cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.3, hit.distance - 0.2)) : BK.cam);
+    cam.lookAt(tgt); lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
+    skSound(true, Math.abs(BK.v) * 0.55, false, grass);
+  }
+  let bkChk = 0, bkNear = false, padBk = false;
+  const bkKey = () => { if (BK.on) { bkOff(false); return true; } if (bkNear) { bkMount(); return true; } return false; };
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && (BK.on || (bkNear && bPick.hidden && bCar.hidden && bSk.hidden && !bBk.hidden))) { e.stopImmediatePropagation(); bkKey(); } }, true);
+  bBk.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); bkKey(); });
+  bBk.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); bkKey(); }, { passive: false });
+  bBk.addEventListener('mousedown', e => e.stopPropagation());
+  function bkTick(dt) {
+    if ((bkChk += dt) > 0.12) {
+      bkChk = 0; const p = RG.player.start, feet = p.y - RG.R;
+      bkNear = !BK.on && !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - BK.pos.x, p.z - BK.pos.z) < 1.8 && Math.abs(feet - BK.pos.y) < 0.9 && aimSphere(BK.pos.x, BK.pos.y + 0.6, BK.pos.z, 0.75);
+      bBk.hidden = !(BK.on || bkNear) || (!BK.on && (!bPick.hidden || !bCar.hidden || !bSk.hidden)); bBk.classList.toggle('on', BK.on);
+      bBk.innerHTML = (BK.on ? 'Absteigen' : 'Fahrrad fahren') + (RG.touch ? '' : '<kbd>E</kbd>');
+      const tOn = BK.on && RG.touch; bTret.hidden = bWhee.hidden = bBrems.hidden = !tOn; if (!tOn) tretDown = wheeDown = bremsDown = false;
+      const bj = document.getElementById('bJump'); if (bj && BK.on) bj.textContent = 'Bunny Hop'; else if (bj && !RG.drive && bj.textContent === 'Bunny Hop') bj.textContent = 'Springen';
+    }
+    if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padBk && (BK.on || (bkNear && bPick.hidden && bCar.hidden && bSk.hidden))) bkKey(); padBk = !!b; }
+  }
+  RG.bike = { BK, mount: bkMount, off: bkOff, home: bkHome };
   /* ---------- Realismus 29.11.: Himmel, Bäume, Zaun, Fußleisten, Steckdosen, Heizkörper, AO + Glühen, Schritte + Raumhall ---------- */
   // Himmel als Kuppel (Verlauf + Wolken), weiter Boden bis zum Horizont
   const skyMat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
@@ -2159,15 +2311,33 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     const ssr = new SR.SSRPass({ renderer: R, scene, camera: cam, width: w, height: h, groundReflector: null, selects: wetSel }); ssr.maxDistance = RG.RG_MAP ? 40 : 10; ssr.thickness = 0.03; ssr.opacity = RG.RG_MAP ? 0.95 : 0.55; ssr.blur = !RG.RG_MAP; ssr.bouncing = false; ssr.infiniteThick = false; ssr.enabled = false;
     const rb = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uS: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
-    comp.addPass(rp); comp.addPass(ssr); comp.addPass(ao); comp.addPass(bl); comp.addPass(rb); comp.addPass(op);
+    // 03.12.: Kamera-Effekte (HD): Tiefenunschärfe mit Autofokus (Tiefe aus der AO-Vorstufe), danach Farblook + leichte Farbsäume am Bildrand
+    const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
+    const dof = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, tDepth: { value: ao.depthTexture }, uNear: { value: cam.near }, uFar: { value: cam.far }, uFocus: { value: 5 }, uK: { value: 9 }, uRes: { value: new T.Vector2(w, h) } }, vertexShader: VS,
+      fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform float uNear; uniform float uFar; uniform float uFocus; uniform float uK; uniform vec2 uRes; varying vec2 vUv;
+#include <packing>
+float vz(vec2 q){ return -perspectiveDepthToViewZ(texture2D(tDepth, q).x, uNear, uFar); }
+float coc(float d){ float c = uK * (1.0 / uFocus - 1.0 / d); c = c > 0.0 ? c : -c * 0.5 * smoothstep(0.9, 1.4, d); return clamp(c, 0.0, 7.0) * uRes.y / 1080.0; }
+void main(){ vec4 c0 = texture2D(tDiffuse, vUv); float r0 = coc(vz(vUv)); if (r0 < 0.45) { gl_FragColor = c0; return; }
+  vec3 acc = c0.rgb; float ws = 1.0;
+  for (int i = 0; i < 16; i++) { float fi = float(i) + 0.5, r = sqrt(fi / 16.0) * r0, a = fi * 2.39996; vec2 q = vUv + vec2(cos(a), sin(a)) * r / uRes;
+    float w = clamp(coc(vz(q)) - r * 0.5 + 0.5, 0.0, 1.0); acc += texture2D(tDiffuse, q).rgb * w; ws += w; }
+  gl_FragColor = vec4(acc / ws, c0.a); }` });
+    const grade = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uCA: { value: 1 } }, vertexShader: VS,
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uCA; varying vec2 vUv;
+void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
+  vec3 c = vec3(texture2D(tDiffuse, vUv - ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + ca).b);
+  float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.08); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
+  c *= mix(vec3(0.985, 1.0, 1.025), vec3(1.025, 1.0, 0.975), smoothstep(0.25, 0.8, l)); gl_FragColor = vec4(c, 1.0); }` });
+    comp.addPass(rp); comp.addPass(ssr); comp.addPass(ao); comp.addPass(bl); comp.addPass(dof); comp.addPass(rb); comp.addPass(op); comp.addPass(grade);
     setInterval(() => { const on = !RG.RG_MAP && WET.value > 0.25; if (ssr.enabled !== on) { ssr.enabled = on; rp.enabled = !on; } }, 500);
     { const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO || (o.material && o.material.transparent && !o.material.depthWrite)) o.visible = false; }); }; }   // Lichtstrahlen, Himmel, Glas nicht in die Verdeckung
     scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0xfff6e8) { o.material = o.material.clone(); o.material.color.multiplyScalar(3.2); } });   // Deckenleuchten: HDR-hell -> glühen
     const orig = R.render.bind(R); let inside = false, frames = 0, t0 = performance.now();
-    fx = { comp, ao, bl, rb, ssr, on: HD };
+    fx = { comp, ao, bl, rb, ssr, dof, grade, on: HD };
     R.render = (s, c) => {
       if (inside || !fx.on || s !== scene || c !== cam) return orig(s, c);
-      inside = true; try { rp.camera = c; ao.camera = c; ssr.camera = c; comp.render(); } finally { inside = false; }
+      inside = true; try { rp.camera = c; ao.camera = c; ssr.camera = c; const cf = RG.camFx; dof.enabled = !!(cf && cf.on && ao.enabled); grade.enabled = !!(cf && cf.on); if (dof.enabled) { dof.uniforms.uFocus.value = cf.focus; dof.uniforms.uNear.value = c.near; dof.uniforms.uFar.value = c.far; dof.uniforms.uRes.value.set(comp.renderTarget1.width, comp.renderTarget1.height); } comp.render(); } finally { inside = false; }
       if (++frames === 120) { const fps = 120000 / (performance.now() - t0); if (fps < 32) { ao.enabled = false; } }   // zu langsam -> AO aus, Glühen bleibt
     };
     addEventListener('resize', () => comp.setSize(innerWidth, innerHeight));
@@ -2606,7 +2776,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   const fov0 = cam.fov * (RG.RG_MAP ? 1.1 : 1); cam.fov = fov0; cam.updateProjectionMatrix(); let speedK = 0;   // Vorschau: 20 % mehr Sichtfeld
   function camFxTick(dt) {
     trauma = Math.max(0, trauma - dt * 1.4);
-    let sp = 0; if (drv) sp = Math.hypot(drv.vel.x, drv.vel.z); else if (SK.on) sp = Math.abs(SK.v) * 2.2;
+    let sp = 0; if (drv) sp = Math.hypot(drv.vel.x, drv.vel.z); else if (SK.on) sp = Math.abs(SK.v) * 2.2; else if (RG.bike && RG.bike.BK.on) sp = Math.abs(RG.bike.BK.v) * 2.0;
     speedK += (Math.min(1, Math.max(0, (sp - 8) / 32)) - speedK) * Math.min(1, dt * 3);
     const f = fov0 + speedK * 13; if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     if (RG.fx && RG.fx.rb) { RG.fx.rb.uniforms.uS.value = speedK * 0.035; RG.fx.rb.enabled = speedK > 0.02; }
@@ -3002,6 +3172,58 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const snd = card.querySelector('#rgSnd'); if (snd && snd.parentNode) snd.parentNode.after(l); else (card.querySelector('#rgSet') || card).appendChild(l); };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
+  /* ---------- 03.12.: Vorberechnetes Licht (Lightmap aus Blender), Tageslicht durch die Fenster, Kamera-Effekte, FPS-Anzeige ---------- */
+  const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch (e) { return d; } }, LSset = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} };
+  const LM = { on: LS('rg_lm', true), ready: false, U: { tLM: { value: null }, uLm: { value: 0 }, uLmDay: { value: 0 }, uLmAO: { value: 1 }, uLmTint: { value: new T.Color(1, 1, 1) } } };
+  { const at = scene.getObjectByName('LIGHTMAP_ATLAS'); if (at) { LM.U.tLM.value = at.material.map; at.parent.remove(at); LM.ready = !!at.material.map; } }
+  function lmInject() {
+    if (LM.done || !LM.ready) return; LM.done = true; const mats = new Set(), lmMeshes = [];
+    scene.traverse(o => { if (o.isMesh && (o.userData.lm || (o.parent && o.parent.userData.lm))) { lmMeshes.push(o); for (const m of [].concat(o.material)) if (m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) mats.add(m); } });
+    const cl = new Map();   // Teile ohne Lightmap, die dasselbe Material benutzen: UV auf das neutrale Feld (Ecke unten links)
+    scene.traverse(o => { if (!o.isMesh || o.userData.lm || (o.parent && o.parent.userData.lm) || !o.geometry || !o.material) return; const ms = [].concat(o.material); if (!ms.some(m => mats.has(m))) return;
+      const neutral = g => g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(2 / 2048), 2));
+      if (!o.geometry.attributes.uv) neutral(o.geometry);
+      else if (!ms.some(m => m.map || m.normalMap || m.roughnessMap || m.aoMap || m.alphaMap)) { o.geometry = o.geometry.clone(); neutral(o.geometry); }   // eigene Kopie, damit andere Nutzer der Geometrie ihre UVs behalten
+      else o.material = Array.isArray(o.material) ? o.material.map(m => mats.has(m) ? (cl.get(m) || cl.set(m, Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey })).get(m)) : m) : (cl.get(o.material) || cl.set(o.material, Object.assign(o.material.clone(), { onBeforeCompile: o.material.onBeforeCompile, customProgramCacheKey: o.material.customProgramCacheKey })).get(o.material)); });
+    for (const m of mats) { const prev = m.onBeforeCompile, pk = m.customProgramCacheKey;
+      m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); Object.assign(sh.uniforms, LM.U);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLmUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmUv = uv;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLM; uniform float uLm; uniform float uLmDay; uniform float uLmAO; uniform vec3 uLmTint; varying vec2 vLmUv;')
+          .replace('#include <emissivemap_fragment>', 'vec3 lmS = texture2D(tLM, vLmUv).rgb * 2.0; float lmW = (lmS.g - 1.0) * uLmDay;\n diffuseColor.rgb *= mix(vec3(1.0), mix(1.0, lmS.r, uLmAO) * max(0.2, 1.0 + lmW) * mix(vec3(1.0), uLmTint, clamp(lmW * 1.5, 0.0, 1.0)), uLm);\n#include <emissivemap_fragment>'); };
+      m.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|lm1'; }; m.needsUpdate = true; }
+    console.log('Lightmap:', lmMeshes.length, 'Teile,', mats.size, 'Materialien');
+  }
+  function lmTick(dt) {
+    if (!LM.done) return; const w = RG.wxNow || { day: 1, cloud: 0.3 }, U = LM.U;
+    U.uLm.value += ((LM.on ? 1 : 0) - U.uLm.value) * Math.min(1, dt * 4);
+    U.uLmDay.value = Math.min(2.2, 0.85 * w.day * (0.55 + 0.45 * (1 - w.cloud)) + (w.flash || 0) * 5);   // Tageslicht von draußen: Tag/Nacht, Wolken, Blitz
+    U.uLmAO.value = HD && RG.fx && RG.fx.on && RG.fx.ao && RG.fx.ao.enabled ? 0.5 : 1;   // mit Live-Verdeckung (HD) nur halb, sonst doppelt dunkel
+    if (w.sky) { const c = w.sky, mx = Math.max(c.r, c.g, c.b, 1e-3); U.uLmTint.value.setRGB(c.r / mx, c.g / mx, c.b / mx).lerp(new T.Color(1, 1, 1), 0.45); if (w.dusk) U.uLmTint.value.lerp(new T.Color(1.0, 0.78, 0.55), Math.min(0.6, w.dusk * 0.6)); }
+  }
+  if (LM.on) lmInject();
+  // Kamera-Effekte: Autofokus per Strahl aus der Bildmitte (im Fahrzeug/auf Rad/Board aufs Fahrzeug)
+  RG.camFx = { on: LS('rg_cam', true), focus: 5 }; let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3();
+  function camFocusTick(dt) {
+    if (!RG.camFx.on || !HD) return;
+    if ((focT += dt) > 0.1) { focT = 0;
+      if (RG.drive) focW = Math.max(1.2, cam.position.distanceTo(RG.player.start));
+      else { cam.getWorldDirection(_fd); _fr.set(cam.position, _fd); const h = RG.octW && RG.octW.rayIntersect(_fr); focW = Math.max(0.6, Math.min(60, h ? h.distance : 60)); } }
+    RG.camFx.focus += (focW - RG.camFx.focus) * Math.min(1, dt * 4);
+  }
+  // FPS-Anzeige (zum Vergleichen der Leistung)
+  const fpsEl = document.createElement('div'); fpsEl.id = 'rgFps'; fpsEl.style.cssText = 'position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));z-index:20;font:600 12px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:6px;pointer-events:none';
+  fpsEl.hidden = !LS('rg_fps', false); document.body.appendChild(fpsEl); let fpsN = 0, fpsT = 0;
+  function fpsTick(dt) { if (fpsEl.hidden) return; fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' FPS' + (HD ? ' · HD' : '') + (LM.on ? ' · Licht' : '') + (HD && RG.camFx.on ? ' · Kamera' : ''); fpsN = 0; fpsT = 0; } }
+  // Schalter im Start-/Pausemenü (unter „HD-Grafik“)
+  { const mk = (id, title, sub, get, set) => { const l = document.createElement('label'); l.id = id; l.className = 'rgOpt'; l.innerHTML = '<input type="checkbox"><span>' + title + '<small>' + sub + '</small></span>';
+      const cb = l.querySelector('input'); cb.checked = get(); cb.addEventListener('change', () => set(cb.checked)); l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation()); return l; };
+    const st = document.createElement('style'); st.textContent = '.rgOpt{display:flex;align-items:center;gap:10px;margin:8px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}.rgOpt input{width:20px;height:20px;accent-color:#5fb3bf}.rgOpt small{display:block;font-weight:400;opacity:.7;font-size:12px}'; document.head.appendChild(st);
+    const add = () => { const hd = document.getElementById('rgHdBox'); if (!hd || document.getElementById('rgLmBox')) return;
+      const a = mk('rgLmBox', 'Vorberechnetes Licht', 'Weiche Schatten in Ecken, Tageslicht durch die Fenster. Kostet kaum Leistung', () => LM.on, v => { LM.on = v; LSset('rg_lm', v); if (v && !LM.done) { hdLoadUI(true, 0.3); requestAnimationFrame(() => { lmInject(); (R0.compileAsync ? R0.compileAsync(scene, cam) : Promise.resolve()).catch(() => {}).then(() => hdLoadUI(false)); }); } });
+      const b = mk('rgCamBox', 'Kamera-Effekte', 'Tiefenunschärfe mit Autofokus, Farblook, leichte Farbsäume am Rand. Nur mit HD', () => RG.camFx.on, v => { RG.camFx.on = v; LSset('rg_cam', v); });
+      const c = mk('rgFpsBox', 'FPS anzeigen', 'Bilder pro Sekunde unten links', () => !fpsEl.hidden, v => { fpsEl.hidden = !v; LSset('rg_fps', v); });
+      hd.after(a); a.after(b); b.after(c); };
+    add(); setInterval(add, 1000); }
   /* ---------- 03.12.: Raum-Infos (virtuelles Museum, erster Schritt) + Klatschen ---------- */
   // Jeder Raum zeigt beim ersten Betreten (pro Gerät) ein Info-Fenster im Hub-Design. Zonen in Blender-Koordinaten (v10), ca. 1 m in den Raum hinein.
   // Nicht während der Coin-Jagd, nicht im Auto, nicht bei offenem Menü/Gespräch. Gelesene Räume: localStorage rg_info_seen.
@@ -3281,7 +3503,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       placed.push(box());
     }
   }
-  function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); realTick(dt); }
+  function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); bkTick(dt); realTick(dt); lmTick(dt); camFocusTick(dt); fpsTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
   let last = performance.now();
