@@ -694,10 +694,11 @@ export function init(RG) {
     for (const o of c.ms) { const n = (o.material && o.material.name) || '';
       if (/scheinwerfer/i.test(n)) { o.material = o.material.clone(); o.material.emissive = new T.Color(0xfff2d0); o.material.emissiveIntensity = 1.6; c.head = o; }
       else if (/r(ü|u|\u00fc)?cklicht|rcklicht/i.test(n)) { o.material = o.material.clone(); o.material.emissive = new T.Color(0xff1a0a); o.material.emissiveIntensity = 0.7; (c.tails = c.tails || []).push(o); } }
-    c.tailL = new T.PointLight(0xff2010, 0.6, 4, 2); scene.add(c.tailL);
+    c.tailL = new T.PointLight(0xff2010, 0.6, 4, 2); scene.add(c.tailL); c.tailL2 = new T.PointLight(0xff2010, 0.6, 3, 2); scene.add(c.tailL2);   // 03.12. 22:25: je Seite ein Licht an der echten Leuchte
   }
   // 02.12. 23:27: zwei Scheinwerfer-Kegel (links/rechts) statt einem; nur das gefahrene Auto leuchtet, daher ein gemeinsames Paar für alle Autos (gleiche Lichterzahl wie vorher)
   const HL = [0, 1].map(() => { const sp = new T.SpotLight(0xfff0d0, 0, 28, 0.42, 0.55, 1.4); sp.target = new T.Object3D(); scene.add(sp, sp.target); return sp; }); let hlOwner = null;
+  const _tb = new T.Box3(), _tc = new V3();
   const carLights = c => {
     const f = fwdOf(c), r = rightOf(c), lift = Math.sin(c.pitch);
     const lit = c === drv;   // Licht nur, solange jemand im Auto sitzt
@@ -708,7 +709,12 @@ export function init(RG) {
     if (c.head && !c.head.userData.broken && c.head.material.emissive) { c.head.material.emissive.set(headOk ? 0xfff2d0 : 0); c.head.material.emissiveIntensity = headOk ? 1.6 : 0; }
     let tailOk = false;
     for (const o of c.tails || []) { if (o.userData.broken || st8(c.name).boom) continue; if (!lit) { if (o.material.emissive) o.material.emissiveIntensity = 0; continue; } tailOk = true; if (o.material.emissive) { o.material.emissive.set(0xff1a0a); o.material.emissiveIntensity = c.brake ? 3.2 : 0.7; } }
-    c.tailL.position.set(c.x - f.x * (c.hz + 0.3), c.y + 0.8, c.z - f.z * (c.hz + 0.3)); c.tailL.intensity = tailOk ? (c.brake ? 2.2 : 0.5) : 0;
+    { const tb = _tb.makeEmpty(); for (const o of c.tails || []) if (o.visible !== false && o.layers.mask & 1) tb.expandByObject(o);   // Leuchten-Box (Welt)
+      const it = tailOk ? (c.brake ? 1.3 : 0.3) : 0;
+      if (!tb.isEmpty()) { const m = tb.getCenter(_tc), hw = Math.max(0.15, Math.abs((tb.max.x - tb.min.x) * r.x) / 2 + Math.abs((tb.max.z - tb.min.z) * r.z) / 2 - 0.12), y = m.y;
+        c.tailL.position.set(m.x + r.x * hw - f.x * 0.12, y, m.z + r.z * hw - f.z * 0.12); c.tailL2.position.set(m.x - r.x * hw - f.x * 0.12, y, m.z - r.z * hw - f.z * 0.12); }
+      else { c.tailL.position.set(c.x - f.x * (c.hz + 0.1) + r.x * 0.6, c.y + 0.8, c.z - f.z * (c.hz + 0.1) + r.z * 0.6); c.tailL2.position.set(c.x - f.x * (c.hz + 0.1) - r.x * 0.6, c.y + 0.8, c.z - f.z * (c.hz + 0.1) - r.z * 0.6); }
+      c.tailL.intensity = c.tailL2.intensity = it; }
   };
   const placeCar = c => {
     const P = new T.Matrix4().makeRotationY(c.th).multiply(new T.Matrix4().makeRotationX(c.pitch));
@@ -998,7 +1004,7 @@ export function init(RG) {
       eng.sg.gain.value = Math.min(0.12, Math.max(0, (Math.abs(vR) - 2.2) / 40 + (hb && Math.abs(vF) > 4 ? 0.05 : 0))); }
     dashT += dt;
     if (dashT > 0.1) { dashT = 0; const s = st8(c.name), pct = Math.min(100, Math.round(s.hits * 6 + s.glass * 4));
-      dash.hidden = false; dash.innerHTML = Math.round(Math.abs(vF) * 3.6) + ' km/h' + (hb ? ' <span class="hb">· Handbremse</span>' : '') + '<small>' + label(c.name) + ' · Schaden ' + pct + ' %</small>'; }
+      dash.hidden = true; if (0) dash.innerHTML = Math.round(Math.abs(vF) * 3.6) + ' km/h' + (hb ? ' <span class="hb">· Handbremse</span>' : '') + '<small>' + label(c.name) + ' · Schaden ' + pct + ' %</small>'; }
   }
   let dashT = 0;
   // geschobenes Gegner-Auto rollt aus
@@ -1080,11 +1086,7 @@ export function init(RG) {
       alexObj.matrix.copy(new T.Matrix4().makeTranslation(p.x, p0.y, p.z).multiply(new T.Matrix4().makeRotationY(ALEX_DESK.yaw)).multiply(new T.Matrix4().makeTranslation(-p0.x, -p0.y, -p0.z)).multiply(alexM0)); }
     else alexObj.matrix.copy(alexM0);
     alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true);
-    { const bb = new T.Box3().setFromObject(alexObj), c = bb.getCenter(new V3()); let fy = -1e9;   // Füße auf den Boden darunter (Studioboden/Parkett liegt höher als der Rohboden)
-      for (const [dx, dz] of [[0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {   // 03.12.: neben ihm messen – der Strahl aus der Mitte traf seine eigenen Beine
-        const o = new V3(c.x + dx, bb.min.y + 0.6, c.z + dz), hit = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new V3(0, -1, 0)));
-        if (hit) { const y = o.y - hit.distance; if (y > bb.min.y - 0.2 && y < bb.min.y + 0.3) fy = Math.max(fy, y); } }   // nur Boden in Fußhöhe (kein Schreibtisch/Sofa)
-      if (fy > -1e8) { alexObj.matrix.elements[13] += fy - bb.min.y; alexObj.matrixWorldNeedsUpdate = true; alexObj.updateMatrixWorld(true); } }
+    // 03.12. 22:25: Füße stehen im Modell (v10u) auf dem Regie-Boden – kein Nachkorrigieren per Strahl mehr
   }
   setAlex(false);
   // Bildschirm auf Alex' Schreibtisch
@@ -3277,7 +3279,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   }
   if (HD) lmInject();
   // Kamera-Effekte: Autofokus per Strahl aus der Bildmitte (im Fahrzeug/auf Rad/Board aufs Fahrzeug)
-  RG.camFx = { on: true, focus: 5 };   // 03.12.: fest in HD let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3();
+  RG.camFx = { on: true, focus: 5 }; let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3();   // 03.12.: fest in HD
   function camFocusTick(dt) {
     if (!RG.camFx.on || !HD) return;
     if ((focT += dt) > 0.1) { focT = 0;
@@ -3287,7 +3289,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   }
   // FPS-Anzeige (zum Vergleichen der Leistung)
   const fpsEl = document.createElement('div'); fpsEl.id = 'rgFps'; fpsEl.style.cssText = 'position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));z-index:20;font:600 12px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:6px;pointer-events:none';
-  fpsEl.hidden = true;   // 03.12.: FPS-Anzeige wieder raus document.body.appendChild(fpsEl); let fpsN = 0, fpsT = 0;
+  fpsEl.hidden = true; document.body.appendChild(fpsEl); let fpsN = 0, fpsT = 0;   // 03.12.: FPS-Anzeige wieder raus
   function fpsTick(dt) { if (fpsEl.hidden) return; fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' FPS' + (HD ? ' · HD' : '') + (LM.on ? ' · Licht' : '') + (HD && RG.camFx.on ? ' · Kamera' : ''); fpsN = 0; fpsT = 0; } }
   // (03.12. 22:06: Schalter „Vorberechnetes Licht“, „Kamera-Effekte“, „FPS anzeigen“ entfernt – Licht + Kamera fest in HD)
   /* ---------- 03.12.: Raum-Infos (virtuelles Museum, erster Schritt) + Klatschen ---------- */
