@@ -2405,7 +2405,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null;
     const key = !inB ? 'out' : r ? r.id : fl, wk = Math.round(((RG.wxNow && RG.wxNow.day) || 1) * 4);
     if (key + wk === probeKey) return; probeKey = key + wk;
-    const c = r ? (RG.b2tN || RG.b2t)((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.z + 1.4) : p.clone();
+    const c = r ? (RG.b2tN || RG.b2t)((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.z + 1.4) : !inB ? new T.Vector3(p.x, 30, p.z) : p.clone();   // 03.12.: draußen von hoch oben aufnehmen (Himmel) – vorher fest an der Stelle, wo man rausging -> Fenster spiegelten sich mitwandernd in Pflaster und Autos
     const hid = []; scene.traverse(o => { if (o.visible && (o === sky || o.isPoints || o.isLineSegments || o === hand || o === hand2 || o === xbHold)) { hid.push(o); o.visible = false; } });
     if (!inB) hid.forEach(o => { if (o === sky) o.visible = true; });
     const env0 = scene.environment; scene.environment = roomEnvTex; cubeCam.position.copy(c);
