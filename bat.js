@@ -672,7 +672,7 @@ export function init(RG) {
       for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k).applyMatrix4(M); if (V.y > 1.2) continue; const key = (V.x > 0 ? 'r' : 'l') + (V.z > 0 ? 'b' : 'f'); (hubs[key] = hubs[key] || new T.Box3()).expandByPoint(V); } }
     const H = Object.keys(hubs).map(k => { const b = hubs[k]; return { c: b.getCenter(new V3()), r: (b.max.y - b.min.y) / 2, hx: (b.max.x - b.min.x) / 2, front: k[1] === 'f' }; });
     if (H.length !== 4 || H.some(h => h.r < 0.15)) return;
-    c.wheels = H; c.spin = 0; c.px = c.x; c.pz = c.z;
+    c.wheels = H;
     for (const o of [...c.ms]) { if (!isC(o)) continue; const i0 = c.ms.indexOf(o), M = c.rel[i0], g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g0.attributes.position, n = g0.attributes.normal;
       const nm = new T.Matrix3().getNormalMatrix(M), G = H.map(() => ({ p: [], n: [] })), rest = { p: [], n: [] }, a = new V3(), b = new V3(), d = new V3(), nv = new V3();
       for (let t = 0; t + 2 < p.count; t += 3) { a.fromBufferAttribute(p, t).applyMatrix4(M); b.fromBufferAttribute(p, t + 1).applyMatrix4(M); d.fromBufferAttribute(p, t + 2).applyMatrix4(M);
@@ -714,9 +714,10 @@ export function init(RG) {
     const P = new T.Matrix4().makeRotationY(c.th).multiply(new T.Matrix4().makeRotationX(c.pitch));
     if (c.roll) { const e = -Math.sign(c.roll) * 0.8; P.multiply(new T.Matrix4().makeTranslation(e, 0, 0)).multiply(new T.Matrix4().makeRotationZ(c.roll)).multiply(new T.Matrix4().makeTranslation(-e, 0, 0)); }   // Kippen um die Radkante
     P.setPosition(new V3().setFromMatrixPosition(P).add(new V3(c.x, c.y, c.z)));
-    if (c.wheels) { const f = fwdOf(c), dd = (c.x - c.px) * f.x + (c.z - c.pz) * f.z; if (Math.abs(dd) < 2) c.spin -= dd / c.wheels[0].r; c.px = c.x; c.pz = c.z; }
+    if (c.px === undefined) { c.px = c.x; c.pz = c.z; c.dist = 0; }
+    { const f = fwdOf(c), dd = (c.x - c.px) * f.x + (c.z - c.pz) * f.z; if (Math.abs(dd) < 2) c.dist += dd; c.px = c.x; c.pz = c.z; }
     c.ms.forEach((o, i) => { o.matrixAutoUpdate = false; const wh = o.userData.wh;
-      if (wh) { _wm.multiplyMatrices(P, c.rel[i]); if (wh.front) _wm.multiply(_wr.makeRotationY(-Math.max(-0.6, Math.min(0.6, (c.steer || 0) * 0.55)))); o.matrix.multiplyMatrices(_wm, _wr.makeRotationX(c.spin)); }   // Rad: lenken (vorn) + drehen
+      if (wh) { _wm.multiplyMatrices(P, c.rel[i]); if (wh.front) _wm.multiply(_wr.makeRotationY(-Math.max(-0.6, Math.min(0.6, (c.steer || 0) * 0.55)))); o.matrix.multiplyMatrices(_wm, _wr.makeRotationX(-c.dist / wh.r)); }   // Rad: lenken (vorn) + drehen (Strecke / Radius)
       else o.matrix.multiplyMatrices(P, c.rel[i]);
       o.userData.base = o.matrix.clone(); o.matrixWorldNeedsUpdate = true; o.updateMatrixWorld(true); });
     carLights(c);
@@ -3179,12 +3180,40 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
         if (/Rücklicht/.test(nm)) { o.material.emissive = new T.Color(0xff1a0a); o.material.emissiveIntensity = 0; hdCar.tails.push(o); }
         scene.add(o); c.ms.push(o); c.rel.push(new T.Matrix4()); things.push(o); hdCar.ms.push(o);
         snap.push({ o, g: o.geometry, m: o.material, mx: o.matrix.clone(), v: true, au: false, hd: true }); });
+      try { hdWheelSplit(c, hdCar); } catch (e) { console.warn('HD-Räder', e); }   // 03.12.: Räder der HD-Modelle drehen sich
       c.headP = c.head; c.tailsP = c.tails;
       placeCar(c); for (const sn of snap) if (sn.hd) sn.mx = sn.o.matrix.clone();
       hdCar.state = 'ready'; hdShow1(hdCar, true);
       try { await R0.compileAsync(scene, cam); } catch (e) {}
       hdShow1(hdCar, HD);
     } catch (e) { console.warn('HD-Auto', e); hdCar.state = 'error'; }
+  }
+  // 03.12.: HD-Autos – Räder abtrennen: Reifen = runde, tiefe Teile außen (Zusammenhangskomponenten); alles, was in so einen Radzylinder passt (Felge, Bremse, Radkappe), gehört zum Rad
+  function hdComps(g) {
+    const p = g.attributes.position, n = p.count, I = g.index ? g.index.array : Array.from({ length: n }, (_, i) => i), rep = new Int32Array(n), ids = new Map();
+    for (let i = 0; i < n; i++) { const k = Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4); if (!ids.has(k)) ids.set(k, i); rep[i] = ids.get(k); }
+    const par = new Int32Array(n).map((_, i) => i), fd = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    for (let t = 0; t < I.length; t += 3) { const a = fd(rep[I[t]]); par[fd(rep[I[t + 1]])] = a; par[fd(rep[I[t + 2]])] = a; }
+    const cm = new Map(), triC = new Int32Array(I.length / 3);
+    for (let t = 0; t < I.length; t += 3) { const r = fd(rep[I[t]]); let c = cm.get(r); if (!c) cm.set(r, c = { id: cm.size, b: new T.Box3() }); triC[t / 3] = c.id; for (let q = 0; q < 3; q++) c.b.expandByPoint(new V3().fromBufferAttribute(p, I[t + q])); }
+    return { I, triC, comps: [...cm.values()] };
+  }
+  function hdWheelSplit(c, hdCar) {
+    const meshes = hdCar.ms.filter(o => o.userData.hdPart && !/Autoglas|Autolack|Scheinwerfer|Rücklicht/.test(o.material.name || '')), info = new Map(), tyres = [];
+    for (const o of meshes) { const ci = hdComps(o.geometry); info.set(o, ci);
+      for (const cc of ci.comps) { const s = cc.b.getSize(new V3()), m = cc.b.getCenter(new V3()); if (s.y > 0.45 && s.y < 0.85 && Math.abs(s.y - s.z) < 0.08 && cc.b.min.y < 0.08 && Math.abs(m.x) > 0.45) tyres.push({ c: m, r: s.y / 2 }); } }
+    const H = {}; for (const t of tyres) { const k = (t.c.x > 0 ? 'r' : 'l') + (t.c.z > 0 ? 'b' : 'f'); const h = H[k] = H[k] || { c: new V3(), r: 0, n: 0, front: k[1] === 'f' }; h.c.add(t.c); h.r = Math.max(h.r, t.r); h.n++; }
+    const W = Object.values(H).map(h => (h.c.divideScalar(h.n), h)); if (W.length !== 4) return;
+    for (const o of meshes) { const ci = info.get(o), g = o.geometry, p = g.attributes.position, nr = g.attributes.normal;
+      const wOf = ci.comps.map(cc => { const s = cc.b.getSize(new V3()), m = cc.b.getCenter(new V3()); for (let i = 0; i < 4; i++) { const h = W[i]; if (s.y <= 2 * h.r + 0.03 && s.z <= 2 * h.r + 0.03 && Math.hypot(m.y - h.c.y, m.z - h.c.z) < h.r && Math.abs(m.x - h.c.x) < 0.3) return i; } return -1; });
+      if (wOf.every(v => v < 0)) continue;
+      const G = W.map(() => ({ p: [], n: [] })), rest = { p: [], n: [] };
+      for (let t = 0; t < ci.I.length; t += 3) { const wi = wOf[ci.triC[t / 3]], d = wi < 0 ? rest : G[wi], h = wi < 0 ? null : W[wi];
+        for (let q = 0; q < 3; q++) { const k = ci.I[t + q]; d.p.push(p.getX(k) - (h ? h.c.x : 0), p.getY(k) - (h ? h.c.y : 0), p.getZ(k) - (h ? h.c.z : 0)); if (nr) d.n.push(nr.getX(k), nr.getY(k), nr.getZ(k)); } }
+      const mk = d => { const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(d.p, 3)); if (d.n.length) gg.setAttribute('normal', new T.Float32BufferAttribute(d.n, 3)); else gg.computeVertexNormals(); gg.computeBoundingSphere(); return gg; };
+      o.geometry = mk(rest); const sn0 = snap.find(x => x.o === o); if (sn0) sn0.g = o.geometry;
+      G.forEach((d, i) => { if (!d.p.length) return; const w = new T.Mesh(mk(d), o.material); w.name = c.name + '_' + (300 + meshes.indexOf(o) * 4 + i); w.userData.hdPart = true; w.userData.wh = W[i]; w.castShadow = true; w.receiveShadow = true; w.matrixAutoUpdate = false; w.visible = o.visible;
+        scene.add(w); c.ms.push(w); c.rel.push(new T.Matrix4().makeTranslation(W[i].c.x, W[i].c.y, W[i].c.z)); things.push(w); hdCar.ms.push(w); snap.push({ o: w, g: w.geometry, m: w.material, mx: w.matrix.clone(), v: true, au: false, hd: true }); }); }
   }
   RG.hdCars = hdCars;
   /* ---------- Einstellung „HD-Grafik“ im Pause-/Startmenü ---------- */
