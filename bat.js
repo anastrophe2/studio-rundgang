@@ -2179,8 +2179,8 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     stepAcc += sp * dt; const stride = 0.7 + sp * 0.09;
     if (stepAcc > stride) { stepAcc = 0; footstep(surfaceAt(), Math.min(1.3, 0.55 + sp * 0.1)); }
   }
-  const REV = { 'EG-M1': [1.9, 0.33], 'OG-M1': [1.9, 0.33], 'EG-M2': [1.1, 0.2], 'OG-L': [2.6, 0.38], 'EG-L1': [0.3, 0.07], 'EG-L1b': [0.3, 0.07], 'EG-R3': [0.25, 0.06], 'OG-R4': [0.3, 0.07],
-    'EG-L2': [0.3, 0.06], 'EG-R1': [0.35, 0.07], 'EG-R2': [0.35, 0.07], 'OG-R3': [0.35, 0.07], out: [0.5, RG.RG_MAP ? 0 : 0.05] };   // 03.12.: draußen kein Hall
+  const REV = { 'EG-M1': [1.9, 0.33], 'OG-M1': [1.9, 0.33], 'EG-M2': [1.1, 0.2], 'OG-L': [2.6, 0.38], 'EG-L1': RG.RG_MAP ? [2.3, 0.34] : [0.3, 0.07], 'EG-L1b': RG.RG_MAP ? [2.3, 0.34] : [0.3, 0.07], 'EG-R3': [0.25, 0.06], 'OG-R4': [0.3, 0.07],
+    'EG-L2': RG.RG_MAP ? [2.3, 0.34] : [0.3, 0.06], 'EG-R1': RG.RG_MAP ? [0.55, 0.11] : [0.35, 0.07], 'EG-R2': [0.35, 0.07], 'OG-R3': [0.35, 0.07], out: [0.5, RG.RG_MAP ? 0 : 0.05] };   // 03.12.: draußen kein Hall
   const irCache = {}; const makeIR = sec => { if (irCache[sec]) return irCache[sec]; const n = Math.max(1, Math.round(ac.sampleRate * sec)), b = ac.createBuffer(2, n, ac.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < ac.sampleRate * 0.004 ? i / (ac.sampleRate * 0.004) : 1); } return irCache[sec] = b; };
   let revKey = '', revT = 0;
@@ -2633,11 +2633,6 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: RG.RG_MAP ? [3.06, 3.76] : [3.00, 3.82], h: RG.RG_MAP ? 2.09 : undefined, hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
-    ...(RG.RG_MAP ? [   // 02.12. 23:18: Doppeltüren im EG (Treppenhaus -> Regie 1 / Koppler), Zarge innen 1,21 × 2,27; nw = Koordinaten schon neu (b2tN)
-      { id: 'Treppenhaus ↔ Regie 1', grp: 'D2', nw: true, axis: 'x', span: [-1.253, -0.648], hinge: 0, glass: false, h: 2.26, z: 0.0, walls: [[-1.12, -0.86, -1]] },
-      { id: 'Treppenhaus ↔ Regie 1', grp: 'D2', nw: true, axis: 'x', span: [-0.648, -0.043], hinge: 1, glass: false, h: 2.26, z: 0.0, walls: [[-1.12, -0.86, -1]] },
-      { id: 'Treppenhaus ↔ Koppler', grp: 'D7', nw: true, axis: 'x', span: [-0.947, -0.342], hinge: 0, glass: false, h: 2.26, z: 0.0, walls: [[3.94, 4.20, 1]] },
-      { id: 'Treppenhaus ↔ Koppler', grp: 'D7', nw: true, axis: 'x', span: [-0.342, 0.263], hinge: 1, glass: false, h: 2.26, z: 0.0, walls: [[3.94, 4.20, 1]] }] : []),
     { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
   ];
   const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2) };
@@ -3017,18 +3012,19 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     st.textContent = '#rgInfo{position:fixed;inset:0;z-index:45;display:grid;place-items:center;background:rgba(10,12,13,.5);padding:16px}' +
       '#rgInfo .bx{width:min(440px,92vw);max-height:min(72vh,580px);display:flex;flex-direction:column;background:#121618;border:1px solid #232a2d;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8edef;font:15px/1.5 Inter,system-ui,sans-serif;padding:20px 22px 16px;box-sizing:border-box}' +
       '#rgInfo h2{font:400 36px/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.04em;margin:0 0 6px;color:#e8edef}#rgInfo h2::before{content:"";display:inline-block;width:18px;height:14px;background:#2d6370;transform:skewX(-25deg);margin-right:12px;vertical-align:5px}' +
-      '#rgInfo .sub{font:600 12px Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#5fb3bf;margin:0 0 10px}#rgInfo .tx{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;color:#c9d2d5;margin-top:6px}#rgInfo .tx p{margin:0 0 10px}' +
+      '#rgInfo .sub{font:600 12px Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#5fb3bf;margin:0 0 10px}#rgInfo .tx{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;color:#c9d2d5;margin-top:6px}#rgInfo .tx p{margin:0 0 10px}#rgInfo .tx.more{-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent)}#rgInfo .hint{align-self:flex-end;height:0;overflow:visible;position:relative;top:-6px;color:#5fb3bf;font:600 18px/1 system-ui;opacity:0;transition:opacity .2s;pointer-events:none}#rgInfo .hint.on{opacity:1;animation:rgBob 1.4s ease-in-out infinite}@keyframes rgBob{50%{transform:translateY(4px)}}' +
       '#rgInfo dl{margin:0}#rgInfo dt{font-weight:700;color:#e8edef;margin-top:10px}#rgInfo dt:first-child{margin-top:0}#rgInfo dd{margin:2px 0 0}' +
       '#rgInfo .adm{margin-top:10px;min-height:0;padding:7px 10px;background:transparent;border:1px dashed #4a5357;border-radius:6px;color:#8a969a;font:500 12px ui-monospace,Menlo,monospace;letter-spacing:0}#rgInfo .adm::before{content:"⚙ "}' +
       '#rgInfo button.ok{margin-top:14px;min-height:50px;border:1px solid #2d6370;border-radius:8px;background:#2d6370;color:#fff;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}#rgInfo button kbd{font:600 11px system-ui;margin-left:8px;padding:1px 6px;border:1px solid rgba(255,255,255,.4);border-radius:5px}' +
-      '#rgClap{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}#rgClap.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgClap.up2{bottom:calc(154px + env(safe-area-inset-bottom))}#rgClap kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}';
+      '#rgClap{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;min-width:52px;padding:0 14px;border-radius:26px;background:rgba(18,22,24,.55);border:1px solid rgba(255,255,255,.28);color:#fff;font:400 24px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:auto;touch-action:manipulation;cursor:pointer}#rgClap.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgClap.up2{bottom:calc(154px + env(safe-area-inset-bottom))}#rgClap kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}';
     document.head.appendChild(st);
     const box = document.createElement('div'); box.id = 'rgInfo'; box.hidden = true; document.body.appendChild(box);
     for (const ev of ['touchstart', 'touchmove', 'pointerdown', 'mousedown']) box.addEventListener(ev, e => e.stopPropagation());
     let open = null, myFreeze = false;
     const close = () => { if (!open) return; if (alexMode) sess[open] = 1; else { seen[open] = 1; try { localStorage.setItem('rg_info_seen', JSON.stringify(seen)); } catch (e) {} } open = null; box.hidden = true; if (myFreeze) { RG.frozen = false; myFreeze = false; } play('menu'); };
-    const show = z => { open = z.id; box.innerHTML = '<div class="bx"><h2>' + z.t + '</h2>' + (z.s ? '<div class="sub">' + z.s + '</div>' : '') + '<div class="tx">' + z.b + '</div><button type="button" class="ok">Alles klar' + (RG.touch ? '' : '<kbd>E</kbd>') + '</button>' + (alexMode ? '<button type="button" class="adm">Admin: Pop-ups für diese Sitzung aus</button>' : '') + '</div>';
+    const show = z => { open = z.id; box.innerHTML = '<div class="bx"><h2>' + z.t + '</h2>' + (z.s ? '<div class="sub">' + z.s + '</div>' : '') + '<div class="tx">' + z.b + '</div><div class="hint">⌄</div><button type="button" class="ok">Alles klar' + (RG.touch ? '' : '<kbd>E</kbd>') + '</button>' + (alexMode ? '<button type="button" class="adm">Admin: Pop-ups für diese Sitzung aus</button>' : '') + '</div>';
       box.querySelector('button.ok').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(); });
+      { const tx = box.querySelector('.tx'), hi = box.querySelector('.hint'), upd = () => { const m = tx.scrollHeight - tx.clientHeight - tx.scrollTop > 6; tx.classList.toggle('more', m); hi.classList.toggle('on', m); }; tx.addEventListener('scroll', upd, { passive: true }); requestAnimationFrame(upd); setTimeout(upd, 300); }   // Hinweis: unten ausblenden + Pfeil, solange mehr Text kommt
       const ad = box.querySelector('button.adm'); if (ad) ad.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); alexOff = true; close(); }); box.hidden = false; if (!RG.frozen) { RG.frozen = true; myFreeze = true; } play('menu'); };
     addEventListener('keydown', e => { if (!open) return; if (['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
     addEventListener('mousedown', e => { if (open && document.pointerLockElement && !box.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);   // Maus gefangen: Klick irgendwo = schließen
@@ -3046,17 +3042,20 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const sClap = () => { if (!ok()) return; const [fq, q, d] = CL[Math.floor(Math.random() * CL.length)], k = 0.9 + Math.random() * 0.2;
       burst(0.012, 0.32 * k, 'bandpass', fq * 1.15, q, 0); burst(0.012, 0.42 * k, 'bandpass', fq * 1.05, q, 0.005 + Math.random() * 0.002);
       burst(d, 0.75 * k, 'bandpass', fq, q, 0.011 + Math.random() * 0.003); burst(0.035, 0.22 * k, 'lowpass', 420, 0.7, 0.011); };
-    const bClap = document.createElement('button'); bClap.id = 'rgClap'; bClap.hidden = true; bClap.innerHTML = '👏 Klatschen' + (RG.touch ? '' : '<kbd>C</kbd>'); document.body.appendChild(bClap);
+    const bClap = document.createElement('button'); bClap.id = 'rgClap'; bClap.hidden = true; bClap.innerHTML = '👏' + (RG.touch ? '' : '<kbd>C</kbd>'); bClap.title = 'Klatschen'; document.body.appendChild(bClap);
     const doClap = e => { if (e) { e.preventDefault(); e.stopPropagation(); } sClap(); };
     bClap.addEventListener('click', doClap); bClap.addEventListener('touchstart', doClap, { passive: false }); bClap.addEventListener('mousedown', e => e.stopPropagation());
-    addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && RG.active && !RG.drive && !open) sClap(); });
-    let clapKey = null, clapUntil = 0;
+    const STUDIO = /^(EG-L|EG-R|OG-R[234])/;   // Klatschen nur in den Studioräumen
+    let clapKey = null, clapUntil = 0, inStudio = false, wasOther = false, clapPend = false;
+    addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && RG.active && !RG.drive && !open && inStudio) sClap(); });
     setInterval(() => {
       const p = cam.position, x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG', inB = x > BLD.x0 && x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
       const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null, key = !inB ? 'out' : r ? r.id : 'room';
-      if (key !== clapKey) { if (clapKey !== null && RG.active) clapUntil = performance.now() + 8000; clapKey = key; }
-      const on = performance.now() < clapUntil && RG.active && !RG.drive && !open && !busy();
-      bClap.hidden = !on; if (on) { const pk = !bPick.hidden, ot = document.querySelector('#rgTv:not([hidden]), #rgTvGo:not([hidden]), #rgCar:not([hidden])'); bClap.classList.toggle('up', pk !== !!ot ? true : false); bClap.classList.toggle('up2', pk && !!ot); }
+      inStudio = STUDIO.test(key);
+      if (key !== clapKey) { clapUntil = clapKey !== null && RG.active && inStudio ? performance.now() + 5000 : 0; clapPend = false; clapKey = key; }
+      const other = !!document.querySelector('#rgPick:not([hidden]), #rgCar:not([hidden]), #rgPq:not([hidden]), #rgTv:not([hidden]), #rgTvGo:not([hidden]), #rgCans:not([hidden]), #rgSk:not([hidden]), #rgGob:not([hidden]), #rgDoor:not([hidden]), #rgIce:not([hidden])');
+      if (other && !wasOther) clapPend = performance.now() < clapUntil; if (!other && wasOther && clapPend && inStudio) { clapUntil = performance.now() + 5000; clapPend = false; } wasOther = other;   // anderer Aktionsknopf verdrängt Klatschen; danach wieder 5 s
+      bClap.hidden = !(inStudio && !other && performance.now() < clapUntil && RG.active && !RG.drive && !open && !busy());
     }, 200);
   }
   if (HD) setTimeout(() => { hdCarLoad(); gobHdLoad(); }, 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
