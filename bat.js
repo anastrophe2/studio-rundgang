@@ -2180,7 +2180,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
     if (stepAcc > stride) { stepAcc = 0; footstep(surfaceAt(), Math.min(1.3, 0.55 + sp * 0.1)); }
   }
   const REV = { 'EG-M1': [1.9, 0.33], 'OG-M1': [1.9, 0.33], 'EG-M2': [1.1, 0.2], 'OG-L': [2.6, 0.38], 'EG-L1': [0.3, 0.07], 'EG-L1b': [0.3, 0.07], 'EG-R3': [0.25, 0.06], 'OG-R4': [0.3, 0.07],
-    'EG-L2': [0.3, 0.06], 'EG-R1': [0.35, 0.07], 'EG-R2': [0.35, 0.07], 'OG-R3': [0.35, 0.07], out: [0.5, 0.05] };
+    'EG-L2': [0.3, 0.06], 'EG-R1': [0.35, 0.07], 'EG-R2': [0.35, 0.07], 'OG-R3': [0.35, 0.07], out: [0.5, RG.RG_MAP ? 0 : 0.05] };   // 03.12.: draußen kein Hall
   const irCache = {}; const makeIR = sec => { if (irCache[sec]) return irCache[sec]; const n = Math.max(1, Math.round(ac.sampleRate * sec)), b = ac.createBuffer(2, n, ac.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < ac.sampleRate * 0.004 ? i / (ac.sampleRate * 0.004) : 1); } return irCache[sec] = b; };
   let revKey = '', revT = 0;
@@ -2985,6 +2985,75 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const snd = card.querySelector('#rgSnd'); if (snd && snd.parentNode) snd.parentNode.after(l); else (card.querySelector('#rgSet') || card).appendChild(l); };
     add(); setInterval(add, 1000); }
   RG.hd = { get on() { return HD; }, set: setHD };
+  /* ---------- 03.12.: Raum-Infos (virtuelles Museum, erster Schritt) + Klatschen ---------- */
+  // Jeder Raum zeigt beim ersten Betreten (pro Gerät) ein Info-Fenster im Hub-Design. Zonen in Blender-Koordinaten (v10), ca. 1 m in den Raum hinein.
+  // Nicht während der Coin-Jagd, nicht im Auto, nicht bei offenem Menü/Gespräch. Gelesene Räume: localStorage rg_info_seen.
+  {
+    const INFO = [
+      { id: 'studio', x: [-2.5, 5.5], y: [-13.5, -5.3], f: [-1, 2.5], t: 'Moin!',
+        b: '<p>Schön, dass du vorbeischaust! Hier entsteht auf 350&nbsp;m² eines der größten Tonstudios Hamburgs.</p><p>Wir bauen gerade noch fleißig, aber du kannst schon jetzt einen virtuellen Rundgang machen. Die Räume im Rundgang wachsen parallel zu den echten Räumen immer weiter mit.</p><p>Schau dich gerne um – viel Spaß!</p>' },
+      { id: 'treppenhaus', x: [-0.6, 3.7], y: [-4.2, 0.3], f: [-1, 1.5], t: 'Unser Tonstudio',
+        b: '<dl><dt>Erdgeschoss links</dt><dd>Elevate Studios – Aufnahme 1 und Regie 1</dd><dt>Erdgeschoss vorne rechts</dt><dd>Koppler (Atmos-Regie)</dd><dt>Erdgeschoss hinten rechts</dt><dd>Alexander Luebbe – Regie und Aufnahme (über den Flur)</dd><dt>Erdgeschoss geradeaus</dt><dd>Werkstatt und Badezimmer</dd><dt>Obergeschoss geradeaus</dt><dd>Küche, Badezimmer und Lounge</dd><dt>Obergeschoss, von der Lounge aus</dt><dd>Linke Tür: Julians Regie<br>Rechte Tür: Elevate Studios – Regie 2 und Aufnahme 2</dd></dl>' },
+      { id: 'elevate1', x: [-13.0, -2.1], y: [-3.2, 4.4], f: [-1, 2.5], t: 'Elevate Studios', s: 'Regie 1 und Aufnahme 1',
+        b: '<p>Elevate Studios – das sind Nico Claude (Inhaber, Produzent) und Justin (Engineer).</p><p>Hier entsteht der große Aufnahmeraum des Studios: Auf rund 80&nbsp;m² lassen sich Live-Aufnahmen mit mehreren Instrumenten gleichzeitig umsetzen – ebenso Chöre oder klassische Ensembles. Auch für Drum-Aufnahmen ist der große Raum bestens geeignet.</p><p>Außerdem bietet er sich für Videoproduktionen im Studio-Kontext und Live-Video-Sessions an.</p>' },
+      { id: 'koppler', x: [5.1, 7.1], y: [-3.6, -0.5], f: [-1, 2.5], t: 'Koppler', s: 'Atmos-Regie',
+        b: '<p>Hier entsteht eine hochmoderne Atmos-Regie von Dennis. Hier werden Audioproduktionen von Musik bis Film zum Leben erweckt.</p>' },
+      { id: 'aufnahmeAlex', x: [8.9, 11.5], y: [-3.6, -0.5], f: [-1, 2.5], t: 'Alexander Luebbe', s: 'Recording Room',
+        b: '<p>Hier entsteht der Aufnahmeraum von Alexander Luebbe – ideal für Aufnahmen von Vocals, Gitarren-Amps oder akustischen Instrumenten.</p>' },
+      { id: 'regieAlex', x: [5.1, 11.6], y: [1.5, 4.4], f: [-1, 2.5], t: 'Alexander Luebbe', s: 'Production Space',
+        b: '<p>Hier entstehen die Räume von Alexander Luebbe. In der großzügigen Regie (35&nbsp;m²) erblicken eure Songs das Licht der Welt.</p>' },
+      { id: 'kueche', x: [-0.4, 3.5], y: [1.0, 3.9], f: [3.9, 5.5], t: 'Küche und Lounge',
+        b: '<p>Hier könnt ihr essen, entspannen und jede erdenkliche Spielekonsole anschmeißen. Fühlt euch wie zu Hause!</p>' },
+      { id: 'julian', x: [9.5, 11.7], y: [1.9, 4.8], f: [3.9, 6.0], t: 'Julian', s: 'Regie und Production Space',
+        b: '<p>Hier entsteht hauptsächlich Heavy Music.</p>' },
+      { id: 'elevateA2', x: [9.5, 11.7], y: [-3.2, -0.5], f: [3.9, 6.0], t: 'Elevate Studios', s: 'Aufnahme 2',
+        b: '<p>Hier finden neben musikalischen Produktionen auch Sprachaufnahmen statt.</p>' },
+      { id: 'lueftung', x: [1.5, 3.94], y: [4.1, 5.76], f: [6.4, 7.6], t: 'Durchatmen', s: 'Lüftungs- und Klimasystem',
+        b: '<p>Das gesamte Studio ist über ein speziell schallisoliertes Lüftungs- und Klimasystem miteinander verbunden. So herrscht in jedem Raum immer die perfekte Temperatur für eure Instrumente – und eure Köpfe werden mit dem nötigen Sauerstoff versorgt.</p>' }];
+    let seen = {}; try { seen = JSON.parse(localStorage.getItem('rg_info_seen') || '{}') || {}; } catch (e) {}
+    const st = document.createElement('style');
+    st.textContent = '#rgInfo{position:fixed;inset:0;z-index:45;display:grid;place-items:center;background:rgba(10,12,13,.5);padding:16px}' +
+      '#rgInfo .bx{width:min(440px,92vw);max-height:min(72vh,580px);display:flex;flex-direction:column;background:#121618;border:1px solid #232a2d;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8edef;font:15px/1.5 Inter,system-ui,sans-serif;padding:20px 22px 16px;box-sizing:border-box}' +
+      '#rgInfo h2{font:400 36px/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.04em;margin:0 0 6px;color:#e8edef}#rgInfo h2::before{content:"";display:inline-block;width:18px;height:14px;background:#2d6370;transform:skewX(-25deg);margin-right:12px;vertical-align:5px}' +
+      '#rgInfo .sub{font:600 12px Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#5fb3bf;margin:0 0 10px}#rgInfo .tx{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;color:#c9d2d5;margin-top:6px}#rgInfo .tx p{margin:0 0 10px}' +
+      '#rgInfo dl{margin:0}#rgInfo dt{font-weight:700;color:#e8edef;margin-top:10px}#rgInfo dt:first-child{margin-top:0}#rgInfo dd{margin:2px 0 0}' +
+      '#rgInfo button{margin-top:14px;min-height:50px;border:1px solid #2d6370;border-radius:8px;background:#2d6370;color:#fff;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}#rgInfo button kbd{font:600 11px system-ui;margin-left:8px;padding:1px 6px;border:1px solid rgba(255,255,255,.4);border-radius:5px}' +
+      '#rgClap{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}#rgClap.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgClap.up2{bottom:calc(154px + env(safe-area-inset-bottom))}#rgClap kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}';
+    document.head.appendChild(st);
+    const box = document.createElement('div'); box.id = 'rgInfo'; box.hidden = true; document.body.appendChild(box);
+    for (const ev of ['touchstart', 'touchmove', 'pointerdown', 'mousedown']) box.addEventListener(ev, e => e.stopPropagation());
+    let open = null, myFreeze = false;
+    const close = () => { if (!open) return; seen[open] = 1; try { localStorage.setItem('rg_info_seen', JSON.stringify(seen)); } catch (e) {} open = null; box.hidden = true; if (myFreeze) { RG.frozen = false; myFreeze = false; } play('menu'); };
+    const show = z => { open = z.id; box.innerHTML = '<div class="bx"><h2>' + z.t + '</h2>' + (z.s ? '<div class="sub">' + z.s + '</div>' : '') + '<div class="tx">' + z.b + '</div><button type="button">Alles klar' + (RG.touch ? '' : '<kbd>E</kbd>') + '</button></div>';
+      box.querySelector('button').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(); }); box.hidden = false; if (!RG.frozen) { RG.frozen = true; myFreeze = true; } play('menu'); };
+    addEventListener('keydown', e => { if (!open) return; if (['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
+    addEventListener('mousedown', e => { if (open && document.pointerLockElement && !box.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);   // Maus gefangen: Klick irgendwo = schließen
+    addEventListener('wheel', e => { if (open && document.pointerLockElement) { const t = box.querySelector('.tx'); if (t) t.scrollTop += e.deltaY; } }, { passive: true });
+    const coinRun = () => { const i = document.querySelector('.rgCoinIco'), h = i && i.parentElement; return !!(h && !h.hidden && h.offsetParent !== null); };
+    const busy = () => { const t = document.getElementById('rgTalk'), s = document.getElementById('start'); return !RG.active || RG.drive || RG.frozen || (t && !t.hidden) || (s && !s.hidden) || coinRun(); };
+    if (RG.RG_MAP) setInterval(() => {
+      if (open || busy()) return; const p = RG.player.start, x = p.x, y = -p.z, f = p.y - RG.R;
+      const z = INFO.find(z => !seen[z.id] && x > z.x[0] && x < z.x[1] && y > z.y[0] && y < z.y[1] && f > z.f[0] && f < z.f[1]); if (z) show(z);
+    }, 250);
+    RG.info = { reset() { seen = {}; try { localStorage.removeItem('rg_info_seen'); } catch (e) {} }, show: id => { const z = INFO.find(z => z.id === id); if (z) show(z); } };
+    // Klatschen: beim Betreten eines Raums (auch nach draußen) 8 s lang als Aktionsknopf; am Rechner jederzeit Taste C. Direktschall + Hall des Raums (draußen ohne Hall)
+    const CL = [[1500, 0.9, 0.07], [1250, 1.1, 0.085], [1800, 0.8, 0.06], [1100, 1.2, 0.095], [1650, 1.0, 0.075]];
+    const sClap = () => { if (!ok()) return; const [fq, q, d] = CL[Math.floor(Math.random() * CL.length)], k = 0.9 + Math.random() * 0.2;
+      burst(0.012, 0.32 * k, 'bandpass', fq * 1.15, q, 0); burst(0.012, 0.42 * k, 'bandpass', fq * 1.05, q, 0.005 + Math.random() * 0.002);
+      burst(d, 0.75 * k, 'bandpass', fq, q, 0.011 + Math.random() * 0.003); burst(0.035, 0.22 * k, 'lowpass', 420, 0.7, 0.011); };
+    const bClap = document.createElement('button'); bClap.id = 'rgClap'; bClap.hidden = true; bClap.innerHTML = '👏 Klatschen' + (RG.touch ? '' : '<kbd>C</kbd>'); document.body.appendChild(bClap);
+    const doClap = e => { if (e) { e.preventDefault(); e.stopPropagation(); } sClap(); };
+    bClap.addEventListener('click', doClap); bClap.addEventListener('touchstart', doClap, { passive: false }); bClap.addEventListener('mousedown', e => e.stopPropagation());
+    addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && RG.active && !RG.drive && !open) sClap(); });
+    let clapKey = null, clapUntil = 0;
+    setInterval(() => {
+      const p = cam.position, x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG', inB = x > BLD.x0 && x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
+      const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null, key = !inB ? 'out' : r ? r.id : 'room';
+      if (key !== clapKey) { if (clapKey !== null && RG.active) clapUntil = performance.now() + 8000; clapKey = key; }
+      const on = performance.now() < clapUntil && RG.active && !RG.drive && !open && !busy();
+      bClap.hidden = !on; if (on) { const pk = !bPick.hidden, ot = document.querySelector('#rgTv:not([hidden]), #rgTvGo:not([hidden]), #rgCar:not([hidden])'); bClap.classList.toggle('up', pk !== !!ot ? true : false); bClap.classList.toggle('up2', pk && !!ot); }
+    }, 200);
+  }
   if (HD) setTimeout(() => { hdCarLoad(); gobHdLoad(); }, 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
   function hangLamp(LX, LY, tabTop, wp) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht)
