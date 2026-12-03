@@ -3315,8 +3315,8 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   }
   if (HD) setTimeout(() => { hdCarLoad(); gobHdLoad(); }, 1500);   // nach dem Start im Hintergrund laden (verlängert den Ladebalken nicht)
   /* ---------- Schirmlampe über dem Esstisch (OG-Essnische), an Eisenkette von der Decke; immer an ---------- */
-  function hangLamp(LX, LY, tabTop, wp) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht)
-    const p0 = wp || RG.b2t(LX, LY, bot), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
+  function hangLamp(LX, LY, tabTop, wp, nw) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht); nw: LX/LY schon in neuen Koordinaten
+    const p0 = wp || (nw && RG.b2tN ? RG.b2tN(LX, LY, bot) : RG.b2t(LX, LY, bot)), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
     const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.11 : 0.8, side: T.BackSide });   // 02.12.: nochmals dunkler (23:18 halbiert, blendete)   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
@@ -3331,7 +3331,8 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 1.2 : 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
-  for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
+  if (RG.RG_MAP && RG.b2tN) { const e = RG.b2t(6.858, 3.81, 4.5), xe = e.x, yN = -e.z, xc = (4.197 + 8.297) / 2; for (const lx of [2 * xc - xe, xe]) hangLamp(lx, yN, 4.08 + 0.46 + 1.0, null, true); }   // 03.12.: 1 m höher, West-Lampe gespiegelt -> Ost–West symmetrisch im Raum (Lounge x 4,197…8,297)
+  else for (const lx of [5.958, 6.858]) hangLamp(lx, 3.81, 4.1 + 0.46);   // 2 über dem Couchtisch in der Lounge (Tisch Blender x 6,41 / y 3,81, Höhe 0,46)
   if (RG.RG_MAP) {   // Leerhäuser (edit4.py „Leerhaus-Element“): je Raum eine Hängelampe ohne echtes Licht – gleiche Maße wie im Blender-Skript
     const WE = 22.73, HX = 3.30, ZT = 4.08 + HX, ROOF = y => 4.08 + 3.30 + (y + 3.51) * 1.30 / 9.27, TY = -5.00 - 25 - 5.00, LX = [-7.6, (4.20 + 8.13) / 2];
     const add = (x, y, z) => hangLamp(0, 0, 0, RG.b2tN(x, y, z));
