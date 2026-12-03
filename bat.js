@@ -1249,6 +1249,7 @@ export function init(RG) {
   for (const rl of roomLights) { const x = rl.L.position.x, y = -rl.L.position.z, fl = rl.L.position.y > 4 ? 'OG' : 'EG'; const r = rooms.find(r => r.fl === fl && x >= r.x0 - 0.01 && x <= r.x1 + 0.01 && y >= r.y0 - 0.01 && y <= r.y1 + 0.01); rl.room = r ? r.id : ''; }
   scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters && o.geometry.parameters.width === 0.6 && o.geometry.parameters.height === 0.02) {
     const rl = roomLights.find(r => Math.abs(r.L.position.x - o.position.x) < 0.01 && Math.abs(r.L.position.z - o.position.z) < 0.01); if (rl) { rl.panel = o; o.material = o.material.clone(); rl.pm0 = o.material.color.clone(); rl.pe0 = o.material.emissive ? o.material.emissive.clone() : null; } } });
+  if (RG.RG_MAP) for (const rl of roomLights) { const zc = rl.room === 'OG-R3' ? (by => 6.52 + (by + 4.004) * 0.59 / 4.351) : rl.room === 'OG-R4' ? (by => 6.52 + (by + 4.004) * 0.59 / 4.281) : null; if (!zc) continue; const top = zc(-rl.L.position.z) - 0.005, p = rl.panel, dz = p ? top - 0.01 - p.position.y : top - 0.3 - rl.L.position.y; if (p && dz < 0) { p.position.y += dz; p.updateMatrix(); p.updateMatrixWorld(true); } if (dz < 0) rl.L.position.y += dz; }   // 03.12.: Regie 2 / Aufnahme 2 schräge Decke -> Paneele und Licht unter die Decke
   const base0 = { bg: scene.background ? scene.background.clone() : new T.Color(0xbfc9d1), hemi: hemi ? hemi.intensity : 0.8, amb: amb ? amb.intensity : 0.18, sun: sunL ? sunL.intensity : 0.35 };
   const WX = { code: 0, cloud: 0, temp: null, isDay: 1, ok: false, override: null };
   const wxDesc = c => c === 0 ? 'klar' : c <= 2 ? 'leicht bewölkt' : c === 3 ? 'bewölkt' : c <= 48 ? 'Nebel' : c <= 57 ? 'Nieselregen' : c <= 67 ? 'Regen' : c <= 77 ? 'Schnee' : c <= 82 ? 'Regenschauer' : c <= 86 ? 'Schneeschauer' : 'Gewitter';
@@ -1488,7 +1489,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     vec2 c = floor(r); float s = c.x + c.y, m = mod(s, 2.0 * L); vec2 id; float u, v;
     if (m < L) { id = vec2(c.x - m, c.y); u = (r.x - id.x) / L; v = fract(r.y); } else { id = vec2(c.x, c.y - (m - L)); u = (r.y - id.y) / L; v = fract(r.x); }
     float h = rgH(id), g = rgN(vec2(u * 3.0 + h * 10.0, v * 18.0 + h * 5.0));
-    vec3 base = mix(vec3(0.32, 0.18, 0.085), vec3(0.47, 0.29, 0.15), h * 0.8 + 0.1);
+    vec3 base = mix(vec3(0.22, 0.12, 0.055), vec3(0.34, 0.20, 0.10), h * 0.8 + 0.1);   // 03.12.: Fischgraet dunkler (Julian unveraendert)
     wood = base * (0.86 + 0.24 * g);
     float j = min(min(v, 1.0 - v) * 0.07, min(u, 1.0 - u) * 0.42); wood *= mix(0.45, 1.0, smoothstep(0.0, 0.0018, j));
   }
@@ -2630,7 +2631,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Lounge ↔ Julian', axis: 'x', span: [1.32, 2.33], hinge: 0, glass: false, walls: [[8.258, 8.378, -1], [8.532, 8.655, 1]] },     // Scharniere Süd
     { id: 'Lounge ↔ Regie 2', axis: 'y', span: [6.76, 7.77], hinge: 1, glass: false, walls: [[0.256, 0.376, 1], [0.102, 0.225, -1]] },   // Scharniere Ost
     { id: 'Julian ↔ Aufnahme 2', axis: 'y', span: [9.22, 10.22], hinge: 1, glass: true, walls: [[0.615, 0.742, 1], [0.261, 0.385, -1]] },// Scharniere Ost
-    RG.RG_MAP ? { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', nw: true, span: [2.98, 3.70], h: 2.09, hinge: 1, glass: false, black: true, open0: true, walls: [[0.457, 0.61, -1]] } : { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
+    RG.RG_MAP ? { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', nw: true, span: [2.92, 3.64], h: 2.09, hinge: 1, glass: false, black: true, open0: true, walls: [[0.457, 0.61, -1]] } : { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
     { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
