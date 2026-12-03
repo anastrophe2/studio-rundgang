@@ -492,7 +492,7 @@ export function init(RG) {
     const cap = new T.Mesh(new T.SphereGeometry(0.014, 10, 8), w); cap.position.y = 0.42; g.add(cap); return g; };
   const sBrush = v => { if (!ok()) return; burst(0.08, 0.18 * v, 'bandpass', 1800, 1.5); tone(300, 0.05, 0.015 * v, 'triangle'); };
   for (const [id, z] of [['klobuerste_eg', 0.0], ['klobuerste_og', 4.08]])
-    addGuitar({ id, name: 'Klobürste', make: makeBrush, gt: 0.012, nw: true, stand: true, standY: -0.10, x: 3.75, y: 5.55, z, yaw: 0, noDmg: true, swing: { pw: 0, reach: 1.6 }, snd: sBrush,
+    addGuitar({ id, name: 'Klobürste', make: makeBrush, gt: 0.012, blob: [0.14, 0.14], nw: true, stand: true, standY: -0.10, x: 3.75, y: 5.55, z, yaw: 0, noDmg: true, swing: { pw: 0, reach: 1.6 }, snd: sBrush,
       hold: h => { h.rotation.set(0, 0, Math.PI); h.position.set(0, 0.40, 0); } });
   // 03.12.: Fernbedienung auf dem Couchtisch (Lounge) – nehmen, nur locker ablegen (kein Schlagen), damit den Fernseher schalten
   const makeRemote = () => { const g = new T.Group(), b = mat(0x161618, 0.5, 0.1), k = mat(0x55585c, 0.6, 0), r = mat(0xb3261e, 0.5, 0);
@@ -500,7 +500,7 @@ export function init(RG) {
     const pw = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.004, 10), r); pw.rotation.x = Math.PI / 2; pw.position.set(0, 0.07, 0.010); g.add(pw);
     for (let i = 0; i < 9; i++) { const q = new T.Mesh(new T.BoxGeometry(0.009, 0.007, 0.003), k); q.position.set(((i % 3) - 1) * 0.013, 0.035 - Math.floor(i / 3) * 0.014, 0.010); g.add(q); }
     return g; };
-  addGuitar({ id: 'fernbedienung', name: 'Fernbedienung', make: makeRemote, gt: 0.009, nw: true, x: 6.30, y: 4.02, z: 4.54, yaw: 0.4, noDmg: true, toss: true,
+  addGuitar({ id: 'fernbedienung', name: 'Fernbedienung', make: makeRemote, gt: 0.009, nw: true, x: 6.30, y: 4.02, z: 4.54, yaw: 0.4, noDmg: true, toss: true, drop: -0.19, blob: [0.09, 0.22],
     hold: h => { h.rotation.set(-1.1, 0, 0); h.position.set(0, 0.06, 0); }, snd: v => { if (!ok()) return; tone(900, 0.03, 0.02 * v, 'square'); burst(0.05, 0.12 * v, 'lowpass', 600, 1); } });
   function giveSword() {
     const H = heldG(); if (H === SWORD) return;
@@ -618,7 +618,7 @@ export function init(RG) {
         if (!heldG() && !RG.drive && RG.active && !RG.frozen && Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < 0.8 && dy > -0.8 && dy < 1.5) { g.near = true; pickUp(); } }
     }
     const H = heldG();
-    bThrow.hidden = !((has || H) && RG.active && RG.touch && !RG.drive);
+    bThrow.hidden = !((has || H) && RG.active && RG.touch && !RG.drive); { const t = H && H.cfg.toss ? 'Weglegen' : 'Werfen'; if (bThrow.textContent !== t) bThrow.textContent = t; }
     { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padY && !tvNear) throwItem(); padY = y; }
     if ((gChk += dt) > 0.12) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
@@ -2185,7 +2185,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const p = BK.pos.clone().add(d); test.start.set(p.x, p.y + RG.R + 0.06, p.z); test.end.set(p.x, p.y + RG.H - RG.R + 0.06, p.z);
       if (!RG.octW.capsuleIntersect(test) && !(RG.winOct && RG.winOct.capsuleIntersect(test))) { spot = p; break; } }
     spot = spot || BK.pos.clone().setY(BK.pos.y + 0.5);
-    RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0); cam.rotation.set(0, BK.th, 0);
+    RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0);
+    cam.rotation.set(-0.35, Math.atan2(-(BK.pos.x - spot.x), -(BK.pos.z - spot.z)), 0);   // 03.12.: Blick aufs Rad -> „Fahrrad fahren“ erscheint wieder
+    { const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen'; } bTret.hidden = bWhee.hidden = bBrems.hidden = true; bkChk = 1; if (RG.btnArb) RG.btnArb();
     BK.lean = 0.12; BK.steer = 0.3; bkPlace();   // abgestellt: leicht schräg auf dem Ständer
   }
   const bkCap = new (RG.player.constructor)();
@@ -2313,7 +2315,7 @@ void main(){ vec3 d = normalize(vP); float e = max(d.y, 0.0);
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float uS; varying vec2 vUv; void main(){ vec2 d = vUv - 0.5; float k = smoothstep(0.15, 0.7, length(d)) * uS; vec4 c = vec4(0.0); for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0); gl_FragColor = c / 8.0; }' }); rb.enabled = false;
     // 03.12.: Kamera-Effekte (HD): Tiefenunschärfe mit Autofokus (Tiefe aus der AO-Vorstufe), danach Farblook + leichte Farbsäume am Bildrand
     const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
-    const dof = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, tDepth: { value: ao.depthTexture }, uNear: { value: cam.near }, uFar: { value: cam.far }, uFocus: { value: 5 }, uK: { value: 9 }, uRes: { value: new T.Vector2(w, h) } }, vertexShader: VS,
+    const dof = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, tDepth: { value: ao.depthTexture }, uNear: { value: cam.near }, uFar: { value: cam.far }, uFocus: { value: 5 }, uK: { value: 7.2 }, uRes: { value: new T.Vector2(w, h) } }, vertexShader: VS,
       fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform float uNear; uniform float uFar; uniform float uFocus; uniform float uK; uniform vec2 uRes; varying vec2 vUv;
 #include <packing>
 float vz(vec2 q){ return -perspectiveDepthToViewZ(texture2D(tDepth, q).x, uNear, uFar); }
@@ -2736,7 +2738,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   const blobs = [];
   const addBlob = (getPos, sx, sz, getYaw) => { const m = new T.Mesh(blobGeo, blobMat.clone()); m.renderOrder = 2; m.userData.noAO = true; scene.add(m); blobs.push({ m, getPos, sx, sz, getYaw, t: Math.random() * 0.2, fl: 0 }); };
   for (const g of GUITARS) if (g.cfg.float) { g.ring = new T.Mesh(new T.RingGeometry(0.45, 0.55, 40), new T.MeshBasicMaterial({ color: 0xffc42e, transparent: true, opacity: 0.55, side: T.DoubleSide })); g.ring.rotation.x = -Math.PI / 2; g.ring.position.set(g.pos.x, g.pos.y - g.cfg.gt + 0.01, g.pos.z); scene.add(g.ring); }
-  for (const g of GUITARS) addBlob(() => g.state === 'rest' || g.state === 'fly' ? g.w.position : null, g.cfg.isBat || g.cfg.id === 'keule2' ? 0.25 : 0.45, g.cfg.isBat || g.cfg.id === 'keule2' ? 0.9 : 0.9, () => g.w.rotation.z);
+  for (const g of GUITARS) addBlob(() => g.state === 'rest' || g.state === 'fly' ? g.w.position : null, g.cfg.blob ? g.cfg.blob[0] : g.cfg.isBat || g.cfg.id === 'keule2' ? 0.25 : 0.45, g.cfg.blob ? g.cfg.blob[1] : 0.9, () => g.w.rotation.z);   // 03.12.: kleine Dinge (Fernbedienung, Klobürste) mit kleinem Schatten
   addBlob(() => GOB.pos, 0.75, 0.75);
   addBlob(() => SK.pos, 0.32, 0.9, () => SK.th);
   for (const c of CARS) addBlob(() => new T.Vector3(c.x, c.y + 0.05, c.z), c.hx * 2 + 0.5, c.hz * 2 + 0.5, () => c.th);
@@ -2930,7 +2932,16 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
   /* ---------- Kühlschrank (silber, Side-by-Side): Eisspender – 3 s lang schießen Eiswürfel raus ---------- */
   each(/^Kühlschrank silber/, m => { m.metalness = 0.8; m.roughness = 0.28; });
-  if (RG.RG_MAP) each(/^Sofa schwarz/, m => { m.roughness = 0.3; m.metalness = 0.0; m.envMapIntensity = 1.3; m.color.multiplyScalar(1.15); });   // 02.12.: glänzendes Leder
+  if (RG.RG_MAP) each(/^Sofa schwarz/, m => { m.roughness = 0.2; m.metalness = 0.0; m.envMapIntensity = 1.7; m.color.multiplyScalar(1.15);   // 02.12.: glänzendes Leder; 03.12.: glänzender + knautschige Falten
+    const prev = m.onBeforeCompile; m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSofP; varying vec3 vSofN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSofP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSofN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSofP; varying vec3 vSofN;' + GL_NOISE + `
+float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2.0 * rgN(q * 4.0 + p.y * 3.0) - 1.0); float b = 1.0 - abs(2.0 * rgN(q * 9.0 - p.y * 7.0 + 3.1) - 1.0); return a * a * 0.65 + b * b * 0.35 + rgN(q * 25.0 + p.y * 19.0) * 0.12; }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec3 nW = normalize(vSofN), dpx = dFdx(vSofP), dpy = dFdy(vSofP); float h = sofH(vSofP) * 0.006, hx = dFdx(h), hy = dFdy(h);
+    vec3 r1 = cross(dpy, nW), r2 = cross(nW, dpx); float det = dot(dpx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2);
+    vec3 nW2 = normalize(abs(det) * nW - g); normal = normalize((viewMatrix * vec4(nW2, 0.0)).xyz) * (gl_FrontFacing ? 1.0 : 1.0); }`); };
+    const pk = m.customProgramCacheKey; m.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|sofa1'; }; m.needsUpdate = true; });
   const ICE = { p: RG.b2t(0.135, 1.24, 4.1 + 1.07), dir: new T.Vector3(0, 0, -1), t: 0, acc: 0, n: 0 };
   const iceGeo = new T.BoxGeometry(0.024, 0.02, 0.024), iceMat = new T.MeshStandardMaterial({ color: 0xdff3ff, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 });
   const iceIM = new T.InstancedMesh(iceGeo, iceMat, 200); iceIM.count = 0; iceIM.frustumCulled = false; iceIM.userData.noAO = true; scene.add(iceIM);
