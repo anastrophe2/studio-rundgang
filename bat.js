@@ -3011,21 +3011,25 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       { id: 'lueftung', x: [1.5, 3.94], y: [4.1, 5.76], f: [6.4, 7.6], t: 'Durchatmen', s: 'Lüftungs- und Klimasystem',
         b: '<p>Das gesamte Studio ist über ein speziell schallisoliertes Lüftungs- und Klimasystem miteinander verbunden. So herrscht in jedem Raum immer die perfekte Temperatur für eure Instrumente – und eure Köpfe werden mit dem nötigen Sauerstoff versorgt.</p>' }];
     let seen = {}; try { seen = JSON.parse(localStorage.getItem('rg_info_seen') || '{}') || {}; } catch (e) {}
+    let alexMode = false, alexOff = false; const sess = {};   // Alex: Fenster in jeder Sitzung neu (nur je Raum einmal pro Sitzung), per Backend-Knopf für die Sitzung abschaltbar
+    fetch('/rundgang/upload', { credentials: 'same-origin' }).then(r => { if (r.status === 404) alexMode = true; }).catch(() => {});   // gleiche Erkennung wie das Upload-Menü: 404 = Besitzer
     const st = document.createElement('style');
     st.textContent = '#rgInfo{position:fixed;inset:0;z-index:45;display:grid;place-items:center;background:rgba(10,12,13,.5);padding:16px}' +
       '#rgInfo .bx{width:min(440px,92vw);max-height:min(72vh,580px);display:flex;flex-direction:column;background:#121618;border:1px solid #232a2d;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8edef;font:15px/1.5 Inter,system-ui,sans-serif;padding:20px 22px 16px;box-sizing:border-box}' +
       '#rgInfo h2{font:400 36px/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.04em;margin:0 0 6px;color:#e8edef}#rgInfo h2::before{content:"";display:inline-block;width:18px;height:14px;background:#2d6370;transform:skewX(-25deg);margin-right:12px;vertical-align:5px}' +
       '#rgInfo .sub{font:600 12px Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#5fb3bf;margin:0 0 10px}#rgInfo .tx{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;color:#c9d2d5;margin-top:6px}#rgInfo .tx p{margin:0 0 10px}' +
       '#rgInfo dl{margin:0}#rgInfo dt{font-weight:700;color:#e8edef;margin-top:10px}#rgInfo dt:first-child{margin-top:0}#rgInfo dd{margin:2px 0 0}' +
-      '#rgInfo button{margin-top:14px;min-height:50px;border:1px solid #2d6370;border-radius:8px;background:#2d6370;color:#fff;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}#rgInfo button kbd{font:600 11px system-ui;margin-left:8px;padding:1px 6px;border:1px solid rgba(255,255,255,.4);border-radius:5px}' +
+      '#rgInfo .adm{margin-top:10px;min-height:0;padding:7px 10px;background:transparent;border:1px dashed #4a5357;border-radius:6px;color:#8a969a;font:500 12px ui-monospace,Menlo,monospace;letter-spacing:0}#rgInfo .adm::before{content:"⚙ "}' +
+      '#rgInfo button.ok{margin-top:14px;min-height:50px;border:1px solid #2d6370;border-radius:8px;background:#2d6370;color:#fff;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}#rgInfo button kbd{font:600 11px system-ui;margin-left:8px;padding:1px 6px;border:1px solid rgba(255,255,255,.4);border-radius:5px}' +
       '#rgClap{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#c8371e;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer}#rgClap.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgClap.up2{bottom:calc(154px + env(safe-area-inset-bottom))}#rgClap kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:#fff;margin-left:8px;font:600 12px system-ui}';
     document.head.appendChild(st);
     const box = document.createElement('div'); box.id = 'rgInfo'; box.hidden = true; document.body.appendChild(box);
     for (const ev of ['touchstart', 'touchmove', 'pointerdown', 'mousedown']) box.addEventListener(ev, e => e.stopPropagation());
     let open = null, myFreeze = false;
-    const close = () => { if (!open) return; seen[open] = 1; try { localStorage.setItem('rg_info_seen', JSON.stringify(seen)); } catch (e) {} open = null; box.hidden = true; if (myFreeze) { RG.frozen = false; myFreeze = false; } play('menu'); };
-    const show = z => { open = z.id; box.innerHTML = '<div class="bx"><h2>' + z.t + '</h2>' + (z.s ? '<div class="sub">' + z.s + '</div>' : '') + '<div class="tx">' + z.b + '</div><button type="button">Alles klar' + (RG.touch ? '' : '<kbd>E</kbd>') + '</button></div>';
-      box.querySelector('button').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(); }); box.hidden = false; if (!RG.frozen) { RG.frozen = true; myFreeze = true; } play('menu'); };
+    const close = () => { if (!open) return; if (alexMode) sess[open] = 1; else { seen[open] = 1; try { localStorage.setItem('rg_info_seen', JSON.stringify(seen)); } catch (e) {} } open = null; box.hidden = true; if (myFreeze) { RG.frozen = false; myFreeze = false; } play('menu'); };
+    const show = z => { open = z.id; box.innerHTML = '<div class="bx"><h2>' + z.t + '</h2>' + (z.s ? '<div class="sub">' + z.s + '</div>' : '') + '<div class="tx">' + z.b + '</div><button type="button" class="ok">Alles klar' + (RG.touch ? '' : '<kbd>E</kbd>') + '</button>' + (alexMode ? '<button type="button" class="adm">Admin: Pop-ups für diese Sitzung aus</button>' : '') + '</div>';
+      box.querySelector('button.ok').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(); });
+      const ad = box.querySelector('button.adm'); if (ad) ad.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); alexOff = true; close(); }); box.hidden = false; if (!RG.frozen) { RG.frozen = true; myFreeze = true; } play('menu'); };
     addEventListener('keydown', e => { if (!open) return; if (['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
     addEventListener('mousedown', e => { if (open && document.pointerLockElement && !box.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);   // Maus gefangen: Klick irgendwo = schließen
     addEventListener('wheel', e => { if (open && document.pointerLockElement) { const t = box.querySelector('.tx'); if (t) t.scrollTop += e.deltaY; } }, { passive: true });
@@ -3033,7 +3037,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const busy = () => { const t = document.getElementById('rgTalk'), s = document.getElementById('start'); return !RG.active || RG.drive || RG.frozen || (t && !t.hidden) || (s && !s.hidden) || coinRun(); };
     if (RG.RG_MAP) setInterval(() => {
       if (open || busy()) return; const p = RG.player.start, x = p.x, y = -p.z, f = p.y - RG.R;
-      const z = INFO.find(z => !seen[z.id] && x > z.x[0] && x < z.x[1] && y > z.y[0] && y < z.y[1] && f > z.f[0] && f < z.f[1]); if (z) show(z);
+      if (alexMode && alexOff) return;
+      const z = INFO.find(z => !(alexMode ? sess[z.id] : seen[z.id]) && x > z.x[0] && x < z.x[1] && y > z.y[0] && y < z.y[1] && f > z.f[0] && f < z.f[1]); if (z) show(z);
     }, 250);
     RG.info = { reset() { seen = {}; try { localStorage.removeItem('rg_info_seen'); } catch (e) {} }, show: id => { const z = INFO.find(z => z.id === id); if (z) show(z); } };
     // Klatschen: beim Betreten eines Raums (auch nach draußen) 8 s lang als Aktionsknopf; am Rechner jederzeit Taste C. Direktschall + Hall des Raums (draußen ohne Hall)
