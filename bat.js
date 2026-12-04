@@ -336,7 +336,7 @@ export function init(RG) {
     const smoke = new T.Points(sg, smokeMat);
     flames.frustumCulled = smoke.frustumCulled = false; scene.add(flames, smoke);
     const light = takeLight(0xff7a2a, 12); light.intensity = 10; light.position.set(c.x, box.max.y + 0.6, c.z);
-    const f = { box, c, sz, flames, smoke, light, flash, fl: [], sm: [], t: 0 };
+    const f = { box, c, sz, flames, smoke, light, flash, fl: [], sm: [], t: 0, car, ref: null };   // ref: letzte Autoposition – Feuer wandert mit (04.12.)
     const spawnF = p => { p.x = box.min.x + 0.25 + Math.random() * (sz.x - 0.5); p.z = box.min.z + 0.25 + Math.random() * (sz.z - 0.5); p.y = box.min.y + 0.35 + Math.random() * sz.y * 0.7;
       p.vx = (Math.random() - 0.5) * 0.4; p.vy = 0.9 + Math.random() * 1.6; p.vz = (Math.random() - 0.5) * 0.4; p.max = p.life = 0.5 + Math.random() * 0.9; };
     const spawnS = p => { p.x = c.x + (Math.random() - 0.5) * sz.x * 0.6; p.z = c.z + (Math.random() - 0.5) * sz.z * 0.6; p.y = box.max.y + Math.random() * 0.4;
@@ -349,6 +349,14 @@ export function init(RG) {
   function fireTick(dt, now) {
     for (const f of fires) {
       f.t += dt;
+      { const co = ((RG.car && RG.car.list) || []).find(o => o.name === f.car);   // 04.12.: gerammtes/verschobenes Auto – Feuer, Rauch und Licht mitnehmen
+        if (co) { if (!f.ref) f.ref = { x: co.x, y: co.y, z: co.z, th: co.th || 0 };
+          const dx = co.x - f.ref.x, dy = co.y - f.ref.y, dz = co.z - f.ref.z, dth = (co.th || 0) - f.ref.th;
+          if (dx || dy || dz || dth) { const cs = Math.cos(-dth), sn = Math.sin(-dth), ox = f.ref.x, oz = f.ref.z;
+            const mv = p => { const rx = p.x - ox, rz = p.z - oz; p.x = ox + rx * cs - rz * sn + dx; p.z = oz + rx * sn + rz * cs + dz; p.y += dy; };
+            for (const p of f.fl) mv(p); for (const p of f.sm) mv(p); mv(f.c); f.box.translate(new T.Vector3(dx, dy, dz));
+            f.light.position.x += dx; f.light.position.y += dy; f.light.position.z += dz; if (f.flash) { f.flash.position.x += dx; f.flash.position.y += dy; f.flash.position.z += dz; }
+            f.ref.x = co.x; f.ref.y = co.y; f.ref.z = co.z; f.ref.th = co.th || 0; } } }
       if (f.flash) { f.flash.intensity *= Math.exp(-5 * dt); if (f.flash.intensity < 0.5) { freeLight(f.flash); f.flash = null; } }
       f.light.intensity = 8 + Math.sin(now / 70) * 2 + Math.random() * 3;
       const fp = f.flames.geometry.attributes.position.array, fc = f.flames.geometry.attributes.color.array;
