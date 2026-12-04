@@ -73,6 +73,15 @@ export function init(RG) {
   document.head.appendChild(st);
   const bHit = document.createElement('div'); bHit.className = 'tbtn'; bHit.id = 'bHit'; bHit.textContent = 'Schlagen'; bHit.hidden = true;
   (document.getElementById('touch') || document.body).appendChild(bHit);
+  let keyHintT; const keyHint = (title, rows, ms = 5500) => {   // 04.12.: Desktop – Tastenbelegung kurz einblenden, sobald sich etwas ändert (Gegenstand, Fahrzeug)
+    if (RG.touch) return; let k = document.getElementById('rgKeys');
+    if (!k) { k = document.createElement('div'); k.id = 'rgKeys'; document.body.appendChild(k); const st = document.createElement('style');
+      st.textContent = '#rgKeys{position:fixed;left:16px;bottom:16px;z-index:16;background:rgba(18,17,16,.8);color:#ece8e2;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 14px;font:500 13px/1.55 system-ui,sans-serif;pointer-events:none;transition:opacity .5s;max-width:360px;opacity:0}#rgKeys b.t{display:block;font-weight:700;margin-bottom:5px;font-size:14px}#rgKeys div{display:flex;gap:10px;align-items:baseline}#rgKeys div span:first-child{flex:0 0 auto;min-width:96px}#rgKeys kbd{display:inline-block;font:700 11.5px system-ui;min-width:16px;text-align:center;padding:1px 6px;margin-right:3px;border-radius:5px;background:#ece8e2;color:#1a1918;white-space:nowrap}';
+      document.head.appendChild(st); }
+    k.innerHTML = '<b class="t">' + title + '</b>' + rows.map(([key, txt]) => '<div><span>' + key.split(' / ').map(x => '<kbd>' + x + '</kbd>').join('') + '</span><span>' + txt + '</span></div>').join('');
+    k.style.opacity = '1'; clearTimeout(keyHintT); keyHintT = setTimeout(() => { k.style.opacity = '0'; }, ms); };
+  RG.keyHint = keyHint;
+  const WALK_KEYS = [['W / A / S / D', 'Gehen'], ['Shift', 'Rennen'], ['Leertaste', 'Springen'], ['E', 'Aufheben / Benutzen / Einsteigen'], ['Esc', 'Pause']];
   let toastT; const toast = (msg, ms = 3500) => { let t = document.getElementById('rgBatToast'); if (!t) { t = document.createElement('div'); t.id = 'rgBatToast'; document.body.appendChild(t); } t.innerHTML = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); };
 
   /* ---------- Sound ---------- */
@@ -545,6 +554,17 @@ export function init(RG) {
     g.state = 'held'; g.w.visible = false; bPick.hidden = true; if (swing >= 0) { swing = -1; setPose(REST, REST, 0); }
     if (!play(YEAH) && ok()) [392, 494, 587].forEach((f, i) => tone(f, 0.16, 0.05, 'triangle', i * 0.06));
   }
+  let hintKey = '', hintVeh = '';
+  function itemHint(g) {   // 04.12.: Tasten für den gerade gehaltenen Gegenstand
+    const c = g.cfg, R = [];
+    if (g === XBOW || c.gun) R.push(['Klick / F', c.id === 'portalgun' ? 'Portal setzen (abwechselnd)' : 'Schießen' + (c.auto ? ' (gedrückt halten)' : '')], ['R', 'Wegwerfen']);
+    else if (c.isBat || c.swing) R.push(['Klick / F', c.id === 'schluesselschwert' ? 'Schlagen (3× schnell = Kombo)' : 'Schlagen'], ['R', 'Werfen']);
+    else if (c.toss) R.push(['Klick / F / R', 'Weglegen']);
+    else R.push(['Klick / F / R', 'Werfen']);
+    if (c.id === 'fernbedienung') R.push(['E', 'Fernseher an/aus (auf den TV zielen)']);
+    R.push(['E / G', 'Anderes aufheben (tauscht)']);
+    keyHint(c.name || 'Gegenstand', R);
+  }
   function doThrow() { if (RG.drive || !RG.active || RG.frozen || gThrowT >= 0 || swing >= 0 || !heldG()) return; gThrowT = 0; play(ATK); }
   function release(g) {
     const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
@@ -875,6 +895,32 @@ export function init(RG) {
     o1.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.value = 0.0001; o1.connect(lp); o2.connect(lp); lp.connect(g).connect(OUTB()); o1.start(); o2.start();
     const ns = ac.createBufferSource(); ns.buffer = noise(); ns.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 3; const sg = ac.createGain(); sg.gain.value = 0; ns.connect(bp).connect(sg).connect(OUTB()); ns.start();
     eng = { o1, o2, lp, g, ns, sg }; };
+  // 04.12.: Handbremse/Rutschen – Reifenquietschen + schwarze Reifenspuren
+  let sq = null;
+  function squeal(v) {
+    if (!sq) { if (!ok() || v < 0.05) return; const len = ac.sampleRate, b = ac.createBuffer(1, len, len), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const n = ac.createBufferSource(); n.buffer = b; n.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 7;
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 1100; const og = ac.createGain(); og.gain.value = 0.35; const bp2 = ac.createBiquadFilter(); bp2.type = 'bandpass'; bp2.frequency.value = 2200; bp2.Q.value = 3;
+      const lfo = ac.createOscillator(); lfo.frequency.value = 9; const lg = ac.createGain(); lg.gain.value = 70; lfo.connect(lg).connect(o.frequency);
+      const g = ac.createGain(); g.gain.value = 0; n.connect(bp).connect(g); o.connect(og).connect(bp2).connect(g); g.connect(OUTB()); n.start(); o.start(); lfo.start(); sq = { g, o }; }
+    const t = ac.currentTime; sq.g.gain.setTargetAtTime(ok() ? Math.min(1, v) * 0.16 : 0, t, v > 0.05 ? 0.04 : 0.12); sq.o.frequency.setTargetAtTime(950 + 450 * Math.min(1, v), t, 0.1);
+  }
+  const SKN = 1600, skP = new Float32Array(SKN * 12), skG = new T.BufferGeometry(); skG.setAttribute('position', new T.BufferAttribute(skP, 3));
+  { const idx = new Uint32Array(SKN * 6); for (let i = 0; i < SKN; i++) { const b = i * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); } skG.setIndex(new T.BufferAttribute(idx, 1)); }
+  const skM = new T.Mesh(skG, new T.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.62, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  skM.frustumCulled = false; skM.renderOrder = 1; skM.userData.noAO = true; scene.add(skM);
+  let skI = 0; const skLast = [null, null];
+  function skidTick(c, slip) {
+    squeal(slip);
+    if (slip < 0.15) { skLast[0] = skLast[1] = null; return; }
+    const f = fwdOf(c), r = rightOf(c); let ch = false;
+    for (let s = 0; s < 2; s++) { const p = new V3(c.x, 0, c.z).addScaledVector(f, -c.hz * 0.62).addScaledVector(r, (s ? 1 : -1) * (c.hx - 0.2)); p.y = c.y + 0.02;
+      const L = skLast[s]; if (!L || L.distanceTo(p) > 2) { skLast[s] = p; continue; } if (L.distanceTo(p) < 0.18) continue;
+      const dir = p.clone().sub(L).normalize(), sd = new V3(-dir.z, 0, dir.x).multiplyScalar(0.11), b = skI * 12;
+      [L.clone().add(sd), L.clone().sub(sd), p.clone().sub(sd), p.clone().add(sd)].forEach((v, j) => { skP[b + j * 3] = v.x; skP[b + j * 3 + 1] = v.y; skP[b + j * 3 + 2] = v.z; });
+      skI = (skI + 1) % SKN; skLast[s] = p; ch = true; }
+    if (ch) skG.attributes.position.needsUpdate = true;
+  }
   const engStop = () => { if (!eng) return; try { eng.o1.stop(); eng.o2.stop(); eng.ns.stop(); } catch (e) {} eng = null; };
 
   let drv = null, near = null, overT = 0, offYaw = 0, offPitch = 0, lastYaw = 0, lastPitch = 0;
@@ -890,12 +936,12 @@ export function init(RG) {
     else if (!RG.onTp) RG.onTp = Object.assign(() => { if (drv) leave(true); }, { __car: true });
     RG.drive = driveStep; engStart(); play('menu'); carLights(c);
     const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Handbremse';
-    toast('Fahren: ' + (RG.touch ? 'Stick = lenken, <b>Gas</b> / <b>Bremse</b> rechts, <b>Handbremse</b> zum Driften' : '<b>W/S</b> Gas/Bremse, <b>A/D</b> lenken, <b>Leertaste</b> Handbremse, <b>E</b> aussteigen') + (RG.pad ? ' · Controller: RT/LT, Stick, A = Handbremse' : ''), 6000);
+    if (!RG.touch) keyHint('Auto', [['W / S', 'Gas / Bremse'], ['A / D', 'Lenken'], ['Leertaste', 'Handbremse (driften)'], ['Maus', 'Umschauen'], ['E', 'Aussteigen']], 7000); else toast('Fahren: ' + (RG.touch ? 'Stick = lenken, <b>Gas</b> / <b>Bremse</b> rechts, <b>Handbremse</b> zum Driften' : '<b>W/S</b> Gas/Bremse, <b>A/D</b> lenken, <b>Leertaste</b> Handbremse, <b>E</b> aussteigen') + (RG.pad ? ' · Controller: RT/LT, Stick, A = Handbremse' : ''), 6000);
   }
   function leave(force) {
     const c = drv; if (!c) return;
     if (!force && Math.hypot(c.vel.x, c.vel.z) > 2.5) { toast('Erst langsamer werden …', 1200); return; }
-    drv = null; RG.drive = null; engStop(); dash.hidden = true; c.brake = false; carLights(c);
+    drv = null; RG.drive = null; engStop(); skidTick(c, 0); dash.hidden = true; c.brake = false; carLights(c);
     const bj = document.getElementById('bJump'); if (bj) bj.textContent = 'Springen';
     rebuildWinOct();
     if (force) return;
@@ -981,6 +1027,7 @@ export function init(RG) {
     f = fwdOf(c); r = rightOf(c);
     c.vel.copy(f).multiplyScalar(vF).addScaledVector(r, vR);
     c.x += c.vel.x * dt; c.z += c.vel.z * dt;
+    skidTick(c, !c.air && live ? Math.max(hb && Math.abs(vF) > 2 ? Math.min(1, Math.abs(vF) / 10) : 0, Math.min(1, Math.max(0, Math.abs(vR) - 1.5) / 4)) : 0);   // 04.12.
     verticalStep(c, dt, live); rollStep(c, dt, c.air ? 0 : vF * c.w * 0.35);
     worldCollide(c, true);
     for (const o of CARS) if (o !== c) carCar(c, o);
@@ -2031,7 +2078,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
-    toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
+    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Kickflip (in der Luft)'], ['R', '360 Shove-it (in der Luft)'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
   }
   function skOff(force) {
     if (!SK.on) return; SK.on = false; RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
@@ -2213,7 +2260,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.drive = bkStep; hand.visible = false; if (hand2) hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__bk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (BK.on) bkOff(true); prev(v); }, { __bk: true, __sk: prev.__sk, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
-    toast('Fahrrad: ' + (RG.touch ? 'Stick = lenken, <b>Treten</b>, <b>Bremsen</b>, <b>Bunny Hop</b>, <b>Wheelie</b> halten' : '<b>W</b> treten, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Bunny Hop, <b>Maustaste/Q</b> halten = Wheelie, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT treten, LT bremsen, A Bunny Hop, B Wheelie' : ''), 6500);
+    if (!RG.touch) keyHint('Fahrrad', [['W', 'Treten'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Bunny Hop'], ['Maustaste / Q', 'Wheelie (halten)'], ['E', 'Absteigen']], 7000); else toast('Fahrrad: ' + (RG.touch ? 'Stick = lenken, <b>Treten</b>, <b>Bremsen</b>, <b>Bunny Hop</b>, <b>Wheelie</b> halten' : '<b>W</b> treten, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Bunny Hop, <b>Maustaste/Q</b> halten = Wheelie, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT treten, LT bremsen, A Bunny Hop, B Wheelie' : ''), 6500);
   }
   function bkOff(force) {
     if (!BK.on) return; BK.on = false; RG.drive = null; BK.v = 0; BK.air = false; BK.pitch = 0;
@@ -3215,21 +3262,23 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     for (let t = 0; t < I.length; t += 3) { const r = fd(rep[I[t]]); let c = cm.get(r); if (!c) cm.set(r, c = { id: cm.size, b: new T.Box3() }); triC[t / 3] = c.id; for (let q = 0; q < 3; q++) c.b.expandByPoint(new V3().fromBufferAttribute(p, I[t + q])); }
     return { I, triC, comps: [...cm.values()] };
   }
+  let hdRimMat = null;
   function hdWheelSplit(c, hdCar) {
     const meshes = hdCar.ms.filter(o => o.userData.hdPart && !/Autoglas|Autolack|Scheinwerfer|Rücklicht/.test(o.material.name || '')), info = new Map(), tyres = [];
     for (const o of meshes) { const ci = hdComps(o.geometry); info.set(o, ci);
-      for (const cc of ci.comps) { const s = cc.b.getSize(new V3()), m = cc.b.getCenter(new V3()); if (s.y > 0.45 && s.y < 0.85 && Math.abs(s.y - s.z) < 0.08 && cc.b.min.y < 0.08 && Math.abs(m.x) > 0.45) tyres.push({ c: m, r: s.y / 2 }); } }
+      for (const cc of ci.comps) { const s = cc.b.getSize(new V3()), m = cc.b.getCenter(new V3()); if (s.y > 0.45 && s.y < 0.85 && Math.abs(s.y - s.z) < 0.08 && cc.b.min.y < 0.08 && Math.abs(m.x) > 0.45) { tyres.push({ c: m, r: s.y / 2 }); cc.tyre = true; } } }
     const H = {}; for (const t of tyres) { const k = (t.c.x > 0 ? 'r' : 'l') + (t.c.z > 0 ? 'b' : 'f'); const h = H[k] = H[k] || { c: new V3(), r: 0, n: 0, front: k[1] === 'f' }; h.c.add(t.c); h.r = Math.max(h.r, t.r); h.n++; }
     const W = Object.values(H).map(h => (h.c.divideScalar(h.n), h)); if (W.length !== 4) return;
     for (const o of meshes) { const ci = info.get(o), g = o.geometry, p = g.attributes.position, nr = g.attributes.normal;
       const wOf = ci.comps.map(cc => { const s = cc.b.getSize(new V3()), m = cc.b.getCenter(new V3()); for (let i = 0; i < 4; i++) { const h = W[i]; if (s.y <= 2 * h.r + 0.03 && s.z <= 2 * h.r + 0.03 && Math.hypot(m.y - h.c.y, m.z - h.c.z) < h.r && Math.abs(m.x - h.c.x) < 0.3) return i; } return -1; });
       if (wOf.every(v => v < 0)) continue;
-      const G = W.map(() => ({ p: [], n: [] })), rest = { p: [], n: [] };
-      for (let t = 0; t < ci.I.length; t += 3) { const wi = wOf[ci.triC[t / 3]], d = wi < 0 ? rest : G[wi], h = wi < 0 ? null : W[wi];
+      const G = W.map(() => ({ p: [], n: [] })), GT = W.map(() => ({ p: [], n: [] })), rest = { p: [], n: [] };
+      for (let t = 0; t < ci.I.length; t += 3) { const wi = wOf[ci.triC[t / 3]], d = wi < 0 ? rest : (ci.comps[ci.triC[t / 3]].tyre ? GT : G)[wi], h = wi < 0 ? null : W[wi];
         for (let q = 0; q < 3; q++) { const k = ci.I[t + q]; d.p.push(p.getX(k) - (h ? h.c.x : 0), p.getY(k) - (h ? h.c.y : 0), p.getZ(k) - (h ? h.c.z : 0)); if (nr) d.n.push(nr.getX(k), nr.getY(k), nr.getZ(k)); } }
       const mk = d => { const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(d.p, 3)); if (d.n.length) gg.setAttribute('normal', new T.Float32BufferAttribute(d.n, 3)); else gg.computeVertexNormals(); gg.computeBoundingSphere(); return gg; };
       o.geometry = mk(rest); const sn0 = snap.find(x => x.o === o); if (sn0) sn0.g = o.geometry;
-      G.forEach((d, i) => { if (!d.p.length) return; const w = new T.Mesh(mk(d), o.material); w.name = c.name + '_' + (300 + meshes.indexOf(o) * 4 + i); w.userData.hdPart = true; w.userData.wh = W[i]; w.castShadow = true; w.receiveShadow = true; w.matrixAutoUpdate = false; w.visible = o.visible;
+      const rim = /SUV/.test(c.name) ? (hdRimMat = hdRimMat || new T.MeshStandardMaterial({ color: 0x0d0e10, metalness: 0.6, roughness: 0.32, envMapIntensity: 1.2 })) : null;   // 04.12.: X1-Felgen schwarz
+      [...G.map((d, i) => [d, i]), ...GT.map((d, i) => [d, i])].map(([d, i]) => [d, i, rim && o.material.color && (o.material.color.r + o.material.color.g + o.material.color.b) / 3 > 0.2 ? rim : null]).forEach(([d, i, mt], gi) => { if (!d.p.length) return; const w = new T.Mesh(mk(d), mt || o.material); w.name = c.name + '_' + (300 + meshes.indexOf(o) * 8 + gi); w.userData.hdPart = true; w.userData.wh = W[i]; w.castShadow = true; w.receiveShadow = true; w.matrixAutoUpdate = false; w.visible = o.visible;
         scene.add(w); c.ms.push(w); c.rel.push(new T.Matrix4().makeTranslation(W[i].c.x, W[i].c.y, W[i].c.z)); things.push(w); hdCar.ms.push(w); snap.push({ o: w, g: w.geometry, m: w.material, mx: w.matrix.clone(), v: true, au: false, hd: true }); }); }
   }
   RG.hdCars = hdCars;
@@ -3466,11 +3515,17 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       m.position.copy(o).addScaledVector(d, 0.8); m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, -1), d); scene.add(m);
       rockets.push({ m, o: m.position.clone(), d, s: 0, hit: cast(m.position.clone(), d, 400) }); G.rec = 2; const w = G.h.getObjectByName('war'); if (w) w.visible = false; G.reload = 2.5;
       if (ok()) { burst(0.6, 0.4, 'lowpass', 400, 0.7); const f = burst(0.5, 0.15, 'bandpass', 700, 0.8); f.frequency.exponentialRampToValueAtTime(2000, ac.currentTime + 0.4); } } });
+    const fbMat0 = new T.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, depthWrite: false }), smMat0 = new T.MeshStandardMaterial({ color: 0x2f2b28, transparent: true, opacity: 0.7, depthWrite: false, roughness: 1 });
+    setTimeout(() => { try {   // 04.12.: Explosion vorab übersetzen (sonst Ruckler beim ersten Panzerfaust-Treffer)
+      const w = new T.Group(); w.add(new T.Mesh(new T.SphereGeometry(1, 8, 6), fbMat0), new T.Mesh(new T.SphereGeometry(1, 8, 6), smMat0));
+      const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(new Float32Array(3), 3)); w.add(new T.Points(pg, new T.PointsMaterial({ color: 0xffffff, size: 0.05, transparent: true, opacity: 1 })));
+      w.position.set(cam.position.x, cam.position.y - 300, cam.position.z); scene.add(w); cast(cam.position.clone(), new T.Vector3(0, -1, 0), 400);
+      const done = () => scene.remove(w), R = RG.renderer; if (R.compileAsync) R.compileAsync(scene, cam).then(done, done); else { R.compile(scene, cam); done(); } } catch (e) {} }, 9000);
     function boom(pt) {
       play('explosion', 1); sBoom(0.6); if (RG.shake) RG.shake(Math.max(0.35, 1 - pt.distanceTo(cam.getWorldPosition(new T.Vector3())) / 40));   // gleicher Knall wie beim Auto
       spray(pt, 0xffa53a, 140, 11, 0.1); spray(pt, 0x3a3633, 90, 6, 0.13); spray(pt, 0xffe08a, 70, 14, 0.06); spray(pt, 0xff5a1a, 60, 8, 0.11);
-      { const fb = new T.Mesh(new T.SphereGeometry(1, 20, 14), new T.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, depthWrite: false })); fb.position.copy(pt); scene.add(fb);
-        const sm = new T.Mesh(new T.SphereGeometry(1, 16, 12), new T.MeshStandardMaterial({ color: 0x2f2b28, transparent: true, opacity: 0.7, depthWrite: false, roughness: 1 })); sm.position.copy(pt); scene.add(sm);
+      { const fb = new T.Mesh(new T.SphereGeometry(1, 20, 14), fbMat0.clone()); fb.position.copy(pt); scene.add(fb);
+        const sm = new T.Mesh(new T.SphereGeometry(1, 16, 12), smMat0.clone()); sm.position.copy(pt); scene.add(sm);
         let t = 0; const grow = () => { t += 1 / 60; const k = Math.min(1, t / 0.35); fb.scale.setScalar(0.3 + 3.2 * k); fb.material.opacity = 0.9 * (1 - k); fb.material.color.setHSL(0.08 - 0.05 * k, 1, 0.6 - 0.25 * k);
           sm.scale.setScalar(0.5 + 4.5 * Math.min(1, t / 1.6)); sm.position.y = pt.y + t * 1.2; sm.material.opacity = 0.7 * Math.max(0, 1 - t / 1.8);
           if (t < 1.8) requestAnimationFrame(grow); else { scene.remove(fb); scene.remove(sm); } }; grow(); }
@@ -3619,6 +3674,9 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
     fireTick(dt, now);
     gTick(dt);
+    { const H = heldG(), key = (has ? 'bat' : '') + (H ? H.cfg.id : ''), veh = RG.drive ? 'car' : SK.on ? 'sk' : BK.on ? 'bk' : '';   // 04.12.: Tastenhilfe bei Wechsel
+      if (key !== hintKey) { if (key && !veh) itemHint(H || BATG); else if (!key && hintKey && !veh) keyHint('Zu Fuß', WALK_KEYS, 4000); hintKey = key; }
+      if (veh !== hintVeh) { if (!veh && hintVeh) keyHint('Zu Fuß', WALK_KEYS, 4000); hintVeh = veh; } }
     carTick(dt);
     liveTick(dt, now);
     extraTick(dt);
