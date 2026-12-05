@@ -3428,10 +3428,11 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const bClap = document.createElement('button'); bClap.id = 'rgClap'; bClap.hidden = true; bClap.innerHTML = '👏' + (RG.touch ? '' : '<kbd>C</kbd>'); bClap.title = 'Klatschen'; document.body.appendChild(bClap);
     const doClap = e => { if (e) { e.preventDefault(); e.stopPropagation(); } sClap(); };
     bClap.addEventListener('click', doClap); bClap.addEventListener('touchstart', doClap, { passive: false }); bClap.addEventListener('mousedown', e => e.stopPropagation());
+    const CLAP_ON = false;   // 05.12.: Klatschen vorerst aus (erst wenn alles fertig ist) – true schaltet Knopf + Taste C wieder ein
     const STUDIO = /^(EG-L|EG-R|OG-R[234])/;   // Klatschen nur in den Studioräumen
     let clapKey = null, clapUntil = 0, inStudio = false, wasOther = false, clapPend = false;
-    addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && RG.active && !RG.drive && !open && inStudio) sClap(); });
-    setInterval(() => {
+    addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && RG.active && !RG.drive && !open && inStudio && CLAP_ON) sClap(); });
+    if (CLAP_ON) setInterval(() => {
       const p = cam.position, x = p.x, y = -p.z, fl = p.y > 3.9 ? 'OG' : 'EG', inB = x > BLD.x0 && x < BLD.x1 && p.z > BLD.z0 && p.z < BLD.z1;
       const r = inB ? RG.DATA.rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) : null, key = !inB ? 'out' : r ? r.id : 'room';
       inStudio = STUDIO.test(key);
