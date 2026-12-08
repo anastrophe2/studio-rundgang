@@ -2721,7 +2721,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     const r = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(x, y + 0.8, z), new T.Vector3(0, -1, 0))); return r && r.distance < 40 ? y + 0.8 - r.distance : (y < 0.5 ? 0 : y - 0.5); };
   function gobReset() { GOB.angry = false; GOB.atkT = 1.5; GOB.swing = -1; if (typeof gClub !== 'undefined') gClub.visible = false; GOB.walkT = 18; GOB.stuck = 0; GOB.free = false; GOB.escape = null; GOB.escJ = false; GOB.vy = 0; GOB.pos.copy(GOB.home); GOB.tgt.copy(GOB.home); GOB.hp = 100; GOB.dead = false; GOB.flee = 0; GOB.fallK = 0; GOB.kb.set(0, 0, 0); gob.rotation.set(0, 0, 0); gob.position.copy(GOB.pos); }
   gobReset();
-  const LINES = ['Hast du Free Beats?', 'Ich liebe Suno.', 'Ich bin ein echter Artist, ich benutze Suno.', 'Ich zahle doch kein Geld für Musik.', 'Suno ist halt wie Samplen.', 'Prompten ist auch Kunst.', 'Musik machen kann doch jeder.', 'Hast du Lust auf eine Nachtsession?'];   // 03.12.: „Ne, das war’s erstmal.“ raus
+  const LINES = ['Hast du Free Beats?', 'Ich zahle doch kein Geld für Musik.', 'Prompten ist auch Kunst.', 'Musik machen kann doch jeder.', 'Spiel mal Wonderwall.', 'Hast du Autotune?', 'Ich hab nen Song geschrieben, der kommt auf jeden Fall ins Radio.', 'Masterst du meinen Song? Kann dir direkt das MP3 schicken.'];   // 08.12.: Repertoire neu
   const bubble = document.createElement('div'); bubble.id = 'rgBubble'; bubble.hidden = true; document.body.appendChild(bubble);
   const bGob = document.createElement('button'); bGob.id = 'rgGob'; bGob.hidden = true; document.body.appendChild(bGob);
   { const s = document.createElement('style'); s.textContent = '#rgBubble{position:fixed;z-index:15;transform:translate(-50%,-100%);max-width:240px;padding:8px 12px;border-radius:14px;background:#fff;color:#1c1b19;font:700 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none;text-align:center}#rgBubble:after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#fff}' +
@@ -2733,7 +2733,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     if (!gobNear) return; let txt;
     if (GOB.dead) { txt = 'Aua.'; gobVoice(2, 260); }
     else { let i; do { i = Math.random() * LINES.length | 0; } while (i === GOB.lastLine && LINES.length > 1); GOB.lastLine = i; txt = LINES[i]; gobVoice(Math.min(12, 3 + txt.length / 6 | 0), 620); GOB.wait = 2.5; }
-    bubble.textContent = txt; GOB.talkT = 3.2; play('menu');
+    bubble.textContent = txt; GOB.talkT = Math.max(3.2, txt.length * 0.065); play('menu');
   }
   bGob.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); });
   bGob.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gobTalk(); }, { passive: false });
