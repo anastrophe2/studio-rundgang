@@ -1617,7 +1617,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     m.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#define RG_WALLZ\n#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
   if (abs(n.y) < 0.5) {
@@ -1639,6 +1639,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   float fh = h < 3.95 ? h : h - 4.08; bool skirt = abs(n.y) < 0.5 && fh > -0.02 && fh < 0.075 && z == 0;
   if (h > 3.0 && bx > -0.9 && bx < 3.98 && ((bx > 0.3 && bx < 2.8 && by > -2.15 && by < 2.12) || by < -3.49)) skirt = false;   // Luftraum/Treppenauge: keine Sockelleiste
+  if (h > 3.0 && bx > -0.9 && bx < 3.98 && by > -4.6 && ((by < 0.62 && ((bx > 0.3 && bx < 2.8) || by < -3.49 || abs(n.z) < 0.5)) || (by < 2.15 && bx > 0.25 && bx < 2.85))) fh = h;   // 08.12.: Treppenhaus über dem Luftraum = eine Wand von unten bis oben (kein zweiter Schmutzstreifen auf OG-Höhe)
   if (z == 1) { vec2 p = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
     float nn = rgN(p * 3.0) * 0.5 + rgN(p * 11.0) * 0.3 + rgN(p * 37.0) * 0.2;
     vec3 c = vec3(0.235) * (0.86 + 0.24 * nn);
@@ -1678,6 +1679,49 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     m.customProgramCacheKey = () => 'wood' + (prev ? 'p' : ''); m.needsUpdate = true;
   }
   each(/^Holz dunkelbraun/, woodify);
+  // 08.12.: Trägerbalken, Stützen, Kopfbänder, Streben (Stütze Holz) + Sparren mit Holzmaserung entlang der Balkenachse (Jahresringe, Fasern, Äste); Stütze Holz sandfarbener, dunkler, weniger rot
+  function beamWood(m, col) {
+    if (col) m.color = new T.Color().setRGB(col[0], col[1], col[2]); m.roughness = 0.78;
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aWAx; attribute vec3 aWCt; varying vec3 vBmP; varying vec3 vBmA; varying vec3 vBmC;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBmP = (modelMatrix * vec4(transformed, 1.0)).xyz; vBmA = aWAx; vBmC = aWCt;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBmP; varying vec3 vBmA; varying vec3 vBmC;' + GL_NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 A = normalize(vBmA + vec3(1e-5)); vec3 rel = vBmP - vBmC; float al = dot(rel, A); vec3 pp = rel - A * al;
+  vec3 B1 = normalize(cross(A, abs(A.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))); vec3 B2 = cross(A, B1);
+  vec2 pc = vec2(dot(pp, B1), dot(pp, B2)); float hs = rgH(vBmC.xz * 3.1 + vBmC.y);
+  vec2 pith = vec2(0.30 + 0.25 * hs, -0.15 + 0.3 * fract(hs * 7.3));   // Kern außerhalb des Balkens -> Fladern/Streifen
+  float rr = length(pc - pith) + rgN(vec2(al * 0.7, hs * 50.0)) * 0.035 + rgN(vec2(al * 2.3, pc.x * 9.0)) * 0.008;
+  float ring = fract(rr * 48.0);
+  float late = smoothstep(0.62, 0.80, ring) * (1.0 - smoothstep(0.88, 1.0, ring));   // dunkles Spätholz
+  float fib = rgN(vec2(al * 3.0, rr * 300.0)) * 0.6 + rgN(vec2(al * 0.9, rr * 90.0)) * 0.4;   // Fasern längs
+  float knot = smoothstep(0.91, 0.985, rgN(vec2(al * 1.7, hs * 13.0 + (pc.x + pc.y) * 5.0)));
+  diffuseColor.rgb *= (0.94 - 0.24 * late + 0.12 * (fib - 0.5)) * (1.0 - 0.45 * knot);
+  diffuseColor.rgb *= vec3(1.0, 0.985, 0.96) + vec3(-0.02, 0.0, 0.03) * late; }`); };
+    m.customProgramCacheKey = () => 'beam' + (prev ? 'p' : ''); m.needsUpdate = true;
+  }
+  { const used = new Map(), list = [];
+    scene.traverse(o => { if (!o.isMesh || !o.geometry || !o.material) return; const ms = [].concat(o.material); if (!ms.some(m => m && /^(Stütze Holz|Sparren Holz)/.test(m.name || ''))) return; list.push(o); used.set(o.geometry, (used.get(o.geometry) || 0) + 1); });
+    const v = new T.Vector3();
+    for (const o of list) {   // Achse je zusammenhängendem Teil (die Seite fasst Flächen gleichen Materials zu einem Mesh zusammen)
+      if (used.get(o.geometry) > 1) o.geometry = o.geometry.clone();
+      if (o.geometry.index) o.geometry = o.geometry.toNonIndexed();
+      o.updateMatrixWorld(true); const pa = o.geometry.attributes.position, n = pa.count, P = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+      const par = new Int32Array(n).map((_, i) => i), fd = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, un = (a, b) => { a = fd(a); b = fd(b); if (a !== b) par[a] = b; };
+      const key = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(P[i * 3] * 500) + ',' + Math.round(P[i * 3 + 1] * 500) + ',' + Math.round(P[i * 3 + 2] * 500); const e = key.get(k); if (e === undefined) key.set(k, i); else un(i, e); }
+      for (let t = 0; t + 2 < n; t += 3) { un(t, t + 1); un(t, t + 2); }
+      const grp = new Map(); for (let i = 0; i < n; i++) { const r = fd(i); if (!grp.has(r)) grp.set(r, []); grp.get(r).push(i); }
+      const A = new Float32Array(n * 3), C = new Float32Array(n * 3);
+      for (const idx of grp.values()) {
+        let cx = 0, cy = 0, cz = 0; for (const i of idx) { cx += P[i * 3]; cy += P[i * 3 + 1]; cz += P[i * 3 + 2]; } cx /= idx.length; cy /= idx.length; cz /= idx.length;
+        let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0; for (const i of idx) { const dx = P[i * 3] - cx, dy = P[i * 3 + 1] - cy, dz = P[i * 3 + 2] - cz; xx += dx * dx; xy += dx * dy; xz += dx * dz; yy += dy * dy; yz += dy * dz; zz += dz * dz; }
+        let ax = new T.Vector3(0.577, 0.578, 0.576); for (let k = 0; k < 30; k++) { const nx = xx * ax.x + xy * ax.y + xz * ax.z, ny = xy * ax.x + yy * ax.y + yz * ax.z, nz = xz * ax.x + yz * ax.y + zz * ax.z; ax.set(nx, ny, nz); if (ax.lengthSq() < 1e-14) { ax.set(0, 1, 0); break; } ax.normalize(); }   // Hauptachse (Potenzmethode)
+        for (const i of idx) { A[i * 3] = ax.x; A[i * 3 + 1] = ax.y; A[i * 3 + 2] = ax.z; C[i * 3] = cx; C[i * 3 + 1] = cy; C[i * 3 + 2] = cz; } }
+      o.geometry.setAttribute('aWAx', new T.BufferAttribute(A, 3)); o.geometry.setAttribute('aWCt', new T.BufferAttribute(C, 3)); }
+    each(/^Stütze Holz/, m => beamWood(m, [0.16, 0.108, 0.062]));
+    each(/^Sparren Holz/, m => beamWood(m, null)); }
   // Spiegel ohne echte Spiegelung: wenigstens verchromt glänzend (Umgebungslicht)
   each(/^Spiegel/, m => { m.metalness = 0.55; m.roughness = 0.08; m.color = new T.Color(0x9fc3dd); m.emissive = new T.Color(0x34506a); m.emissiveIntensity = 0.55; m.envMapIntensity = 1.6; m.needsUpdate = true; });   // bläulich + leichtes Eigenleuchten: auch ohne echte Spiegelung als Spiegel erkennbar (vorher fast schwarz)
   // Sofas: glänzendes Leder
@@ -1924,8 +1968,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (RG.active && !RG.drive && !RG.frozen) for (const t of TABLES) if (Math.hypot(p.x - t.cx, p.z - t.cz) < 2.2 && Math.abs(p.y - RG.R - t.fl) < 1 && t.cans.some(c => c.state !== 'stand') && aimSphere(t.cx, t.top + 0.15, t.cz, 0.75)) canNear = t;
     bCans.hidden = !canNear || !bPick.hidden; if (canNear) bCans.innerHTML = 'Dosen aufbauen' + (RG.touch ? '' : '<kbd>T</kbd>');
   }
-  // Zweite Baseballkeule: hinter dem Haus, mittig, ca. 2 m vom Gebäude
-  addGuitar({ id: 'keule2', name: 'Baseballkeule', make: batWorld, gt: 0.034, drop: 0.12, x: RG.RG_MAP ? 13.95 : -0.4, y: RG.RG_MAP ? 5.15 : 8.1, z: 0, yaw: 1.3, float: !!RG.RG_MAP, swing: { pw: 1, reach: REACH }, hold: h => { h.position.set(0, 0.42, 0); }, snd: v => sClack(v) });
+  // 08.12.: zweite Baseballkeule (östlich neben dem Gebäude) entfernt
   RG.extraReset = () => { if (SK.on) skOff(true); skHome(); if (RG.bike) { if (RG.bike.BK.on) RG.bike.off(true); RG.bike.home(); } if (RG.goblin) RG.goblin.reset(); hp = 100; hpDraw(); apex = null; ammo = BOLT_MAX; for (const b of bolts) scene.remove(b.m); bolts.length = 0; TABLES.forEach(standCans); };
   RG.xbow = { shoot, get ammo() { return ammo; }, bolts, CANS, TABLES };
   const WET = { value: 0 }, TIME = { value: 0 }; RG.WET = WET;
@@ -2047,7 +2090,35 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const SK = { on: false, pos: new T.Vector3(), th: 0, v: 0, vy: 0, air: false, grind: null, flip: -1, shov: -1, done: [], apex: 0, slope: 0, prevJ: false, prevF: false, prevS: false, cam: new T.Vector3(), bail: 0 };
   const skHome = () => { SK.pos.copy(SKH); SK.th = 0.6; SK.v = 0; SK.vy = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; placeBoard(0); };
   const skFwd = th => new T.Vector3(-Math.sin(th), 0, -Math.cos(th));
-  function skGround(x, z, y) { let g = groundAt(x, z, y); const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
+  // 08.12.: Halfpipe vor dem Gebäude (südlich hinter den Findlingen, Achse Ost–West) – nur sichtbar und befahrbar, solange man auf dem Skateboard steht
+  const HP = (() => {
+    const F = 1.5, R = 2.4, H = 2.2, D = 1.2, L = 10, WT = Math.sqrt(R * R - (R - H) * (R - H)), A = F + WT + D;   // flacher Boden 3 m, Radius 2,4, Höhe 2,2, Plattform 1,2, Länge 10 m
+    const C = RG.b2tN(1.5, -19.1, 0), U = RG.b2tN(1.5, -18.1, 0).sub(C).setY(0).normalize(), W = RG.b2tN(2.5, -19.1, 0).sub(C).setY(0).normalize();
+    const prof = a => a <= F ? 0 : a <= F + WT ? R - Math.sqrt(Math.max(0, R * R - (a - F) * (a - F))) : H;
+    const sh = new T.Shape(); sh.moveTo(-A, 0); sh.lineTo(-A, H); sh.lineTo(-F - WT, H);
+    const N = 22; for (let i = N; i >= 0; i--) { const a = F + WT * i / N; sh.lineTo(-a, prof(a)); }
+    for (let i = 0; i <= N; i++) { const a = F + WT * i / N; sh.lineTo(a, prof(a)); }
+    sh.lineTo(A, H); sh.lineTo(A, 0); sh.lineTo(-A, 0);
+    const geo = new T.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false, curveSegments: 1 }); geo.translate(0, 0, -L / 2); geo.computeVertexNormals();
+    const g = new T.Group(), M = new T.Matrix4().makeBasis(U, new T.Vector3(0, 1, 0), W); g.quaternion.setFromRotationMatrix(M); g.visible = false;
+    const wood = new T.MeshStandardMaterial({ color: 0xb79a72, roughness: 0.72, metalness: 0 });
+    wood.onBeforeCompile = shd => { shd.vertexShader = shd.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHpP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHpP = position;');
+      shd.fragmentShader = shd.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHpP;' + GL_NOISE).replace('#include <map_fragment>', `#include <map_fragment>
+{ float s = vHpP.z / 1.22; float seam = smoothstep(0.0, 0.01, min(fract(s), 1.0 - fract(s)));   // Plattenstöße alle 1,22 m
+  float gr = rgN(vec2(vHpP.z * 1.5, (vHpP.x + vHpP.y) * 30.0)) * 0.6 + rgN(vHpP.xz * 6.0) * 0.4;
+  diffuseColor.rgb *= (0.88 + 0.16 * gr) * mix(0.55, 1.0, seam); }`); };
+    const body = new T.Mesh(geo, wood); body.castShadow = body.receiveShadow = true; g.add(body);
+    const steel = new T.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.25, metalness: 0.9 });
+    for (const sgn of [-1, 1]) { const cp = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, L, 12), steel); cp.rotation.x = Math.PI / 2; cp.position.set(sgn * (F + WT), H, 0); g.add(cp); }   // Coping
+    const base = new T.Vector3(); let y0 = null;
+    const place = () => { y0 = groundAt(C.x, C.z, 1.0); g.position.set(C.x, y0, C.z); };
+    scene.add(g);
+    const loc = (x, z) => { base.set(x - C.x, 0, z - C.z); return { u: base.dot(U), w: base.dot(W) }; };
+    const at = (x, z) => { if (!g.visible) return null; if (y0 === null) place(); const q = loc(x, z); if (Math.abs(q.w) > L / 2 || Math.abs(q.u) > A) return null; return y0 + prof(Math.abs(q.u)); };
+    return { g, U, W, F, WT, H, L, A, prof, loc, at, show(v) { if (v && y0 === null) place(); g.visible = v; }, get y0() { return y0; } };
+  })();
+  RG.halfpipe = HP;
+  function skGround(x, z, y) { let g = groundAt(x, z, y); { const hh = HP.at(x, z); if (hh !== null && hh <= y + 0.55) g = Math.max(g, hh); } const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
   function placeBoard(pitch) {
     skB.position.copy(SK.pos); skB.rotation.set(0, SK.th, 0); skB.rotateX(-pitch);
     skDeck.rotation.set(0, SK.shov >= 0 ? SK.shov * Math.PI * 2 : 0, SK.flip >= 0 ? SK.flip * Math.PI * 2 : 0); skDeck.position.y = (SK.flip >= 0 ? Math.sin(SK.flip * Math.PI) * 0.12 : 0);
@@ -2082,14 +2153,14 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const sLand = v => { if (!ok()) return; burst(0.14, 0.45 * v, 'lowpass', 400, 1); burst(0.05, 0.25 * v, 'bandpass', 1800, 1.2); };
   function skMount() {
     if (SK.on || !RG.active || RG.drive) return;
-    buildWorldOct(); SK.on = true; SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95);
+    buildWorldOct(); SK.on = true; SK.hp = null; HP.show(true); SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95);
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
     if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Kickflip (in der Luft)'], ['R', '360 Shove-it (in der Luft)'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
   }
   function skOff(force) {
-    if (!SK.on) return; SK.on = false; RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
+    if (!SK.on) return; SK.on = false; SK.hp = null; HP.show(false); RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
     SK.pos.y = skGround(SK.pos.x, SK.pos.z, SK.pos.y + 0.5); placeBoard(0); skSound(false); document.documentElement.classList.remove('rgSkate');
     if (force) return;
     const r = new T.Vector3(Math.cos(SK.th), 0, -Math.sin(SK.th)), test = RG.player.clone(); let spot = null;
@@ -2135,15 +2206,26 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
         if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8; SK.apex = SK.pos.y; SK.done = []; sPop(); }
+        if (!SK.air && HP.g.visible && SK.v > 0.6) {   // Halfpipe: oben an der Rundung senkrecht in die Luft, Landung mit 180°-Drehung
+          const q = HP.loc(SK.pos.x, SK.pos.z), au = Math.abs(q.u);
+          if (Math.abs(q.w) < HP.L / 2 && au > HP.F + HP.WT * 0.9 && au < HP.F + HP.WT) {
+            const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = f.x * Uo.x + f.z * Uo.z;
+            if (out > 0.25) { const along = f.x * HP.W.x + f.z * HP.W.z, fr = f.clone().addScaledVector(Uo, -2 * out);
+              SK.hp = { vx: HP.W.x * along * SK.v, vz: HP.W.z * along * SK.v, sp: SK.v, th0: SK.th, th1: Math.atan2(-fr.x, -fr.z), t: 0, T: 2 * SK.v * out * 1.15 / 12 };
+              SK.air = true; SK.vy = SK.v * out * 1.15; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; } }
+        }
       } else { SK.th -= str * 1.2 * dt; f = skFwd(SK.th); }
-      const np = SK.pos.clone().addScaledVector(f, SK.v * dt);
+      if (SK.hp && SK.air) { const H_ = SK.hp; H_.t += dt; let d = H_.th1 - H_.th0; d = Math.atan2(Math.sin(d), Math.cos(d)); SK.th = H_.th0 + d * Math.min(1, H_.t / Math.max(0.2, H_.T)); f = skFwd(SK.th); }
+      const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
+      { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
       skCap.start.set(np.x, np.y + 0.45, np.z); skCap.end.set(np.x, np.y + 1.05, np.z); skCap.radius = 0.25;
       for (const oc of [RG.octW, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(skCap); if (r && Math.abs(r.normal.y) < 0.6) { np.addScaledVector(r.normal, r.depth); skCap.translate(r.normal.clone().multiplyScalar(r.depth)); const into = -f.dot(r.normal); if (into > 0.3) { if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= into > 0.8 ? -0.2 : 0.5; } } }
       SK.pos.x = np.x; SK.pos.z = np.z;
       const g = skGround(SK.pos.x, SK.pos.z, SK.pos.y);
       if (!SK.air) {
-        if (g < SK.pos.y - 0.3) { SK.air = true; SK.vy = Math.max(0, SK.v * SK.slope); SK.apex = SK.pos.y; SK.done = []; }   // Kante/Rampe: abheben
+        if (HP.at(SK.pos.x, SK.pos.z) !== null) SK.pos.y = g;   // in der Halfpipe am Boden kleben (Rundung)
+        else if (g < SK.pos.y - 0.3) { SK.air = true; SK.vy = Math.max(0, SK.v * SK.slope); SK.apex = SK.pos.y; SK.done = []; }   // Kante/Rampe: abheben
         else SK.pos.y += (g - SK.pos.y) * Math.min(1, 25 * dt);
       }
       if (SK.air) {
@@ -2158,15 +2240,16 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             SK.th = Math.atan2(-u.x * Math.sign(al), -u.z * Math.sign(al)); SK.v = Math.max(2.8, Math.abs(SK.v) * Math.abs(al)); SK.air = false; SK.vy = 0; sLand(0.5); break;
           }
         }
-        if (!SK.grind && SK.pos.y <= g) {   // Landung
+        if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; SK.th = H_.th1; f = skFwd(SK.th); SK.v = H_.sp * 0.96; if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) SK.done.push('Air 180'); }
           const bad = (SK.flip >= 0 && SK.flip < 0.82) || (SK.shov >= 0 && SK.shov < 0.82);
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
             const name = t.includes('Kickflip') && t.includes('360 Shove-it') ? 'Tre Flip' : t.length ? t.join(' + ') : (drop > 0.5 ? 'Ollie' : '');
             if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); if (drop > 0.8 && RG.shake) RG.shake(Math.min(0.5, drop * 0.12)); }
           SK.flip = SK.shov = -1;
-          if (drop > 2.0) hurt(20);
+          if (drop > 2.0 && !SK._hpL) hurt(20); SK._hpL = false;
         }
       }
       if (SK.flip >= 0 && SK.air) { SK.flip += dt / 0.42; if (SK.flip >= 1) { SK.flip = -1; SK.done.push('Kickflip'); } }
@@ -2745,6 +2828,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
   gHit.userData.flesh = true;
   gHit.userData.onHit = (h, d, pw) => {
     if (GOB.dead) { if (ok()) sFlesh(0.6); return; }
+    if (RG.gunShot && h.point) { const lp = gHit.worldToLocal(h.point.clone()); if (lp.y > 0.2) {   // 08.12.: Kopftreffer mit Schusswaffe = sofort tot (oberes Drittel der Trefferzone)
+      GOB.hp = 0; GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(3.5); spray(h.point, 0x6f9a3a, 26, 3.2, 0.035); if (ok()) sFlesh(1.4); if (RG.shake) RG.shake(0.12);
+      GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; if (typeof showTrick === 'function') showTrick('Headshot!'); else toast('Headshot!', 1600); return; } }
     GOB.hp -= 6 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);   // wie der X1: ~17 Keulenschläge
     spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { sFlesh(Math.min(1.4, 0.8 + pw * 0.2)); }
     if (RG.shake) RG.shake(0.08);
@@ -2913,11 +2999,11 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), foil); pane.position.z = 0.002; g.add(pane);
       for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, 0.02); g.add(f); }
       scene.add(g); }
-    // Dennis: 80 × 80-Fenster in seiner eigenen Raumschale (Ostwand, 20 cm von der Südwand, Mitte 2,0 m über Studioboden); dahinter die Wand der Aufnahme Alex
-    { const g = new T.Group(), cx = 7.974, cy = -3.721, cz = 0.135 + 2.0; g.position.copy(RG.b2t(cx, cy, cz)); g.rotation.y = -Math.PI / 2;
+    // Dennis: Fenster in seiner eigenen Raumschale (Ostwand); dahinter die Wand der Aufnahme Alex
+    { const g = new T.Group(), S = RG.RG_MAP ? 1.2 : 0.8; if (RG.RG_MAP) g.position.copy(RG.b2tN(7.915, -3.621, 2.825)); else g.position.copy(RG.b2t(7.974, -3.721, 2.135)); g.rotation.y = -Math.PI / 2;   // 08.12. (v10v): 1,20 × 1,20, 10 cm unter der Decke, 10 cm von der Südwand
       const glass = new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
-      const pane = new T.Mesh(new T.PlaneGeometry(0.8, 0.8), glass); g.add(pane);
-      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[0.88, 0.04, 0, 0.42], [0.88, 0.04, 0, -0.42], [0.04, 0.8, -0.42, 0], [0.04, 0.8, 0.42, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.03), frame); f.position.set(x, y, sd * 0.088); g.add(f); }
+      const pane = new T.Mesh(new T.PlaneGeometry(S, S), glass); g.add(pane); const hS = S / 2 + 0.02;
+      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[S + 0.08, 0.04, 0, hS], [S + 0.08, 0.04, 0, -hS], [0.04, S, -hS, 0], [0.04, S, hS, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.03), frame); f.position.set(x, y, sd * 0.087); g.add(f); }
       scene.add(g); } }
   // Spint: Rost-Flecken
   each(/^Spint Metall/, m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -3337,7 +3423,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); Object.assign(sh.uniforms, LM.U);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLmUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmUv = uv;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLM; uniform float uLm; uniform float uLmDay; uniform float uLmAO; uniform vec3 uLmTint; varying vec2 vLmUv;')
-          .replace('#include <emissivemap_fragment>', 'vec3 lmS = texture2D(tLM, vLmUv).rgb * 2.0; float lmW = (lmS.g - 1.0) * uLmDay;\n diffuseColor.rgb *= mix(vec3(1.0), mix(1.0, lmS.r, uLmAO) * max(0.2, 1.0 + lmW) * mix(vec3(1.0), uLmTint, clamp(lmW * 1.5, 0.0, 1.0)), uLm);\n#include <emissivemap_fragment>'); };
+          .replace('#include <emissivemap_fragment>', 'vec3 lmS = texture2D(tLM, vLmUv).rgb * 2.0; float lmW = (lmS.g - 1.0) * uLmDay;\n#ifdef RG_WALLZ\n if (vTriP.x > -1.2 && vTriP.x < 4.25 && -vTriP.z > -4.6 && (-vTriP.z < 0.65 || (-vTriP.z < 2.15 && vTriP.x > 0.25 && vTriP.x < 2.85))) lmW = 0.0;\n#endif\n diffuseColor.rgb *= mix(vec3(1.0), mix(1.0, lmS.r, uLmAO) * max(0.2, 1.0 + lmW) * mix(vec3(1.0), uLmTint, clamp(lmW * 1.5, 0.0, 1.0)), uLm);\n#include <emissivemap_fragment>'); };
       m.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|lm1'; }; m.needsUpdate = true; }
     console.log('Lightmap:', lmMeshes.length, 'Teile,', mats.size, 'Materialien');
   }
@@ -3515,7 +3601,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const hitscan = (pw, spread = 0) => { const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
       if (spread) d.add(new T.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread)).normalize();
       const h = cast(o, d, 300); if (!h) return; const pt = o.clone().addScaledVector(d, h.dist);
-      if (h.mesh) impact(h.mesh, d, pw); else { spray(pt, 0xd8cfc0, 6, 1.6, 0.02); if (ok()) burst(0.05, 0.06, 'highpass', 2500, 1); } };
+      if (h.mesh) { RG.gunShot = true; try { impact(h.mesh, d, pw); } finally { RG.gunShot = false; } } else { spray(pt, 0xd8cfc0, 6, 1.6, 0.02); if (ok()) burst(0.05, 0.06, 'highpass', 2500, 1); } };
     const PISTOL = gunDef('pistole', 'Pistole', makePistol, -3.6, 3.2, { sc: 2.2, hs: 1.6, hp: [0.24, -0.27, -0.5], fire: G => { hitscan(1.0); sBang(1, 1100); G.rec = 1; muzzle(G, -0.12); } });
     const UZI = gunDef('uzi', 'Uzi', makeUzi, -4.6, 3.2, { sc: 1.8, hs: 1.4, hp: [0.24, -0.28, -0.5], auto: 0.075, fire: G => { hitscan(0.45, 0.04); sBang(0.55, 1500); G.rec = 0.6; muzzle(G, -0.25); } });
     const rockets = [];
