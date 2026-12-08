@@ -2830,7 +2830,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     if (GOB.dead) { if (ok()) sFlesh(0.6); return; }
     if (RG.gunShot && h.point) { const lp = gHit.worldToLocal(h.point.clone()); if (lp.y > 0.2) {   // 08.12.: Kopftreffer mit Schusswaffe = sofort tot (oberes Drittel der Trefferzone)
       GOB.hp = 0; GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(3.5); spray(h.point, 0x6f9a3a, 26, 3.2, 0.035); if (ok()) sFlesh(1.4); if (RG.shake) RG.shake(0.12);
-      GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; if (typeof showTrick === 'function') showTrick('Headshot!'); else toast('Headshot!', 1600); return; } }
+      GOB.dead = true; GOB.fallK = 0; GOB.fallDir = Math.atan2(d.x, d.z); gobVoice(4, 380); bubble.textContent = 'Aaarg!'; GOB.talkT = 1.5; return; } }
     GOB.hp -= 6 * Math.max(0.5, pw); GOB.hurtT = 0.3; GOB.kb.set(d.x, 0, d.z).normalize().multiplyScalar(2.5 + pw);   // wie der X1: ~17 Keulenschläge
     spray(h.point || GOB.pos.clone().setY(GOB.pos.y + 0.6), 0x6f9a3a, 14, 2.5, 0.03); if (ok()) { sFlesh(Math.min(1.4, 0.8 + pw * 0.2)); }
     if (RG.shake) RG.shake(0.08);
@@ -3423,7 +3423,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); Object.assign(sh.uniforms, LM.U);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLmUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmUv = uv;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLM; uniform float uLm; uniform float uLmDay; uniform float uLmAO; uniform vec3 uLmTint; varying vec2 vLmUv;')
-          .replace('#include <emissivemap_fragment>', 'vec3 lmS = texture2D(tLM, vLmUv).rgb * 2.0; float lmW = (lmS.g - 1.0) * uLmDay;\n#ifdef RG_WALLZ\n if (vTriP.x > -1.2 && vTriP.x < 4.25 && -vTriP.z > -4.6 && (-vTriP.z < 0.65 || (-vTriP.z < 2.15 && vTriP.x > 0.25 && vTriP.x < 2.85))) lmW = 0.0;\n#endif\n diffuseColor.rgb *= mix(vec3(1.0), mix(1.0, lmS.r, uLmAO) * max(0.2, 1.0 + lmW) * mix(vec3(1.0), uLmTint, clamp(lmW * 1.5, 0.0, 1.0)), uLm);\n#include <emissivemap_fragment>'); };
+          .replace('#include <emissivemap_fragment>', 'vec3 lmS = texture2D(tLM, vLmUv).rgb * 2.0; float lmW = (lmS.g - 1.0) * uLmDay;\n#ifdef RG_WALLZ\n if (vTriP.x > -1.2 && vTriP.x < 4.25 && -vTriP.z > -4.6 && (-vTriP.z < 0.65 || (-vTriP.z < 2.15 && vTriP.x > 0.25 && vTriP.x < 2.85))) { lmW = 0.0; lmS.r = 1.0; }   // 09.12.: Treppenhauswände ganz neutral (Bake hatte Stufen an EG-Decke/OG-Boden)\n#endif\n diffuseColor.rgb *= mix(vec3(1.0), mix(1.0, lmS.r, uLmAO) * max(0.2, 1.0 + lmW) * mix(vec3(1.0), uLmTint, clamp(lmW * 1.5, 0.0, 1.0)), uLm);\n#include <emissivemap_fragment>'); };
       m.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|lm1'; }; m.needsUpdate = true; }
     console.log('Lightmap:', lmMeshes.length, 'Teile,', mats.size, 'Materialien');
   }
