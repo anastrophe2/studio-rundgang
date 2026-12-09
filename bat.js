@@ -2672,7 +2672,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
   // (3) Sonne im Gebäude nur mit HD (dort mit Schatten, kommt also nur durch Fenster). Außen bleibt alles wie bisher.
   const LBX = (() => {
     const N = 64, A = Array.from({ length: N * 2 }, () => new T.Vector4(0, 0, 0, 0));
-    const U = { rgLB: { value: A }, rgAmbIn: { value: 0.35 }, rgSunIn: { value: HD ? 1 : 0 } };   // 09.12. 12:20: innen 35 % Grundlicht (Ersatz für Licht, das von Wand zu Wand springt), Lampen bleiben Hauptlicht
+    const U = { rgLB: { value: A }, rgAmbIn: { value: 0.5 }, rgSunIn: { value: HD ? 1 : 0 } };   // 09.12. 20:55: innen 50 % Grundlicht (vorher 35 %, zu dunkel); 12:20: innen 35 % Grundlicht (Ersatz für Licht, das von Wand zu Wand springt), Lampen bleiben Hauptlicht
     const DECL = `uniform vec4 rgLB[ ${N * 2} ]; uniform float rgAmbIn; uniform float rgSunIn;
 float rgInB( vec3 w, vec4 a, vec4 b ) { if ( a.w < 1.5 && w.x > 0.25 && w.x < 2.85 && - w.z > 0.55 && - w.z < 2.05 ) return 0.0; if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
 float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 + 3.30 + ( by + 3.51 ) * ( 1.30 / 9.27 );
@@ -3621,7 +3621,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   function hangLamp(LX, LY, tabTop, wp, nw) { const bot = wp ? wp.y : tabTop + 1.5, shH = 0.3;   // wp: Weltposition (Leerhäuser, ohne echtes Licht); nw: LX/LY schon in neuen Koordinaten
     const p0 = wp || (nw && RG.b2tN ? RG.b2tN(LX, LY, bot) : RG.b2t(LX, LY, bot)), up = (RG.octW || RG.octree).rayIntersect(new T.Ray(new T.Vector3(p0.x, bot + shH + 0.05, p0.z), new T.Vector3(0, 1, 0)));
     const ceil = up ? bot + shH + 0.05 + up.distance : bot + 2.0, g = new T.Group(), K = 0.85; g.position.set(p0.x, bot, p0.z); scene.add(g);   // K: Schirm 15 % kleiner (30.11.)
-    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.11 : 0.8, side: T.BackSide });   // 02.12.: nochmals dunkler (23:18 halbiert, blendete)   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
+    const outer = new T.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.45, metalness: 0.6, side: T.FrontSide }), inner = new T.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffe2b8, emissiveIntensity: RG.RG_MAP ? 0.05 : 0.8, side: T.BackSide });   // 02.12.: nochmals dunkler (23:18 halbiert, blendete)   // halb so hell (30.11.), Vorschau 02.12.: blendet weniger
     const shade = new T.Mesh(new T.CylinderGeometry(0.09 * K, 0.42 * K, shH * K, 40, 1, true), outer); shade.position.y = shH / 2; shade.castShadow = true; g.add(shade);
     const shadeIn = new T.Mesh(new T.CylinderGeometry(0.088 * K, 0.418 * K, shH * K, 40, 1, true), inner); shadeIn.position.y = shH / 2; g.add(shadeIn);
     const capM = new T.Mesh(new T.CylinderGeometry(0.06 * K, 0.09 * K, 0.06, 20), outer); capM.position.y = shH + 0.03; g.add(capM);
@@ -3631,7 +3631,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 5.0 : 3, 7, 2); lamp.position.set(0, shH - 0.15, 0); lamp.userData.hang = true; lamp.userData.rgRoom = true; g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)   // 09.12.: Licht 5 statt 1,2 – ohne Himmelslicht machen die Hängelampen das Licht in Küche/Lounge
+    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 2.6 : 3, 7, 2); lamp.position.set(0, shH - 0.15, 0); lamp.userData.hang = true; lamp.userData.rgRoom = true; g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)   // 09.12.: Licht 5 statt 1,2 – ohne Himmelslicht machen die Hängelampen das Licht in Küche/Lounge
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   if (RG.RG_MAP && RG.b2tN) { const e = RG.b2t(6.858, 3.81, 4.5), xe = e.x, yN = -e.z, xc = (4.197 + 8.297) / 2; for (const lx of [2 * xc - xe, xe]) hangLamp(lx, yN, 4.08 + 0.46 + 1.0, null, true); }   // 03.12.: 1 m höher, West-Lampe gespiegelt -> Ost–West symmetrisch im Raum (Lounge x 4,197…8,297)
