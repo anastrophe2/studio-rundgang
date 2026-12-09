@@ -2670,7 +2670,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     const N = 64, A = Array.from({ length: N * 2 }, () => new T.Vector4(0, 0, 0, 0));
     const U = { rgLB: { value: A }, rgAmbIn: { value: 0.35 }, rgSunIn: { value: HD ? 1 : 0 } };   // 09.12. 12:20: innen 35 % Grundlicht (Ersatz für Licht, das von Wand zu Wand springt), Lampen bleiben Hauptlicht
     const DECL = `uniform vec4 rgLB[ ${N * 2} ]; uniform float rgAmbIn; uniform float rgSunIn;
-float rgInB( vec3 w, vec4 a, vec4 b ) { if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
+float rgInB( vec3 w, vec4 a, vec4 b ) { if ( a.w < 1.5 && w.x > 0.25 && w.x < 2.85 && - w.z > 0.55 && - w.z < 2.15 ) return 0.0; if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
 float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 + 3.30 + ( by + 3.51 ) * ( 1.30 / 9.27 );
   return ( bx > -14.07 && bx < 12.90 && by > -4.55 && by < 5.85 && bz > -0.5 && bz < rf + 0.02 ) ? 1.0 : 0.0; }   // Innenseite der Bestandsmauern`;
     const BEGIN = T.ShaderChunk.lights_fragment_begin
@@ -2705,8 +2705,8 @@ float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 
       if (boxes.has(L)) return boxes.get(L);
       const q = lampRoom(L); let b = null;
       if (q) { const r = q.r, z0 = (r.id === 'OG-M1' || r.fl === 'EG') ? -0.2 : 3.95, z1 = q.h + 0.35, m = 0.05, bounce = L.userData.hang ? 0.04 : 0.015;
-        const y1 = r.id === 'OG-M1' ? 2.15 : r.y1;   // Treppenhaus-Leuchte auch in der Nische unter dem Podest
-        b = [new T.Vector4(r.x0 - m, z0, -(y1 + m), 1), new T.Vector4(r.x1 + m, z1, -(r.y0 - m), bounce), r.id]; }
+        const y1 = r.id === 'OG-M1' ? 2.15 : r.y1;   // Treppenhaus-Leuchte auch in der Nische unter dem Podest; a.w = 2: einzige Lampe, die im Treppenhaus-Schacht (x 0,25–2,85 / y 0,55–2,15) wirkt (09.12.: Küchen-/Flurlampe färbten die Wände am Absatz)
+        b = [new T.Vector4(r.x0 - m, z0, -(y1 + m), (r.id === 'OG-M1' || r.id === 'EG-M1') ? 2 : 1), new T.Vector4(r.x1 + m, z1, -(r.y0 - m), bounce), r.id]; }
       boxes.set(L, b); return b;
     }
     let t = 0, ts = 0;
