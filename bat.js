@@ -2663,24 +2663,88 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     'EG-M1': 0xe6efff, 'OG-M1': 0xe6efff, 'EG-M2': 0xe9f0ff, 'OG-M2': 0xf3f5ff };
   for (const rl of roomLights) { const c = LCOL[rl.room]; if (c != null) rl.L.color.set(c); if (rl.panel) rl.pm0 = new T.Color(c != null ? c : 0xfff6e8).multiplyScalar(3.0); }   // Panels HDR-hell -> glühen (Desktop)
   const flick = roomLights.find(rl => rl.room === 'EG-M1'); let flT = 0, flOn = 1, flNext = 4 + Math.random() * 8;
-  // 09.12.: Raumlampe mit echtem Schatten – nur im Raum, in dem man gerade ist (Spot von der Deckenleuchte nach unten, nur HD).
-  // Immer dasselbe eine Licht (wandert mit) -> keine Shader-Neuübersetzung beim Raumwechsel; Schattenkarte jedes 2. Bild.
-  const SHL = (() => { const s = new T.SpotLight(0xffe7c8, 0, 9, 1.22, 0.55, 2); s.castShadow = HD; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.15; s.shadow.camera.far = 9;
-    s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); scene.add(s); scene.add(s.target);
-    let cur = null, base = 0, set = -1, t = 0, fr = 0;
-    const roomOf = () => { const c = RG.camera.position, x = c.x, y = -c.z, fl = c.y > 3.9 ? 'OG' : 'EG'; return roomLights.find(rl => { const r = rooms.find(q => q.id === rl.room); return r && r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; }) || null; };
-    function release() { if (cur && cur.L.intensity === set) cur.L.intensity = base; cur = null; set = -1; s.intensity = 0; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); s.target.updateMatrixWorld(); }
-    return { light: s, release, tick(dt) {
-      if (!HD) { if (cur) release(); return; }
-      t -= dt; if (t <= 0) { t = 0.25; const r = roomOf(); if (r !== cur) { release(); if (r) { cur = r; base = r.L.intensity; s.position.copy(r.L.position); s.position.y -= 0.05; s.target.position.copy(r.L.position); s.target.position.y -= 3; s.target.updateMatrixWorld(); s.shadow.needsUpdate = true; } } }
-      if (!cur) return;
-      if (cur.L.intensity !== set) base = cur.L.intensity;   // Tag/Nacht hat die Lampe neu gesetzt
-      set = base * 0.25; cur.L.intensity = set; s.intensity = base * 0.95;
-      fr++; if (fr % 2 === 0) s.shadow.needsUpdate = true; } };
+  // 09.12.: Licht nur von echten Lampen + Sonne. (1) Raumlampen und Hängelampen wirken nur in ihrem Raum (Box je Licht im Shader, kein Durchleuchten
+  // von Wänden/Decken, z. B. Flur -> Kriechboden), dazu etwas Streulicht der Lampe im eigenen Raum; (2) im Gebäude kein Himmels-/Umgebungslicht;
+  // (3) Sonne im Gebäude nur mit HD (dort mit Schatten, kommt also nur durch Fenster). Außen bleibt alles wie bisher.
+  const LBX = (() => {
+    const N = 64, A = Array.from({ length: N * 2 }, () => new T.Vector4(0, 0, 0, 0));
+    const U = { rgLB: { value: A }, rgAmbIn: { value: 0.0 }, rgSunIn: { value: HD ? 1 : 0 } };
+    const DECL = `uniform vec4 rgLB[ ${N * 2} ]; uniform float rgAmbIn; uniform float rgSunIn;
+float rgInB( vec3 w, vec4 a, vec4 b ) { if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
+float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 + 3.30 + ( by + 3.51 ) * ( 1.30 / 9.27 );
+  return ( bx > -14.07 && bx < 12.90 && by > -4.55 && by < 5.85 && bz > -0.5 && bz < rf + 0.02 ) ? 1.0 : 0.0; }   // Innenseite der Bestandsmauern`;
+    const BEGIN = T.ShaderChunk.lights_fragment_begin
+      .replace('vec3 geometryPosition = - vViewPosition;', 'vec3 geometryPosition = - vViewPosition;\nvec3 rgW = transpose( mat3( viewMatrix ) ) * ( geometryPosition - viewMatrix[ 3 ].xyz ); float rgIn = rgInBld( rgW );')
+      .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
+		#if NUM_POINT_LIGHTS <= ${N}
+		{ float rgK = rgInB( rgW, rgLB[ UNROLLED_LOOP_INDEX * 2 ], rgLB[ UNROLLED_LOOP_INDEX * 2 + 1 ] ); directLight.color *= rgK; reflectedLight.indirectDiffuse += rgK * rgLB[ UNROLLED_LOOP_INDEX * 2 + 1 ].w * pointLight.color * BRDF_Lambert( material.diffuseColor ); }
+		#endif`)
+      .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= mix( 1.0, rgSunIn, rgIn );');
+    const END = `#if defined( RE_IndirectDiffuse )
+	irradiance *= mix( 1.0, rgAmbIn, rgIn ); iblIrradiance *= mix( 1.0, rgAmbIn, rgIn );
+#endif
+#if defined( RE_IndirectSpecular )
+	radiance *= mix( 1.0, 0.3, rgIn );
+#endif
+` + T.ShaderChunk.lights_fragment_end;
+    const okBegin = BEGIN.includes('rgInB( rgW') && BEGIN.includes('rgSunIn');
+    if (!okBegin) console.warn('Licht-Boxen: Shader-Stelle nicht gefunden');
+    const PROTO = T.Material.prototype.customProgramCacheKey;
+    function patch(m) {
+      if (!okBegin || !m || m.userData.rgLB || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
+      m.userData.rgLB = 1; const prev = m.onBeforeCompile, pk = m.customProgramCacheKey !== PROTO ? m.customProgramCacheKey : null, pks = pk ? '' : (prev ? prev.toString() : '');
+      m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); Object.assign(sh.uniforms, U);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DECL).replace('#include <lights_fragment_begin>', BEGIN).replace('#include <lights_fragment_end>', END); };
+      m.customProgramCacheKey = function () { return (pk ? pk.call(this) : pks) + '|rglb1'; }; m.needsUpdate = true;
+    }
+    function scan() { scene.traverse(o => { if (o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) for (const m of [].concat(o.material)) patch(m); }); }
+    const boxes = new WeakMap(); let warned = false;
+    function lampRoom(L) { L.updateWorldMatrix(true, false); const p = new T.Vector3().setFromMatrixPosition(L.matrixWorld), x = p.x, y = -p.z, h = p.y, fl = h > 4.0 ? 'OG' : 'EG';
+      const r = rooms.find(q => q.fl === fl && x >= q.x0 - 0.05 && x <= q.x1 + 0.05 && y >= q.y0 - 0.05 && y <= q.y1 + 0.05); return r ? { r, h } : null; }
+    function boxOf(L) {
+      if (boxes.has(L)) return boxes.get(L);
+      const q = lampRoom(L); let b = null;
+      if (q) { const r = q.r, z0 = (r.id === 'OG-M1' || r.fl === 'EG') ? -0.2 : 3.95, z1 = q.h + 0.35, m = 0.05, bounce = L.userData.hang ? 0.03 : 0.010;
+        const y1 = r.id === 'OG-M1' ? 2.15 : r.y1;   // Treppenhaus-Leuchte auch in der Nische unter dem Podest
+        b = [new T.Vector4(r.x0 - m, z0, -(y1 + m), 1), new T.Vector4(r.x1 + m, z1, -(r.y0 - m), bounce), r.id]; }
+      boxes.set(L, b); return b;
+    }
+    let t = 0, ts = 0;
+    function tick(dt) {
+      U.rgSunIn.value = HD ? 1 : 0;
+      if ((ts -= dt) <= 0) { ts = 3; scan(); }
+      if ((t -= dt) > 0) return; t = 0.5;
+      const list = []; scene.traverseVisible(o => { if (o.isPointLight && o.layers.test(RG.camera.layers)) list.push(o); });
+      if (list.length > N && !warned) { warned = true; console.warn('Licht-Boxen: mehr als', N, 'Punktlichter'); }
+      for (let i = 0; i < N; i++) { const L = list[i], b = L && L.userData.rgRoom ? boxOf(L) : null;
+        if (b) { A[i * 2].copy(b[0]); A[i * 2 + 1].copy(b[1]); } else { A[i * 2].w = 0; A[i * 2 + 1].w = 0; } }
+    }
+    return { tick, scan, lampRoom, U };
+  })();
+  RG.lightBox = LBX;
+  for (const rl of roomLights) rl.L.userData.rgRoom = true;
+  // Lampen mit echtem Schatten – nur im Raum, in dem man gerade ist (Deckenleuchte bzw. Hängelampen; bis zu 2 Spots nach unten, nur HD).
+  // Immer dieselben 2 Lichter (wandern mit) -> keine Shader-Neuübersetzung beim Raumwechsel; je Spot Schattenkarte jedes 2. Bild (abwechselnd).
+  const SHL = (() => {
+    const mk = () => { const s = new T.SpotLight(0xffe7c8, 0, 9, 1.22, 0.55, 2); s.castShadow = HD; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.12; s.shadow.camera.far = 9;
+      s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); scene.add(s); scene.add(s.target); return s; };
+    const S = [mk(), mk()]; let lamps = null, cur = [], room = null, t = 0, fr = 0;
+    const camRoom = () => { const c = RG.camera.position, x = c.x, y = -c.z, fl = c.y > 3.9 ? 'OG' : 'EG'; return rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) || null; };
+    function list() { const out = roomLights.map(rl => ({ L: rl.L, room: rl.room, hang: false })); scene.traverse(o => { if (o.isPointLight && o.userData.hang) { const q = LBX.lampRoom(o); if (q) out.push({ L: o, room: q.r.id, hang: true }); } }); return out; }
+    function release() { cur.forEach((c, i) => { if (c.L.intensity === c.set) c.L.intensity = c.base; const s = S[i]; s.intensity = 0; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); s.target.updateMatrixWorld(); }); cur = []; room = null; }
+    function place(i, c) { c.L.updateWorldMatrix(true, false); const s = S[i], p = new T.Vector3().setFromMatrixPosition(c.L.matrixWorld); s.position.copy(p); s.position.y -= 0.05; s.target.position.copy(p); s.target.position.y -= 3; s.target.updateMatrixWorld();
+      s.angle = c.hang ? 1.05 : 1.22; s.penumbra = c.hang ? 0.45 : 0.55; s.shadow.needsUpdate = true; }
+    return { lights: S, release, tick(dt) {
+      if (!HD) { if (cur.length) release(); return; }
+      if ((t -= dt) <= 0) { t = 0.25; if (!lamps) lamps = list(); const r = camRoom(), id = r ? (r.id === 'EG-M1' ? 'OG-M1' : r.id) : null;
+        if (id !== room) { release(); room = id; if (id) { cur = lamps.filter(l => l.room === id).slice(0, 2).map(l => ({ L: l.L, hang: l.hang, base: l.L.intensity, set: -1 })); cur.forEach((c, i) => place(i, c)); } } }
+      fr++;
+      cur.forEach((c, i) => { if (c.L.intensity !== c.set) c.base = c.L.intensity; c.set = c.base * 0.25; c.L.intensity = c.set; S[i].intensity = c.base * 0.95; if (fr % 2 === i) S[i].shadow.needsUpdate = true; });
+    } };
   })();
   RG.shadowLamp = SHL;
   function lightTick(dt) {
-    SHL.tick(dt);
+    SHL.tick(dt); LBX.tick(dt);
     if (!flick) return; flT += dt;
     if (flT > flNext) { flOn = Math.random() < 0.5 ? 0.15 : 0.55; if (flT > flNext + 0.06 + Math.random() * 0.12) { flOn = 1; flNext = flT + (Math.random() < 0.35 ? 0.15 : 5 + Math.random() * 12); if (ok() && flick.L.intensity > 5) tone(120, 0.04, 0.01, 'square'); } }
     flick.L.intensity *= flOn; if (flick.panel) flick.panel.material.color.multiplyScalar(flOn < 1 ? 0.35 : 1);
@@ -3406,7 +3470,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const raf = () => new Promise(r => requestAnimationFrame(() => r()));
     await raf(); await raf(); hdLoadUI(true, 0.25);
     HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {}
-    if (sunL) sunL.castShadow = HD; SHL.light.castShadow = HD; if (!HD) SHL.release(); if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
+    if (sunL) sunL.castShadow = HD; SHL.lights.forEach(l => { l.castShadow = HD; }); if (!HD) SHL.release(); LBX.U.rgSunIn.value = HD ? 1 : 0; if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
     if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
     try { R0.setPixelRatio(HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
     hdCarLoad(); if (HD) { gobHdLoad(); lmInject(); } hdCarShow(true); gobHdShow(HD);   // 03.12.: Autos immer HD; vorberechnetes Licht fest in HD
@@ -3560,7 +3624,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     for (let k = 0; k < nL; k++) { q.setFromEuler(new T.Euler(0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2)); mm.compose(new T.Vector3(0, shH + 0.06 + (k + 0.5) * linkL, 0), q, new T.Vector3(1, 1.6, 1)); chain.setMatrixAt(k, mm); }
     g.add(chain);
     const rose = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.025, 20), iron); rose.position.y = ceil - bot - 0.012; g.add(rose);
-    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 1.2 : 3, 6, 2); lamp.position.set(0, shH - 0.15, 0); g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)
+    if (!wp) { const lamp = new T.PointLight(0xffd6a0, RG.RG_MAP ? 5.0 : 3, 7, 2); lamp.position.set(0, shH - 0.15, 0); lamp.userData.hang = true; lamp.userData.rgRoom = true; g.add(lamp); } else { inner.emissiveIntensity = 1.6; bulb.material.color.set(0xfff1d6); }   // je Hängelampe 1 Licht (feste Anzahl)   // 09.12.: Licht 5 statt 1,2 – ohne Himmelslicht machen die Hängelampen das Licht in Küche/Lounge
   }
   hangLamp(0.43, 4.31, 4.1 + 0.76);                                   // Esstisch Küche/Essnische
   if (RG.RG_MAP && RG.b2tN) { const e = RG.b2t(6.858, 3.81, 4.5), xe = e.x, yN = -e.z, xc = (4.197 + 8.297) / 2; for (const lx of [2 * xc - xe, xe]) hangLamp(lx, yN, 4.08 + 0.46 + 1.0, null, true); }   // 03.12.: 1 m höher, West-Lampe gespiegelt -> Ost–West symmetrisch im Raum (Lounge x 4,197…8,297)
