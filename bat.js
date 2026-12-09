@@ -2668,7 +2668,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
   // (3) Sonne im Gebäude nur mit HD (dort mit Schatten, kommt also nur durch Fenster). Außen bleibt alles wie bisher.
   const LBX = (() => {
     const N = 64, A = Array.from({ length: N * 2 }, () => new T.Vector4(0, 0, 0, 0));
-    const U = { rgLB: { value: A }, rgAmbIn: { value: 0.0 }, rgSunIn: { value: HD ? 1 : 0 } };
+    const U = { rgLB: { value: A }, rgAmbIn: { value: 0.35 }, rgSunIn: { value: HD ? 1 : 0 } };   // 09.12. 12:20: innen 35 % Grundlicht (Ersatz für Licht, das von Wand zu Wand springt), Lampen bleiben Hauptlicht
     const DECL = `uniform vec4 rgLB[ ${N * 2} ]; uniform float rgAmbIn; uniform float rgSunIn;
 float rgInB( vec3 w, vec4 a, vec4 b ) { if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
 float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 + 3.30 + ( by + 3.51 ) * ( 1.30 / 9.27 );
@@ -2684,7 +2684,7 @@ float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 
 	irradiance *= mix( 1.0, rgAmbIn, rgIn ); iblIrradiance *= mix( 1.0, rgAmbIn, rgIn );
 #endif
 #if defined( RE_IndirectSpecular )
-	radiance *= mix( 1.0, 0.3, rgIn );
+	radiance *= mix( 1.0, 0.5, rgIn );
 #endif
 ` + T.ShaderChunk.lights_fragment_end;
     const okBegin = BEGIN.includes('rgInB( rgW') && BEGIN.includes('rgSunIn');
@@ -2704,7 +2704,7 @@ float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 
     function boxOf(L) {
       if (boxes.has(L)) return boxes.get(L);
       const q = lampRoom(L); let b = null;
-      if (q) { const r = q.r, z0 = (r.id === 'OG-M1' || r.fl === 'EG') ? -0.2 : 3.95, z1 = q.h + 0.35, m = 0.05, bounce = L.userData.hang ? 0.03 : 0.010;
+      if (q) { const r = q.r, z0 = (r.id === 'OG-M1' || r.fl === 'EG') ? -0.2 : 3.95, z1 = q.h + 0.35, m = 0.05, bounce = L.userData.hang ? 0.04 : 0.015;
         const y1 = r.id === 'OG-M1' ? 2.15 : r.y1;   // Treppenhaus-Leuchte auch in der Nische unter dem Podest
         b = [new T.Vector4(r.x0 - m, z0, -(y1 + m), 1), new T.Vector4(r.x1 + m, z1, -(r.y0 - m), bounce), r.id]; }
       boxes.set(L, b); return b;
