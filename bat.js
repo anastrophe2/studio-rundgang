@@ -2728,13 +2728,15 @@ float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 
   const SHL = (() => {
     const mk = () => { const s = new T.SpotLight(0xffe7c8, 0, 9, 1.22, 0.55, 2); s.castShadow = HD; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.12; s.shadow.camera.far = 9;
       s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); scene.add(s); scene.add(s.target); return s; };
-    const S = [mk(), mk()]; let lamps = null, cur = [], room = null, t = 0, fr = 0;
+    const ON = false;   // 09.12. 12:30: Live-Schatten der Lampen aus (Ruckeln) – Licht soll eingebacken werden
+    const S = ON ? [mk(), mk()] : []; let lamps = null, cur = [], room = null, t = 0, fr = 0;
     const camRoom = () => { const c = RG.camera.position, x = c.x, y = -c.z, fl = c.y > 3.9 ? 'OG' : 'EG'; return rooms.find(r => r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) || null; };
     function list() { const out = roomLights.map(rl => ({ L: rl.L, room: rl.room, hang: false })); scene.traverse(o => { if (o.isPointLight && o.userData.hang) { const q = LBX.lampRoom(o); if (q) out.push({ L: o, room: q.r.id, hang: true }); } }); return out; }
     function release() { cur.forEach((c, i) => { if (c.L.intensity === c.set) c.L.intensity = c.base; const s = S[i]; s.intensity = 0; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); s.target.updateMatrixWorld(); }); cur = []; room = null; }
     function place(i, c) { c.L.updateWorldMatrix(true, false); const s = S[i], p = new T.Vector3().setFromMatrixPosition(c.L.matrixWorld); s.position.copy(p); s.position.y -= 0.05; s.target.position.copy(p); s.target.position.y -= 3; s.target.updateMatrixWorld();
       s.angle = c.hang ? 1.05 : 1.22; s.penumbra = c.hang ? 0.45 : 0.55; s.shadow.needsUpdate = true; }
     return { lights: S, release, tick(dt) {
+      if (!ON) return;
       if (!HD) { if (cur.length) release(); return; }
       if ((t -= dt) <= 0) { t = 0.25; if (!lamps) lamps = list(); const r = camRoom(), id = r ? (r.id === 'EG-M1' ? 'OG-M1' : r.id) : null;
         if (id !== room) { release(); room = id; if (id) { cur = lamps.filter(l => l.room === id).slice(0, 2).map(l => ({ L: l.L, hang: l.hang, base: l.L.intensity, set: -1 })); cur.forEach((c, i) => place(i, c)); } } }
