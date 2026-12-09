@@ -1613,11 +1613,12 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     m.customProgramCacheKey = () => 'herring'; m.needsUpdate = true;
   }
   // Weiße Wände: Sichtbeton (mittelgrau) bzw. weiße Fliesen in bestimmten Bereichen
-  function wallZones(m) {
+  function wallZones(m, brickOut) {
     m.onBeforeCompile = sh => {
+      if (brickOut) { sh.uniforms.tTri = { value: brickTex }; sh.uniforms.tTriS = { value: new T.Vector2(1 / 0.5, 1 / 0.486) }; }   // 09.12.: Laibungen/Fensterbänke außen in Klinker
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#define RG_WALLZ\n#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#define RG_WALLZ\n' + (brickOut ? '#define RG_BRICKOUT\nuniform sampler2D tTri; uniform vec2 tTriS;\n' : '') + '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;' + GL_NOISE)
         .replace('#include <map_fragment>', `#include <map_fragment>
 { vec3 n = normalize(vTriN); float bx = vTriP.x, by = -vTriP.z, h = vTriP.y; int z = 0;
   if (abs(n.y) < 0.5) {
@@ -1649,19 +1650,22 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     diffuseColor.rgb = mix(vec3(0.62), vec3(0.93), smoothstep(0.0012, 0.0022, g)); }
   if (skirt) diffuseColor.rgb = vec3(0.82) * (fh > 0.066 ? 0.6 : 1.0);   // Fußleiste
   if (abs(n.y) < 0.5 && !skirt && z != 2) { vec2 wp = abs(n.x) > abs(n.z) ? vec2(by, h) : vec2(bx, h);
-    float grime = (1.0 - smoothstep(0.07, 0.45, fh)) * 0.10 * (0.5 + rgN(wp * 3.0));          // Schmutz unten an der Wand
-    float smud = smoothstep(0.72, 0.95, rgN(wp * 1.3 + 7.0)) * 0.06;                           // Flecken, Abriebe
-    float hand = smoothstep(0.8, 0.98, rgN(wp * vec2(4.0, 2.0) + 3.0)) * (smoothstep(0.8, 1.0, fh) - smoothstep(1.3, 1.6, fh)) * 0.07;   // Griffhöhe
-    diffuseColor.rgb *= 1.0 - grime - smud - hand; }
+    float grime = (1.0 - smoothstep(0.07, 0.30, fh)) * 0.035;   // 09.12.: nur noch ganz leicht dunkler direkt über dem Boden – keine Flecken, Abriebe, Griffspuren mehr
+    diffuseColor.rgb *= 1.0 - grime; }
+#ifdef RG_BRICKOUT
+  if (by < -4.68 || by > 5.82 || bx > 12.975 || bx < -14.12) {   // außerhalb der Fensterebene: Laibung/Fensterbank/Sturz außen = Klinker wie die Fassade
+    vec3 an = abs(n); vec2 tuv = an.y > 0.6 ? vec2(vTriP.x, -vTriP.z) : (an.x > an.z ? vec2(-vTriP.z, vTriP.y) : vec2(vTriP.x, vTriP.y));
+    diffuseColor.rgb = pow(texture2D(tTri, tuv * tTriS).rgb, vec3(2.2)); }
+#endif
 }`);
     };
-    m.customProgramCacheKey = () => 'wallzones'; m.needsUpdate = true;
+    m.customProgramCacheKey = () => 'wallzones' + (brickOut ? 'b' : ''); m.needsUpdate = true;
   }
   const mats = new Map(); scene.traverse(o => { if (!o.isMesh) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && m.name) { if (!mats.has(m.name)) mats.set(m.name, []); mats.get(m.name).push(m); } });
   const each = (re, fn) => { for (const [n, list] of mats) if (re.test(n)) new Set(list).forEach(fn); };
   each(/^Klinker/, m => triplanar(m, brickTex, new T.Vector2(1 / 0.5, 1 / 0.486)));
   each(/^Parkett/, m => herringbone(m));
-  each(/^(Bestand Mauerwerk|Innenwand)/, m => wallZones(m));
+  each(/^(Bestand Mauerwerk|Innenwand)/, m => wallZones(m, /^Bestand/.test(m.name)));
   // Holzmaserung (Weltkoordinaten, ohne Texturen – auch ohne HD): dunkles Holz, Rahmen, Couchtisch, Sitzecke, Küchenblende, Türrahmen
   function woodify(m) {
     const prev = m.onBeforeCompile;
@@ -3492,7 +3496,8 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   /* ---------- 03.12.: Vorberechnetes Licht (Lightmap aus Blender), Tageslicht durch die Fenster, Kamera-Effekte, FPS-Anzeige ---------- */
   const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch (e) { return d; } }, LSset = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} };
   const LM = { get on() { return HD; }, ready: false, U: { tLM: { value: null }, uLm: { value: 0 }, uLmDay: { value: 0 }, uLmAO: { value: 1 }, uLmTint: { value: new T.Color(1, 1, 1) } } };
-  { const at = scene.getObjectByName('LIGHTMAP_ATLAS'); if (at) { LM.U.tLM.value = at.material.map; at.parent.remove(at); LM.ready = !!at.material.map; } }
+  const LM_ON = false;   // 09.12.: vorberechnetes Licht abgeschaltet (Alex: fleckig) – erst wieder, wenn das Gebäude fertig ist und neu eingebacken wird
+  { const at = scene.getObjectByName('LIGHTMAP_ATLAS'); if (at) { if (LM_ON) { LM.U.tLM.value = at.material.map; LM.ready = !!at.material.map; } at.parent.remove(at); } }
   function lmInject() {
     if (LM.done || !LM.ready) return; LM.done = true; const mats = new Set(), lmMeshes = [];
     scene.traverse(o => { if (o.isMesh && (o.userData.lm || (o.parent && o.parent.userData.lm))) { lmMeshes.push(o); for (const m of [].concat(o.material)) if (m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) mats.add(m); } });
