@@ -2663,7 +2663,24 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     'EG-M1': 0xe6efff, 'OG-M1': 0xe6efff, 'EG-M2': 0xe9f0ff, 'OG-M2': 0xf3f5ff };
   for (const rl of roomLights) { const c = LCOL[rl.room]; if (c != null) rl.L.color.set(c); if (rl.panel) rl.pm0 = new T.Color(c != null ? c : 0xfff6e8).multiplyScalar(3.0); }   // Panels HDR-hell -> glühen (Desktop)
   const flick = roomLights.find(rl => rl.room === 'EG-M1'); let flT = 0, flOn = 1, flNext = 4 + Math.random() * 8;
+  // 09.12.: Raumlampe mit echtem Schatten – nur im Raum, in dem man gerade ist (Spot von der Deckenleuchte nach unten, nur HD).
+  // Immer dasselbe eine Licht (wandert mit) -> keine Shader-Neuübersetzung beim Raumwechsel; Schattenkarte jedes 2. Bild.
+  const SHL = (() => { const s = new T.SpotLight(0xffe7c8, 0, 9, 1.22, 0.55, 2); s.castShadow = HD; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.15; s.shadow.camera.far = 9;
+    s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); scene.add(s); scene.add(s.target);
+    let cur = null, base = 0, set = -1, t = 0, fr = 0;
+    const roomOf = () => { const c = RG.camera.position, x = c.x, y = -c.z, fl = c.y > 3.9 ? 'OG' : 'EG'; return roomLights.find(rl => { const r = rooms.find(q => q.id === rl.room); return r && r.fl === fl && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; }) || null; };
+    function release() { if (cur && cur.L.intensity === set) cur.L.intensity = base; cur = null; set = -1; s.intensity = 0; s.shadow.autoUpdate = false; s.position.set(0, -50, 0); s.target.position.set(0, -60, 0); s.target.updateMatrixWorld(); }
+    return { light: s, release, tick(dt) {
+      if (!HD) { if (cur) release(); return; }
+      t -= dt; if (t <= 0) { t = 0.25; const r = roomOf(); if (r !== cur) { release(); if (r) { cur = r; base = r.L.intensity; s.position.copy(r.L.position); s.position.y -= 0.05; s.target.position.copy(r.L.position); s.target.position.y -= 3; s.target.updateMatrixWorld(); s.shadow.needsUpdate = true; } } }
+      if (!cur) return;
+      if (cur.L.intensity !== set) base = cur.L.intensity;   // Tag/Nacht hat die Lampe neu gesetzt
+      set = base * 0.25; cur.L.intensity = set; s.intensity = base * 0.95;
+      fr++; if (fr % 2 === 0) s.shadow.needsUpdate = true; } };
+  })();
+  RG.shadowLamp = SHL;
   function lightTick(dt) {
+    SHL.tick(dt);
     if (!flick) return; flT += dt;
     if (flT > flNext) { flOn = Math.random() < 0.5 ? 0.15 : 0.55; if (flT > flNext + 0.06 + Math.random() * 0.12) { flOn = 1; flNext = flT + (Math.random() < 0.35 ? 0.15 : 5 + Math.random() * 12); if (ok() && flick.L.intensity > 5) tone(120, 0.04, 0.01, 'square'); } }
     flick.L.intensity *= flOn; if (flick.panel) flick.panel.material.color.multiplyScalar(flOn < 1 ? 0.35 : 1);
@@ -3389,7 +3406,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const raf = () => new Promise(r => requestAnimationFrame(() => r()));
     await raf(); await raf(); hdLoadUI(true, 0.25);
     HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {}
-    if (sunL) sunL.castShadow = HD; if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
+    if (sunL) sunL.castShadow = HD; SHL.light.castShadow = HD; if (!HD) SHL.release(); if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
     if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
     try { R0.setPixelRatio(HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
     hdCarLoad(); if (HD) { gobHdLoad(); lmInject(); } hdCarShow(true); gobHdShow(HD);   // 03.12.: Autos immer HD; vorberechnetes Licht fest in HD
