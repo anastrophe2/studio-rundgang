@@ -2674,7 +2674,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     const N = 64, A = Array.from({ length: N * 2 }, () => new T.Vector4(0, 0, 0, 0));
     const U = { rgLB: { value: A }, rgAmbIn: { value: 0.5 }, rgSunIn: { value: HD ? 1 : 0 } };   // 09.12. 20:55: innen 50 % Grundlicht (vorher 35 %, zu dunkel); 12:20: innen 35 % Grundlicht (Ersatz für Licht, das von Wand zu Wand springt), Lampen bleiben Hauptlicht
     const DECL = `uniform vec4 rgLB[ ${N * 2} ]; uniform float rgAmbIn; uniform float rgSunIn;
-float rgInB( vec3 w, vec4 a, vec4 b ) { if ( a.w < 1.5 && w.x > 0.25 && w.x < 2.85 && - w.z > 0.55 && - w.z < 2.05 ) return 0.0; if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
+float rgInB( vec3 w, vec4 a, vec4 b ) { float wy = - w.z; bool trh = ( w.x > -0.9 && w.x < 3.95 && wy > -4.6 && wy < 0.53 ) || ( w.x > 0.25 && w.x < 2.85 && wy > 0.4 && wy < 2.05 ); if ( a.w > 0.5 && a.w < 1.5 && trh ) return 0.0; if ( a.w > 1.5 && ! trh ) return 0.0; if ( a.w < 0.5 ) return 1.0; vec3 d = max( a.xyz - w, w - b.xyz ); return 1.0 - smoothstep( 0.0, 0.05, max( max( d.x, d.y ), d.z ) ); }
 float rgInBld( vec3 w ) { float bx = w.x, by = - w.z, bz = w.y; float rf = 4.08 + 3.30 + ( by + 3.51 ) * ( 1.30 / 9.27 );
   return ( bx > -14.07 && bx < 12.90 && by > -4.55 && by < 5.85 && bz > -0.5 && bz < rf + 0.02 ) ? 1.0 : 0.0; }   // Innenseite der Bestandsmauern`;
     const BEGIN = T.ShaderChunk.lights_fragment_begin
@@ -3078,7 +3078,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     if (RG.RG_MAP) for (const [xc, ry] of [[-0.99, Math.PI / 2], [4.07, -Math.PI / 2]]) {   // v10: neue Fenster 0,95 × 0,95 in den Betonwänden (y −3,99…−3,04, z 1,30–2,25)
       const g = new T.Group(); g.position.copy(RG.b2tN(xc, -2.945, 1.775));   /* 03.12.: 1,07 m Abstand zur Südwand (−4,49), y −3,42…−2,47 */ g.rotation.y = ry;
       const pane = new T.Mesh(new T.PlaneGeometry(0.95, 0.95), foil); pane.material.side = T.DoubleSide; g.add(pane);
-      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[1.03, 0.04, 0, 0.495], [1.03, 0.04, 0, -0.495], [0.04, 0.95, -0.495, 0], [0.04, 0.95, 0.495, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, sd * 0.11); g.add(f); }
+      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[1.02, 0.04, 0, 0.49], [1.02, 0.04, 0, -0.49], [0.04, 0.94, -0.49, 0], [0.04, 0.94, 0.49, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.04), frame); f.position.set(x, y, sd * 0.11); g.add(f); }
       scene.add(g); }
     else for (const [ox, dir] of [[0.5, -1], [2.6, 1]]) {   // 29.11. abends: 0,8 m weiter nördlich, 0,8 m tiefer (Mitte 1,5 m)   // West (zu Regie 1) und Ost (zu Dennis)
       const o = RG.b2t(ox, -2.95, 1.5), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(o, new T.Vector3(dir, 0, 0))); if (!r) continue;
@@ -3089,8 +3089,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     // Dennis: Fenster in seiner eigenen Raumschale (Ostwand); dahinter die Wand der Aufnahme Alex
     { const g = new T.Group(), S = RG.RG_MAP ? 1.2 : 0.8; if (RG.RG_MAP) g.position.copy(RG.b2tN(7.915, -3.621, 2.825)); else g.position.copy(RG.b2t(7.974, -3.721, 2.135)); g.rotation.y = -Math.PI / 2;   // 08.12. (v10v): 1,20 × 1,20, 10 cm unter der Decke, 10 cm von der Südwand
       const glass = new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false });
-      const pane = new T.Mesh(new T.PlaneGeometry(S, S), glass); g.add(pane); const hS = S / 2 + 0.02;
-      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[S + 0.08, 0.04, 0, hS], [S + 0.08, 0.04, 0, -hS], [0.04, S, -hS, 0], [0.04, S, hS, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.03), frame); f.position.set(x, y, sd * 0.087); g.add(f); }
+      const pane = new T.Mesh(new T.PlaneGeometry(S, S), glass); g.add(pane); const hS = S / 2 + 0.015;   /* 10.12.: Rahmen 5 mm in die Öffnung (vorher bündig mit Laibung -> Flimmern) */
+      for (const sd of [-1, 1]) for (const [w, h, x, y] of [[S + 0.08, 0.04, 0, hS], [S + 0.08, 0.04, 0, -hS], [0.04, S, -hS, 0], [0.04, S, hS, 0]]) { const f = new T.Mesh(new T.BoxGeometry(w, h, 0.03), frame); f.position.set(x, y, sd * 0.07); g.add(f); }   /* 10.12.: 0,07 statt 0,087 – Vorderseite lag genau in der Wandfläche (x 7,813) */
       scene.add(g); } }
   // Spint: Rost-Flecken
   each(/^Spint Metall/, m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
