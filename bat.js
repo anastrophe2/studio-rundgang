@@ -1359,6 +1359,8 @@ export function init(RG) {
   scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters && o.geometry.parameters.width === 0.6 && o.geometry.parameters.height === 0.02) {
     const rl = roomLights.find(r => Math.abs(r.L.position.x - o.position.x) < 0.01 && Math.abs(r.L.position.z - o.position.z) < 0.01); if (rl) { rl.panel = o; o.material = o.material.clone(); rl.pm0 = o.material.color.clone(); rl.pe0 = o.material.emissive ? o.material.emissive.clone() : null; } } });
   if (RG.RG_MAP) for (const rl of roomLights) { const zc = rl.room === 'OG-R3' ? (by => 6.52 + (by + 4.004) * 0.59 / 4.351) : rl.room === 'OG-R4' ? (by => 6.52 + (by + 4.004) * 0.59 / 4.281) : null; if (!zc) continue; const top = zc(-rl.L.position.z) - 0.005, p = rl.panel, dz = p ? top - 0.01 - p.position.y : top - 0.3 - rl.L.position.y; if (p && dz < 0) { p.position.y += dz; p.updateMatrix(); p.updateMatrixWorld(true); } if (dz < 0) rl.L.position.y += dz; }   // 03.12.: Regie 2 / Aufnahme 2 schräge Decke -> Paneele und Licht unter die Decke
+  if (RG.RG_MAP) scene.traverse(o => { if (!(o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters && o.geometry.parameters.width === 0.6 && o.geometry.parameters.height === 0.02)) return;
+    if (o.position.x < -1.13 && o.position.x > -14.0 && o.position.y < 3.9 && o.position.y > 3.14) { o.position.y = 3.14; o.updateMatrix(); o.updateMatrixWorld(true); } });   // 10.12.: Elevate West hat wieder eine Raumdecke (Unterkante 3,155) -> Deckenleuchten darunter
   const base0 = { bg: scene.background ? scene.background.clone() : new T.Color(0xbfc9d1), hemi: hemi ? hemi.intensity : 0.8, amb: amb ? amb.intensity : 0.18, sun: sunL ? sunL.intensity : 0.35 };
   const WX = { code: 0, cloud: 0, temp: null, isDay: 1, ok: false, override: null };
   const wxDesc = c => c === 0 ? 'klar' : c <= 2 ? 'leicht bewölkt' : c === 3 ? 'bewölkt' : c <= 48 ? 'Nebel' : c <= 57 ? 'Nieselregen' : c <= 67 ? 'Regen' : c <= 77 ? 'Schnee' : c <= 82 ? 'Regenschauer' : c <= 86 ? 'Schneeschauer' : 'Gewitter';
@@ -1632,7 +1634,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (n.x > 0.7 && bx > 4.0 && bx < 4.3 && by > 0.3 && by < 5.8 && h > 4.0) z = 1;           // Lounge West
       if (n.x > 0.7 && bx > -0.95 && bx < -0.45 && by > 0.4 && by < 2.12 && h > 4.0) z = 1;       // Küche: Nische West (Kühlschrank)
       if (n.x < -0.7 && bx > -1.2 && bx < -0.95 && h > 4.0) z = 1;                               // OG-Leerfläche: Ostwand
-      if (n.x > 0.7 && bx < -12.6 && bx > -14.2 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
+      if (n.x > 0.7 && bx < -13.95 && bx > -14.2 && h < 3.8) z = 1;                                             // Westgiebel innen nur EG (Aufnahme 1)
       float bm = bx;   // Leerhäuser haben eigenes Beton-Material
       if (((bm > -1.135 && bm < -0.845) || (bm > 3.925 && bm < 4.215)) && by > -4.5 && by < 5.78) z = 1;
       if (bm > 3.925 && bm < 3.96 && by > 0.6 && by < 2.0 && h < 2.6) z = 0;   // Abstell-Kabuff: Betonwand innen weiß gestrichen   // Betonwände Nord-Süd ringsum grau (auch Laibungen)
@@ -2099,10 +2101,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const F = 1.5, R = 2.4, H = 2.2, D = 1.2, L = 10, WT = Math.sqrt(R * R - (R - H) * (R - H)), A = F + WT + D;   // flacher Boden 3 m, Radius 2,4, Höhe 2,2, Plattform 1,2, Länge 10 m
     const C = RG.b2tN(1.5, -19.1, 0), U = RG.b2tN(1.5, -18.1, 0).sub(C).setY(0).normalize(), W = RG.b2tN(2.5, -19.1, 0).sub(C).setY(0).normalize();
     const prof = a => a <= F ? 0 : a <= F + WT ? R - Math.sqrt(Math.max(0, R * R - (a - F) * (a - F))) : H;
-    const sh = new T.Shape(); sh.moveTo(-A, 0); sh.lineTo(-A, H); sh.lineTo(-F - WT, H);
+    const sh = new T.Shape(); sh.moveTo(-A, -0.3); sh.lineTo(-A, H);   /* 10.12.: Körper reicht 30 cm in den Boden, Fahrfläche 3 cm über dem Boden (Flimmern) */ sh.lineTo(-F - WT, H);
     const N = 22; for (let i = N; i >= 0; i--) { const a = F + WT * i / N; sh.lineTo(-a, prof(a)); }
     for (let i = 0; i <= N; i++) { const a = F + WT * i / N; sh.lineTo(a, prof(a)); }
-    sh.lineTo(A, H); sh.lineTo(A, 0); sh.lineTo(-A, 0);
+    sh.lineTo(A, H); sh.lineTo(A, -0.3); sh.lineTo(-A, -0.3);
     const geo = new T.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false, curveSegments: 1 }); geo.translate(0, 0, -L / 2); geo.computeVertexNormals();
     const g = new T.Group(), M = new T.Matrix4().makeBasis(U, new T.Vector3(0, 1, 0), W); g.quaternion.setFromRotationMatrix(M); g.visible = false;
     const wood = new T.MeshStandardMaterial({ color: 0xb79a72, roughness: 0.72, metalness: 0 });
@@ -2115,16 +2117,37 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const steel = new T.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.25, metalness: 0.9 });
     for (const sgn of [-1, 1]) { const cp = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, L, 12), steel); cp.rotation.x = Math.PI / 2; cp.position.set(sgn * (F + WT), H, 0); g.add(cp); }   // Coping
     const base = new T.Vector3(); let y0 = null;
-    const place = () => { y0 = groundAt(C.x, C.z, 1.0); g.position.set(C.x, y0, C.z); };
+    const place = () => { y0 = groundAt(C.x, C.z, 1.0) + 0.03; g.position.set(C.x, y0, C.z); };
     scene.add(g);
     const loc = (x, z) => { base.set(x - C.x, 0, z - C.z); return { u: base.dot(U), w: base.dot(W) }; };
     const at = (x, z) => { if (!g.visible) return null; if (y0 === null) place(); const q = loc(x, z); if (Math.abs(q.w) > L / 2 || Math.abs(q.u) > A) return null; return y0 + prof(Math.abs(q.u)); };
-    return { g, U, W, F, WT, H, L, A, prof, loc, at, show(v) { if (v && y0 === null) place(); g.visible = v; }, get y0() { return y0; } };
+    const slopeAt = (x, z) => { const q = loc(x, z), au = Math.abs(q.u); if (au <= F || au >= F + WT) return null; const d = au - F, k = d / Math.sqrt(Math.max(1e-4, R * R - d * d)); return { k, s: Math.sign(q.u) }; };   // 10.12.: Steigung der Rundung (für die Brett-Neigung)
+    return { g, U, W, F, WT, H, L, A, prof, loc, at, slopeAt, show(v) { if (v && y0 === null) place(); g.visible = v; }, get y0() { return y0; } };
   })();
   RG.halfpipe = HP;
   function skGround(x, z, y) { let g = groundAt(x, z, y); { const hh = HP.at(x, z); if (hh !== null && hh <= y + 0.55) g = Math.max(g, hh); } const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
-  function placeBoard(pitch) {
-    skB.position.copy(SK.pos); skB.rotation.set(0, SK.th, 0); skB.rotateX(-pitch);
+  const skQ = new T.Quaternion(), skQt = new T.Quaternion(), skN = new T.Vector3(0, 1, 0), skMx = new T.Matrix4(), skYawQ = new T.Quaternion(), skUp = new T.Vector3(0, 1, 0);
+  function skNormal(x, z, y, out) {   // 10.12.: Bodennormale unter dem Brett (Halfpipe analytisch, sonst 4 Messpunkte)
+    const hs = HP.g.visible && HP.at(x, z) !== null ? HP.slopeAt(x, z) : null;
+    if (HP.g.visible && HP.at(x, z) !== null) { if (!hs) return out.set(0, 1, 0); return out.set(-HP.U.x * hs.s * hs.k, 1, -HP.U.z * hs.s * hs.k).normalize(); }
+    const e = 0.18, hx0 = skGround(x - e, z, y), hx1 = skGround(x + e, z, y), hz0 = skGround(x, z - e, y), hz1 = skGround(x, z + e, y);
+    const gx = (hx1 - hx0) / (2 * e), gz = (hz1 - hz0) / (2 * e); if (Math.abs(gx) > 1.5 || Math.abs(gz) > 1.5) return out.set(0, 1, 0);   // Kante/Stufe: nicht kippen
+    return out.set(-gx, 1, -gz).normalize();
+  }
+  function placeBoard(pitch, dt) {
+    skB.position.copy(SK.pos);
+    if (pitch === undefined || dt === undefined) { skB.rotation.set(0, SK.th, 0); skB.rotateX(-(pitch || 0)); skQ.copy(skB.quaternion); }
+    else {
+      skYawQ.setFromAxisAngle(skUp, SK.th);
+      if (SK.hp && SK.air && SK.hpQ) { let d = SK.th - SK.hp.th0; skQt.setFromAxisAngle(skUp, d).multiply(SK.hpQ); skQ.copy(skQt); }   // Halfpipe-Air: Neigung vom Absprung halten, nur drehen
+      else {
+        if (SK.air || SK.grind) skN.lerp(skUp, Math.min(1, 3 * dt)).normalize(); else skN.copy(skNormal(SK.pos.x, SK.pos.z, SK.pos.y, new T.Vector3()));
+        const fw = new T.Vector3(0, 0, 1).applyQuaternion(skYawQ); fw.addScaledVector(skN, -fw.dot(skN)).normalize(); const sd = new T.Vector3().crossVectors(skN, fw).normalize();
+        skMx.makeBasis(sd, skN, fw); skQt.setFromRotationMatrix(skMx);
+        skQ.slerp(skQt, SK.air || SK.grind ? Math.min(1, 6 * dt) : Math.min(1, 18 * dt));
+      }
+      skB.quaternion.copy(skQ);
+    }
     skDeck.rotation.set(0, SK.shov >= 0 ? SK.shov * Math.PI * 2 : 0, SK.flip >= 0 ? SK.flip * Math.PI * 2 : 0); skDeck.position.y = (SK.flip >= 0 ? Math.sin(SK.flip * Math.PI) * 0.12 : 0);
   }
   skHome();
@@ -2216,7 +2239,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = f.x * Uo.x + f.z * Uo.z;
             if (out > 0.25) { const along = f.x * HP.W.x + f.z * HP.W.z, fr = f.clone().addScaledVector(Uo, -2 * out);
               SK.hp = { vx: HP.W.x * along * SK.v, vz: HP.W.z * along * SK.v, sp: SK.v, th0: SK.th, th1: Math.atan2(-fr.x, -fr.z), t: 0, T: 2 * SK.v * out * 1.15 / 12 };
-              SK.air = true; SK.vy = SK.v * out * 1.15; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; } }
+              SK.air = true; SK.vy = SK.v * out * 1.15; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
       } else { SK.th -= str * 1.2 * dt; f = skFwd(SK.th); }
       if (SK.hp && SK.air) { const H_ = SK.hp; H_.t += dt; let d = H_.th1 - H_.th0; d = Math.atan2(Math.sin(d), Math.cos(d)); SK.th = H_.th0 + d * Math.min(1, H_.t / Math.max(0.2, H_.T)); f = skFwd(SK.th); }
@@ -2260,7 +2283,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (SK.shov >= 0 && SK.air) { SK.shov += dt / 0.45; if (SK.shov >= 1) { SK.shov = -1; SK.done.push('360 Shove-it'); } }
     }
     if (SK.pos.y < -5) { skHome(); }
-    placeBoard(SK.air || SK.grind ? 0 : Math.atan(SK.slope));
+    placeBoard(0, dt);   // 10.12.: Brett liegt parallel zum Boden (Neigung + Seitenneigung), in der Halfpipe-Luft bleibt die Absprung-Neigung
     RG.player.start.set(SK.pos.x, SK.pos.y + RG.R + 0.15, SK.pos.z); RG.player.end.set(SK.pos.x, SK.pos.y + RG.H - RG.R + 0.15, SK.pos.z); RG.vel.set(0, 0, 0);
     // Verfolgerkamera
     const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
