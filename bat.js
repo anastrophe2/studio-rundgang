@@ -2139,7 +2139,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (pitch === undefined || dt === undefined) { skB.rotation.set(0, SK.th, 0); skB.rotateX(-(pitch || 0)); skQ.copy(skB.quaternion); }
     else {
       skYawQ.setFromAxisAngle(skUp, SK.th);
-      if (SK.hp && SK.air && SK.hpQ) { let d = SK.th - SK.hp.th0; skQt.setFromAxisAngle(skUp, d).multiply(SK.hpQ); skQ.copy(skQt); }   // Halfpipe-Air: Neigung vom Absprung halten, nur drehen
+      if (SK.hp && SK.air && SK.hpQ) { const d = SK.th - SK.hp.th0; skQt.setFromAxisAngle(skUp, d); skQ.copy(SK.hpQ).multiply(skQt); }   // 10.12.: Drehen in der Luft um die eigene Hochachse des Bretts (bleibt parallel zur Rampe)   // Halfpipe-Air: Neigung vom Absprung halten, nur drehen
       else {
         if (SK.air || SK.grind) skN.lerp(skUp, Math.min(1, 3 * dt)).normalize(); else skN.copy(skNormal(SK.pos.x, SK.pos.z, SK.pos.y, new T.Vector3()));
         const fw = new T.Vector3(0, 0, 1).applyQuaternion(skYawQ); fw.addScaledVector(skN, -fw.dot(skN)).normalize(); const sd = new T.Vector3().crossVectors(skN, fw).normalize();
@@ -2209,7 +2209,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       J = !!(k.Space || ip.jump || (pi && pi.jump)); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
     }
     mFlip = tFlip = tShov = false;
-    const jP = J && !SK.prevJ, fP = F && !SK.prevF, sP = S && !SK.prevS; SK.prevJ = J; SK.prevF = F; SK.prevS = S;
+    if (J) SK.jT = Math.min(1, (SK.prevJ ? (SK.jT || 0) : 0) + dt);   // 10.12.: Sprung erst beim Loslassen, Höhe nach Haltedauer (max. 1 s = volle Höhe)
+    const jP = !J && SK.prevJ && !SK.air, jK = Math.sqrt(0.2 + 0.8 * Math.min(1, SK.jT || 0)), fP = F && !SK.prevF, sP = S && !SK.prevS; SK.prevJ = J; SK.prevF = F; SK.prevS = S; if (jP) SK.jT = 0;
     const grass = -SK.pos.z > NWALL + 0.02 && !SK.air && SK.pos.y < 0.3;
     if (SK.bail > 0) { SK.bail -= dt; thr = 0; }
     let f = skFwd(SK.th);
@@ -2217,7 +2218,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const G = SK.grind, R = G.r, L = R.a.distanceTo(R.b);
       G.s += G.dir * SK.v * dt; SK.v *= Math.exp(-0.35 * dt);
       SK.pos.copy(R.a).lerp(R.b, G.s / L);
-      if (jP) { SK.grind = null; SK.air = true; SK.vy = 4.6; sPop(); }
+      if (jP) { SK.grind = null; SK.air = true; SK.vy = 4.6 * jK; sPop(); }
       else if (G.s < -0.05 || G.s > L + 0.05 || SK.v < 0.8) { SK.grind = null; SK.air = true; SK.vy = 0.8; }
       if (!SK.grind) showTrick(G.trick, (G.s * 0 + Math.round(G.len * 10) / 10) + ' m');
       else G.len += SK.v * dt;
@@ -2228,21 +2229,21 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         f = skFwd(SK.th);
         const VM = grass ? 4.6 : 8.5;
         if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
-        if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 5 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);
+        if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 5 * dt) : SK.v < -1.5 ? Math.min(-1.5, SK.v - thr * 5 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
         SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
-        if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8; SK.apex = SK.pos.y; SK.done = []; sPop(); }
-        if (!SK.air && HP.g.visible && SK.v > 0.6) {   // Halfpipe: oben an der Rundung senkrecht in die Luft, Landung mit 180°-Drehung
-          const q = HP.loc(SK.pos.x, SK.pos.z), au = Math.abs(q.u);
+        if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
+        if (!SK.air && HP.g.visible && Math.abs(SK.v) > 0.6) {   // Halfpipe: oben an der Rundung senkrecht in die Luft; 10.12.: keine automatische Drehung, auch rückwärts (Fakie)
+          const q = HP.loc(SK.pos.x, SK.pos.z), au = Math.abs(q.u), sv = Math.sign(SK.v), sp = Math.abs(SK.v);
           if (Math.abs(q.w) < HP.L / 2 && au > HP.F + HP.WT * 0.9 && au < HP.F + HP.WT) {
-            const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = f.x * Uo.x + f.z * Uo.z;
-            if (out > 0.25) { const along = f.x * HP.W.x + f.z * HP.W.z, fr = f.clone().addScaledVector(Uo, -2 * out);
-              SK.hp = { vx: HP.W.x * along * SK.v, vz: HP.W.z * along * SK.v, sp: SK.v, th0: SK.th, th1: Math.atan2(-fr.x, -fr.z), t: 0, T: 2 * SK.v * out * 1.15 / 12 };
-              SK.air = true; SK.vy = SK.v * out * 1.15; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
+            const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = (f.x * Uo.x + f.z * Uo.z) * sv;
+            if (out > 0.25) { const along = (f.x * HP.W.x + f.z * HP.W.z) * sv;
+              SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
+              SK.air = true; SK.vy = sp * out * 1.15; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
       } else { SK.th -= str * 1.2 * dt; f = skFwd(SK.th); }
-      if (SK.hp && SK.air) { const H_ = SK.hp; H_.t += dt; let d = H_.th1 - H_.th0; d = Math.atan2(Math.sin(d), Math.cos(d)); SK.th = H_.th0 + d * Math.min(1, H_.t / Math.max(0.2, H_.T)); f = skFwd(SK.th); }
+      // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
       { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
@@ -2269,7 +2270,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         }
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
-          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; SK.th = H_.th1; f = skFwd(SK.th); SK.v = H_.sp * 0.96; if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) SK.done.push('Air 180'); }
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96 * (inw >= 0 ? 1 : -1); let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) SK.done.push(d > 2.4 ? 'Air 180' : 'Fakie Air'); }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = (SK.flip >= 0 && SK.flip < 0.82) || (SK.shov >= 0 && SK.shov < 0.82);
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
