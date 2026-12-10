@@ -2203,14 +2203,16 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const gp = gp_(), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
     let thr = 0, str = 0, J = false, F = false, S = false;
     if (live) {
-      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (pushDown ? 1 : 0) : (ip.y || 0)) + (pi ? pi.y : 0) + bv(7) - bv(6);
+      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
       J = !!(k.Space || ip.jump || (pi && pi.jump)); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
     }
     mFlip = tFlip = tShov = false;
+    SK.clk = (SK.clk || 0) + dt;   // Spielzeit (für das Push-Fenster)
     if (J) SK.jT = Math.min(1, (SK.prevJ ? (SK.jT || 0) : 0) + dt);   // 10.12.: Sprung erst beim Loslassen, Höhe nach Haltedauer (max. 1 s = volle Höhe)
-    const jP = !J && SK.prevJ && !SK.air, jK = Math.sqrt(0.2 + 0.8 * Math.min(1, SK.jT || 0)), fP = F && !SK.prevF, sP = S && !SK.prevS; SK.prevJ = J; SK.prevF = F; SK.prevS = S; if (jP) SK.jT = 0;
+    const jRel = !J && SK.prevJ; if (jRel) { SK.jRelT = SK.clk; SK.jRelK = Math.sqrt(0.2 + 0.8 * Math.min(1, SK.jT || 0)); }
+    const jP = !J && SK.prevJ && !SK.air && !SK.hpNear, jK = Math.sqrt(0.2 + 0.8 * Math.min(1, SK.jT || 0)), fP = F && !SK.prevF, sP = S && !SK.prevS; SK.prevJ = J; SK.prevF = F; SK.prevS = S; if (jP) SK.jT = 0;
     const grass = -SK.pos.z > NWALL + 0.02 && !SK.air && SK.pos.y < 0.3;
     if (SK.bail > 0) { SK.bail -= dt; thr = 0; }
     let f = skFwd(SK.th);
@@ -2225,25 +2227,27 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (Math.random() < 0.5) spray(SK.pos.clone().setY(SK.pos.y + 0.01), 0xffc060, 2, 1.5, 0.012);
     } else {
       if (!SK.air) {
-        SK.th -= str * (1.9 - Math.min(0.9, Math.abs(SK.v) / 10)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.5);
+        SK.th -= str * (3.0 - Math.min(1.3, Math.abs(SK.v) / 7)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.6);   // 10.12.: engerer Wendekreis (vorher 1,9 − v/10)
         f = skFwd(SK.th);
         const VM = grass ? 4.6 : 8.5;
         if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
-        if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 5 * dt) : SK.v < -1.5 ? Math.min(-1.5, SK.v - thr * 5 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
+        if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 10 * dt) : SK.v < -1.5 ? Math.min(-1.5, SK.v - thr * 10 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);   // 10.12.: bremst schneller (10 statt 5 m/s²)   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
         SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
         if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
+        SK.hpNear = false; if (!SK.air && HP.g.visible) { const qn = HP.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); SK.hpNear = Math.abs(qn.w) < HP.L / 2 && an > HP.F + HP.WT * 0.6 && an < HP.F + HP.WT; }
         if (!SK.air && HP.g.visible && Math.abs(SK.v) > 0.6) {   // Halfpipe: oben an der Rundung senkrecht in die Luft; 10.12.: keine automatische Drehung, auch rückwärts (Fakie)
           const q = HP.loc(SK.pos.x, SK.pos.z), au = Math.abs(q.u), sv = Math.sign(SK.v), sp = Math.abs(SK.v);
           if (Math.abs(q.w) < HP.L / 2 && au > HP.F + HP.WT * 0.9 && au < HP.F + HP.WT) {
             const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = (f.x * Uo.x + f.z * Uo.z) * sv;
             if (out > 0.25) { const along = (f.x * HP.W.x + f.z * HP.W.z) * sv;
               SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
-              SK.air = true; SK.vy = sp * out * 1.15; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
+              SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.hpPush = false; if (SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += 1.8 * (SK.jRelK || 1); SK.hpPush = true; } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
       } else { SK.th -= str * 1.2 * dt; f = skFwd(SK.th); }
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
+      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.vy += 1.8 * SK.jRelK; SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
       { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
@@ -2270,7 +2274,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         }
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
-          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96 * (inw >= 0 ? 1 : -1); let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) SK.done.push(d > 2.4 ? 'Air 180' : 'Fakie Air'); }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96; if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); }   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) SK.done.push(d > 2.4 ? 'Air 180' : 'Air'); }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = (SK.flip >= 0 && SK.flip < 0.82) || (SK.shov >= 0 && SK.shov < 0.82);
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
@@ -2310,7 +2314,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8 && aimSphere(SK.pos.x, SK.pos.y + 0.08, SK.pos.z, 0.45);
       bSk.hidden = !(SK.on || skNear) || (!SK.on && (!bPick.hidden || !bCar.hidden)); bSk.classList.toggle('on', SK.on);
       bSk.innerHTML = (SK.on ? 'Absteigen' : 'Skateboard fahren') + (RG.touch ? '' : '<kbd>E</kbd>');
-      const tOn = SK.on && RG.touch; bPush.hidden = bFlip.hidden = bShov.hidden = !tOn; if (!tOn) pushDown = false;
+      const tOn = SK.on && RG.touch; bPush.hidden = true; bFlip.hidden = bShov.hidden = !tOn; pushDown = false;
       const bj = document.getElementById('bJump'); if (bj && SK.on) bj.textContent = 'Ollie'; else if (bj && !RG.drive && bj.textContent === 'Ollie') bj.textContent = 'Springen';
     }
     if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }
