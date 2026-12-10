@@ -2206,7 +2206,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      J = !!(k.Space || ip.jump || (pi && pi.jump)); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
+      J = !!(k.Space || ip.jump || (pi && pi.jump)); if (J && !SK.air) thr = Math.max(thr, 1); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
     }
     mFlip = tFlip = tShov = false;
     SK.clk = (SK.clk || 0) + dt;   // Spielzeit (für das Push-Fenster)
@@ -2229,25 +2229,27 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (!SK.air) {
         SK.th -= str * (3.0 - Math.min(1.3, Math.abs(SK.v) / 7)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.6);   // 10.12.: engerer Wendekreis (vorher 1,9 − v/10)
         f = skFwd(SK.th);
-        const VM = grass ? 4.6 : 8.5;
+        const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.3 : inHP ? 8.5 : 4.25;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
         if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
         if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 10 * dt) : SK.v < -1.5 ? Math.min(-1.5, SK.v - thr * 10 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);   // 10.12.: bremst schneller (10 statt 5 m/s²)   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
-        SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
+        SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
         if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
-        SK.hpNear = false; if (!SK.air && HP.g.visible) { const qn = HP.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); SK.hpNear = Math.abs(qn.w) < HP.L / 2 && an > HP.F + HP.WT * 0.6 && an < HP.F + HP.WT; }
+        SK.hpNear = false; if (!SK.air && HP.g.visible) { const qn = HP.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); SK.hpNear = Math.abs(qn.w) < HP.L / 2 && an > HP.F + HP.WT * 0.6 && an < HP.F + HP.WT && Math.sign(SK.v) * (f.x * HP.U.x + f.z * HP.U.z) * Math.sign(qn.u) > 0; }   // nur beim Hochfahren Richtung Kante
+        if (SK.hpNear && jRel) SK.hpPend = 2.6 * SK.jRelK;   // 10.12. 23:16: oben in der Halfpipe springen = beim Abheben höher
+        if (!SK.hpNear && !SK.air) SK.hpPend = 0;
         if (!SK.air && HP.g.visible && Math.abs(SK.v) > 0.6) {   // Halfpipe: oben an der Rundung senkrecht in die Luft; 10.12.: keine automatische Drehung, auch rückwärts (Fakie)
           const q = HP.loc(SK.pos.x, SK.pos.z), au = Math.abs(q.u), sv = Math.sign(SK.v), sp = Math.abs(SK.v);
           if (Math.abs(q.w) < HP.L / 2 && au > HP.F + HP.WT * 0.9 && au < HP.F + HP.WT) {
             const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = (f.x * Uo.x + f.z * Uo.z) * sv;
             if (out > 0.25) { const along = (f.x * HP.W.x + f.z * HP.W.z) * sv;
               SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
-              SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.hpPush = false; if (SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += 1.8 * (SK.jRelK || 1); SK.hpPush = true; } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
+              SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; if (SK.hpPend) { SK.vy += SK.hpPend; SK.hpPend = 0; SK.hpPush = true; } else if (SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += 2.6 * (SK.jRelK || 1); SK.hpPush = true; } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
-      } else { SK.th -= str * 1.2 * dt; f = skFwd(SK.th); }
+      } else { SK.th -= str * 7.0 * dt; SK.spin = (SK.spin || 0) + str * 7.0 * dt; f = skFwd(SK.th); }   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
-      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.vy += 1.8 * SK.jRelK; SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
+      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.vy += 2.6 * SK.jRelK; SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
       { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
@@ -2274,7 +2276,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         }
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
-          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96; if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); }   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) SK.done.push(d > 2.4 ? 'Air 180' : 'Air'); }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96; if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); }   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = (SK.flip >= 0 && SK.flip < 0.82) || (SK.shov >= 0 && SK.shov < 0.82);
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
