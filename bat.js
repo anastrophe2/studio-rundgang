@@ -2268,7 +2268,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         }
       } else { const rs = railNear() ? 0 : str * 7.0 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.th); }   // 11.12.: über der Rail dreht der Stick nicht (er wählt den Grind); beim Flip darf man drehen   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
-      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.hpH = (SK.hpH || 0) + 1; SK.vy = Math.sqrt(Math.max(0, SK.vy * SK.vy + 24)); SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
+      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.45) {   /* 11.12.: auch noch bis 0,45 s nach dem Abheben */ SK.hpH = (SK.hpH || 0) + 1; SK.vy = Math.sqrt(Math.max(0, SK.vy * SK.vy + 24)); SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
       { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
@@ -3888,7 +3888,8 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       '#rgPS .ps.run{box-shadow:0 0 0 2px rgba(255,255,255,.8) inset}' +
       '#rgPSHint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:8px 16px;border-radius:20px;background:rgba(10,12,13,.62);color:#fff;font:600 15px system-ui;white-space:nowrap;pointer-events:none}' +
       'html.rgPS #bJump,html.rgPS #bRun,html.rgPS #bFlip,html.rgPS #bShov,html.rgPS #bPush,html.rgPS #bHit,html.rgPS #bThrow,html.rgPS #bGas,html.rgPS #bBrk,html.rgPS #bTret,html.rgPS #bWhee,html.rgPS #bBrems{opacity:0!important;pointer-events:none!important}' +
-      'html.rgPS #rgTalk,html.rgPS #rgPick,html.rgPS #rgCar,html.rgPS #rgGob,html.rgPS #rgSk,html.rgPS #rgBk,html.rgPS #rgDoor,html.rgPS #rgTv,html.rgPS #rgPq,html.rgPS #rgIce,html.rgPS #rgTvGo,html.rgPS #rgCans{opacity:0!important;pointer-events:none!important}';
+      'html.rgPS:not(.rgPSw) #rgTalk,html.rgPS:not(.rgPSw) #rgPick,html.rgPS:not(.rgPSw) #rgCar,html.rgPS:not(.rgPSw) #rgGob,html.rgPS:not(.rgPSw) #rgSk,html.rgPS:not(.rgPSw) #rgBk,html.rgPS:not(.rgPSw) #rgDoor,html.rgPS:not(.rgPSw) #rgTv,html.rgPS:not(.rgPSw) #rgPq,html.rgPS:not(.rgPSw) #rgIce,html.rgPS:not(.rgPSw) #rgTvGo,html.rgPS:not(.rgPSw) #rgCans{opacity:0!important;pointer-events:none!important}' +
+      '#rgPS .ps.txt{font:600 11px system-ui;letter-spacing:-.01em}#rgPS .ps[hidden],#rgPS[hidden],#rgPSHint[hidden]{display:none!important}';   // 11.12. 22:50: zu Fuß Text statt Symbole, Aktionsknöpfe wieder mittig
     document.head.appendChild(st);
     const box = document.createElement('div'); box.id = 'rgPS'; box.hidden = true;
     const mk = (cls, sym) => { const b = document.createElement('div'); b.className = 'ps ' + cls; b.textContent = sym; box.appendChild(b); return b; };
@@ -3904,7 +3905,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const label = el => (el ? (el.textContent || '').replace(/\s*\b[EGQ]\b\s*$/, '').trim() : '');
     const held = {};
     const press = (key, el, down) => { el.classList.toggle('on', down); const m = mode();
-      if (key === 'x' && m === 'walk') { if (down) { const hi = first(HIGH); if (hi) fire(hi, 'touchstart'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart'); } return; }   // 11.12.: zu Fuß ✕ = Angreifen
+      if (key === 'x' && m === 'walk') { if (down && vis(E('bHit'))) fire(E('bHit'), 'touchstart'); return; }   // 11.12.: zu Fuß ✕ = Angreifen
       if (key === 'c' && m === 'walk') { const t = E('bJump'); if (down) { held.c = t; fire(t, 'touchstart'); } else { fire(held.c || t, 'touchend'); held.c = null; } return; }   // zu Fuß ○ = Springen
       if (key === 'x') { const t = m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'); if (down) { held.x = t; fire(t, 'touchstart'); } else { fire(held.x || t, 'touchend'); held.x = null; } }
       if (key === 'q') { if (down) { const t = m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'); held.q = t; fire(t, 'touchstart'); } else { fire(held.q, 'touchend'); held.q = null; } }
@@ -3926,10 +3927,14 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const on = !!(RG.touch && RG.active && !document.getElementById('touch')?.hidden);
       document.documentElement.classList.toggle('rgPS', !!RG.touch); box.hidden = !on;
       if (!on) { hint.hidden = true; return; }
-      const m = mode(), S = sk(), parts = [];
+      const m = mode(), S = sk(), parts = [], walk = m === 'walk' && !RG.wpn;   // zu Fuß ohne Waffe: Erkundungs-Ansicht mit Text
+      document.documentElement.classList.toggle('rgPSw', walk);
+      for (const [b, sym] of [[bT, '△'], [bC, '○'], [bX, '✕'], [bQ, '□']]) { b.classList.toggle('txt', walk); if (!walk) { if (b.textContent !== sym) b.textContent = sym; b.hidden = false; } }
+      if (walk) { const hb = E('bHit'); bT.hidden = true; bC.textContent = 'Springen'; bQ.textContent = 'Rennen'; bX.hidden = !vis(hb); if (vis(hb)) bX.textContent = hb.textContent || 'Schlagen';
+        hint.hidden = true; bQ.classList.toggle('run', !!E('bRun') && E('bRun').classList.contains('on')); return; }
       if (m === 'skate' && S && S.air) parts.push('△ Grinden'); else { const a = first(LOW); if (a) parts.push('△ ' + label(a)); else if (vis(E('bThrow'))) parts.push('△ Werfen'); }
       const hi = first(HIGH); if (m === 'walk') { if (hi) parts.push('✕ ' + label(hi)); else if (vis(E('bHit'))) parts.push('✕ ' + (E('bHit').textContent || 'Schlagen')); } else if (hi) parts.push('○ ' + label(hi));   // Schusswaffen/Panzerfaust/Armbrust: „Schießen“ else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
-      if (m === 'skate') parts.push('□ Flip'); else if (m === 'car') parts.push('✕ Gas  □ Bremse'); else if (m === 'bike') parts.push('✕ Treten  □ Bremse');
+      if (m === 'walk') parts.push('○ Springen'); if (m === 'skate') parts.push('□ Flip'); else if (m === 'car') parts.push('✕ Gas  □ Bremse'); else if (m === 'bike') parts.push('✕ Treten  □ Bremse');
       const txt = parts.join('   '); if (hint.textContent !== txt) hint.textContent = txt; hint.hidden = !txt;
       bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
     } };
@@ -3962,7 +3967,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   (function tick() {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
     hand.visible = has && RG.active && !gHeld() && !RG.drive;
-    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = (HG === XBOW || (HG && HG.cfg.gun)) ? 'Schießen' : 'Schlagen'; }
+    { const HG = heldG(); bHit.hidden = !((has || (HG && HG.cfg.swing)) && RG.active && RG.touch && !RG.drive); bHit.textContent = (HG === XBOW || (HG && HG.cfg.gun)) ? 'Schießen' : 'Schlagen'; RG.wpn = !!(has || (HG && !HG.cfg.noDmg && (HG === XBOW || HG.cfg.gun || HG.cfg.swing))); }   // 11.12.: Waffe in der Hand -> Gaming-Overlay (nicht bei Klobürste/Fernbedienung)
     const ph = padHit(); if (ph && !padPrev) doSwing(); padPrev = ph;
     climbBoost(now);
     if (RG.active && wasFloor && !RG.onFloor && RG.vel && RG.vel.y > 4.5) play('jump', 0.7); wasFloor = !!RG.onFloor;
