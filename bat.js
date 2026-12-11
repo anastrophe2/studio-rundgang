@@ -2085,7 +2085,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const RAILS = [];
   {
     const steel = mat(0x8c939b, 0.3, 0.9), g = new T.Group();
-    const ra = RG.b2t(-5.8, -1.0, 4.1), rb = RG.b2t(-2.6, -1.0, 4.1), gy = groundAt(ra.x, ra.z, 4.5), RH = gy + 0.38;
+    const ra = RG.b2tN(11.5, -19.1, 0), rb = RG.b2tN(14.7, -19.1, 0), gy = groundAt(ra.x, ra.z, 1.0), RH = gy + 0.38;   // 11.12.: aus der leeren OG-Fläche in den Hof, 5 m östlich der Halfpipe (Halfpipe x −3,5…6,5)
     const tube = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, ra.distanceTo(rb), 12), steel); tube.rotation.z = Math.PI / 2; tube.position.set((ra.x + rb.x) / 2, RH, ra.z); g.add(tube);
     for (const x of [ra.x + 0.3, (ra.x + rb.x) / 2, rb.x - 0.3]) { const p = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.38, 8), steel); p.position.set(x, gy + 0.19, ra.z); g.add(p);
       const f = new T.Mesh(new T.BoxGeometry(0.3, 0.02, 0.08), steel); f.position.set(x, gy + 0.01, ra.z); g.add(f); }
@@ -2126,7 +2126,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   })();
   RG.halfpipe = HP;
   function skGround(x, z, y) { let g = groundAt(x, z, y); { const hh = HP.at(x, z); if (hh !== null && hh <= y + 0.55) g = Math.max(g, hh); } const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
-  const skQ = new T.Quaternion(), skQt = new T.Quaternion(), skN = new T.Vector3(0, 1, 0), skMx = new T.Matrix4(), skYawQ = new T.Quaternion(), skUp = new T.Vector3(0, 1, 0);
+  const skXA = new T.Vector3(1, 0, 0), skQ = new T.Quaternion(), skQt = new T.Quaternion(), skN = new T.Vector3(0, 1, 0), skMx = new T.Matrix4(), skYawQ = new T.Quaternion(), skUp = new T.Vector3(0, 1, 0);
   function skNormal(x, z, y, out) {   // 10.12.: Bodennormale unter dem Brett (Halfpipe analytisch, sonst 4 Messpunkte)
     const hs = HP.g.visible && HP.at(x, z) !== null ? HP.slopeAt(x, z) : null;
     if (HP.g.visible && HP.at(x, z) !== null) { if (!hs) return out.set(0, 1, 0); return out.set(-HP.U.x * hs.s * hs.k, 1, -HP.U.z * hs.s * hs.k).normalize(); }
@@ -2147,8 +2147,11 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         skQ.slerp(skQt, SK.air || SK.grind ? Math.min(1, 6 * dt) : Math.min(1, 18 * dt));
       }
       skB.quaternion.copy(skQ);
+      { const G = SK.grind, xa = G ? (G.v === 'n' ? -0.26 : G.v === 't' ? 0.26 : 0) : (SK.manA || 0), ya = G && G.v === 'bl' ? Math.PI / 2 : G && G.v === 'br' ? -Math.PI / 2 : 0;   // 11.12.: Boardslide quer, Nosegrind/5-0 und Manual geneigt
+        if (ya) { skB.quaternion.multiply(skQt.setFromAxisAngle(skUp, ya)); skB.position.y -= 0.06; }
+        if (Math.abs(xa) > 1e-3) { skB.quaternion.multiply(skQt.setFromAxisAngle(skXA, xa)); skB.position.y += 0.3 * Math.abs(Math.sin(xa)); } }
     }
-    skDeck.rotation.set(0, SK.shov >= 0 ? SK.shov * Math.PI * 2 : 0, SK.flip >= 0 ? SK.flip * Math.PI * 2 : 0); skDeck.position.y = (SK.flip >= 0 ? Math.sin(SK.flip * Math.PI) * 0.12 : 0);
+    skDeck.rotation.set(0, SK.flip >= 0 && SK.tr ? SK.flip * Math.PI * SK.tr.sy : 0, SK.flip >= 0 && SK.tr ? SK.flip * Math.PI * 2 * SK.tr.fz : 0); skDeck.position.y = (SK.flip >= 0 ? Math.sin(SK.flip * Math.PI) * 0.12 : 0);
   }
   skHome();
   const trickEl = document.createElement('div'); trickEl.id = 'rgTrick'; trickEl.hidden = true; document.body.appendChild(trickEl);
@@ -2159,7 +2162,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     document.head.appendChild(s); }
   let trickT = 0; const showTrick = (t, sub) => { trickEl.innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); trickEl.hidden = false; trickT = 1.6; };
   const tb = (id, txt) => { const b = document.createElement('div'); b.className = 'tbtn'; b.id = id; b.textContent = txt; b.hidden = true; (document.getElementById('touch') || document.body).appendChild(b); return b; };
-  const bPush = tb('bPush', 'Anschieben'), bFlip = tb('bFlip', 'Kickflip'), bShov = tb('bShov', 'Shove-it');
+  const bPush = tb('bPush', 'Anschieben'), bFlip = tb('bFlip', 'Flip'), bShov = tb('bShov', 'Shove-it');
   let pushDown = false, tFlip = false, tShov = false;
   bPush.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); pushDown = true; }, { passive: false });
   bPush.addEventListener('touchend', e => { e.preventDefault(); pushDown = false; }, { passive: false });
@@ -2184,7 +2187,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
-    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Kickflip (in der Luft)'], ['R', '360 Shove-it (in der Luft)'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
+    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Flip in der Luft, Richtung mit WASD (8 Flips)'], ['W→S / S→W schnell', 'Manual / Nose Manual'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
   }
   function skOff(force) {
     if (!SK.on) return; SK.on = false; SK.hp = null; HP.show(false); RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
@@ -2198,6 +2201,12 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0); cam.rotation.set(0, SK.th, 0);
   }
   const skCap = new (RG.player.constructor)();
+  const FLIPS = [   // 11.12.: Stickrichtung beim Flip-Knopf (0 = rechts, gegen den Uhrzeigersinn): fz = Kickflip(+1)/Heelflip(−1), sy = Pop Shove-it Richtung (180°)
+    { n: 'Kickflip', fz: 1, sy: 0 }, { n: 'Varial Kickflip', fz: 1, sy: 1 }, { n: 'Pop Shove-it', fz: 0, sy: 1 }, { n: 'Inward Heelflip', fz: -1, sy: 1 },
+    { n: 'Heelflip', fz: -1, sy: 0 }, { n: 'Varial Heelflip', fz: -1, sy: -1 }, { n: 'Frontside Pop Shove-it', fz: 0, sy: -1 }, { n: 'Hardflip', fz: 1, sy: -1 }];
+  const flipFor = (x, y) => Math.hypot(x, y) < 0.35 ? FLIPS[0] : FLIPS[((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8];
+  function railNear() { for (const R of RAILS) { const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.divideScalar(L), d = SK.pos.clone().sub(R.a), t = d.dot(u); if (t > -0.5 && t < L + 0.5 && Math.hypot(d.x - u.x * t, d.z - u.z * t) < 1.2 && SK.pos.y > R.a.y - 0.3) return true; } return false; }
+  function manEnd(quiet) { if (SK.man && !SK.air && !quiet && (SK.manL || 0) > 0.5) showTrick(SK.man > 0 ? 'Manual' : 'Nose Manual', Math.round(SK.manL * 10) / 10 + ' m'); SK.man = 0; SK.manL = 0; }
   function skStep(dt) {
     const k = RG.keys || {}, ip = RG.inp || {}, pi = RG.padIn, live = RG.active && !RG.frozen && !overT;
     const gp = gp_(), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
@@ -2206,9 +2215,15 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      J = !!(k.Space || ip.jump || (pi && pi.jump)); if (J && !SK.air) thr = Math.max(thr, 1); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
+      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || (pi && pi.jump)); if (J && !SK.air) thr = Math.max(thr, 1); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
     }
+    if (!live) { SK.stx = 0; SK.sty = 0; }
     mFlip = tFlip = tShov = false;
+    { // 11.12.: Manual – Stick schnell vor -> zurück (Manual) bzw. zurück -> vor (Nose Manual), max. 0,5 s Abstand; geht auch in der Luft (gilt ab der Landung)
+      const y = SK.sty || 0, py = SK.pSty || 0; SK.pSty = y;
+      if (y > 0.6 && py <= 0.6) { if (SK.clk - (SK.mB ?? -9) < 0.5 && !SK.grind) { SK.man = -1; SK.mB = -9; SK.manL = 0; } else SK.mF = SK.clk; }
+      if (y < -0.6 && py >= -0.6) { if (SK.clk - (SK.mF ?? -9) < 0.5 && !SK.grind) { SK.man = 1; SK.mF = -9; SK.manL = 0; } else SK.mB = SK.clk; }
+    }
     SK.clk = (SK.clk || 0) + dt;   // Spielzeit (für das Push-Fenster)
     if (J) SK.jT = Math.min(1, (SK.prevJ ? (SK.jT || 0) : 0) + dt);   // 10.12.: Sprung erst beim Loslassen, Höhe nach Haltedauer (max. 1 s = volle Höhe)
     const jRel = !J && SK.prevJ; if (jRel) { SK.jRelT = SK.clk; SK.jRelK = Math.sqrt(0.2 + 0.8 * Math.min(1, SK.jT || 0)); }
@@ -2227,7 +2242,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (Math.random() < 0.5) spray(SK.pos.clone().setY(SK.pos.y + 0.01), 0xffc060, 2, 1.5, 0.012);
     } else {
       if (!SK.air) {
-        SK.th -= str * (3.0 - Math.min(1.3, Math.abs(SK.v) / 7)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.6);   // 10.12.: engerer Wendekreis (vorher 1,9 − v/10)
+        SK.th -= str * (1.9 - Math.min(0.9, Math.abs(SK.v) / 10)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.5);   // 11.12.: am Boden wieder weiter Wendekreis (in der Luft schnell)
         f = skFwd(SK.th);
         const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.3 : inHP ? 8.5 : 4.25;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
         if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
@@ -2235,7 +2250,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
-        if (jP && SK.bail <= 0) { SK.air = true; SK.vy = 4.8 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
+        if (jP && SK.bail <= 0) { manEnd(); SK.air = true; SK.vy = 4.8 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
         SK.hpNear = false; if (!SK.air && HP.g.visible) { const qn = HP.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); SK.hpNear = Math.abs(qn.w) < HP.L / 2 && an > HP.F + HP.WT * 0.6 && an < HP.F + HP.WT && Math.sign(SK.v) * (f.x * HP.U.x + f.z * HP.U.z) * Math.sign(qn.u) > 0; }   // nur beim Hochfahren Richtung Kante
         if (SK.hpNear && jRel) SK.hpPend = 2.6 * SK.jRelK;   // 10.12. 23:16: oben in der Halfpipe springen = beim Abheben höher
         if (!SK.hpNear && !SK.air) SK.hpPend = 0;
@@ -2247,7 +2262,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
               SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
               SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; if (SK.hpPend) { SK.vy += SK.hpPend; SK.hpPend = 0; SK.hpPush = true; } else if (SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += 2.6 * (SK.jRelK || 1); SK.hpPush = true; } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
-      } else { SK.th -= str * 7.0 * dt; SK.spin = (SK.spin || 0) + str * 7.0 * dt; f = skFwd(SK.th); }   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
+      } else { const rs = SK.flip >= 0 || railNear() ? 0 : str * 7.0 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.th); }   // 11.12.: beim Flip und über der Rail dreht der Stick nicht (er wählt den Trick)   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
       if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.vy += 2.6 * SK.jRelK; SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
@@ -2264,31 +2279,34 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       }
       if (SK.air) {
         SK.vy -= 12 * dt; SK.pos.y += SK.vy * dt; SK.apex = Math.max(SK.apex, SK.pos.y);
-        if (fP && SK.flip < 0) SK.flip = 0; if (sP && SK.shov < 0) SK.shov = 0;
+        if ((fP || sP) && SK.flip < 0) { SK.tr = flipFor(SK.stx || 0, SK.sty || 0); SK.flip = 0; }   // 11.12.: ein Flip-Knopf, Stickrichtung wählt einen von 8 Flips
         // Grind fangen
         if (SK.vy < 1) for (const R of RAILS) {
           const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.clone().divideScalar(L), t = Math.max(0, Math.min(L, SK.pos.clone().sub(R.a).dot(u))), q = R.a.clone().addScaledVector(u, t);
           const al = f.x * u.x + f.z * u.z;
           if (Math.hypot(q.x - SK.pos.x, q.z - SK.pos.z) < 0.32 && SK.pos.y - q.y > -0.25 && SK.pos.y - q.y < 0.45 && Math.abs(al) > 0.5 && t > 0.05 && t < L - 0.05 && SK.flip < 0 && SK.shov < 0) {
-            SK.grind = { r: R, s: t, dir: Math.sign(al), len: 0, trick: R.name === 'Rail' ? '50-50 Grind' : 'Ledge-Grind' + (SK.done.length ? ' + ' + SK.done.join(' + ') : '') };
+            const gx = SK.stx || 0, gy_ = SK.sty || 0, gv = Math.abs(gx) > 0.5 && Math.abs(gx) >= Math.abs(gy_) ? (gx < 0 ? 'bl' : 'br') : gy_ > 0.5 ? 'n' : gy_ < -0.5 ? 't' : '';   // 11.12.: vor = Nosegrind, zurück = 5-0, links/rechts = Boardslide
+            const gName = { '': '50-50 Grind', n: 'Nosegrind', t: '5-0 Grind', bl: 'Boardslide', br: 'Boardslide (Fersen vorn)' }[gv]; manEnd(true);
+            SK.grind = { r: R, s: t, dir: Math.sign(al), len: 0, v: gv, trick: gName + (SK.done.length ? ' + ' + SK.done.join(' + ') : '') };
             SK.th = Math.atan2(-u.x * Math.sign(al), -u.z * Math.sign(al)); SK.v = Math.max(2.8, Math.abs(SK.v) * Math.abs(al)); SK.air = false; SK.vy = 0; sLand(0.5); break;
           }
         }
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
           if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96; if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); }   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
-          const bad = (SK.flip >= 0 && SK.flip < 0.82) || (SK.shov >= 0 && SK.shov < 0.82);
+          const bad = SK.flip >= 0 && SK.flip < 0.82; if (bad) SK.man = 0;
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
-          else { const t = SK.done.slice(); if (SK.flip >= 0) t.push('Kickflip'); if (SK.shov >= 0) t.push('360 Shove-it');
-            const name = t.includes('Kickflip') && t.includes('360 Shove-it') ? 'Tre Flip' : t.length ? t.join(' + ') : (drop > 0.5 ? 'Ollie' : '');
+          else { const t = SK.done.slice(); if (SK.flip >= 0) t.push(SK.tr.n);
+            const name = t.length ? t.join(' + ') : (drop > 0.5 && !SK.man ? 'Ollie' : '');
             if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); if (drop > 0.8 && RG.shake) RG.shake(Math.min(0.5, drop * 0.12)); }
           SK.flip = SK.shov = -1;
           if (drop > 2.0 && !SK._hpL) hurt(20); SK._hpL = false;
         }
       }
-      if (SK.flip >= 0 && SK.air) { SK.flip += dt / 0.42; if (SK.flip >= 1) { SK.flip = -1; SK.done.push('Kickflip'); } }
-      if (SK.shov >= 0 && SK.air) { SK.shov += dt / 0.45; if (SK.shov >= 1) { SK.shov = -1; SK.done.push('360 Shove-it'); } }
+      if (SK.flip >= 0 && SK.air) { SK.flip += dt / 0.45; if (SK.flip >= 1) { SK.flip = -1; SK.done.push(SK.tr.n); } }
     }
+    if (SK.man && !SK.air && !SK.grind) { SK.manL = (SK.manL || 0) + Math.abs(SK.v) * dt; if (Math.abs(SK.v) < 0.4) manEnd(); }
+    SK.manA = (SK.manA || 0) + (((SK.man && !SK.air && !SK.grind) ? (SK.man > 0 ? 0.2 : -0.2) : 0) - (SK.manA || 0)) * Math.min(1, 14 * dt);
     if (SK.pos.y < -5) { skHome(); }
     placeBoard(0, dt);   // 10.12.: Brett liegt parallel zum Boden (Neigung + Seitenneigung), in der Halfpipe-Luft bleibt die Absprung-Neigung
     RG.player.start.set(SK.pos.x, SK.pos.y + RG.R + 0.15, SK.pos.z); RG.player.end.set(SK.pos.x, SK.pos.y + RG.H - RG.R + 0.15, SK.pos.z); RG.vel.set(0, 0, 0);
@@ -2316,7 +2334,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       skNear = !SK.on && !RG.drive && RG.active && !RG.frozen && !overT && Math.hypot(p.x - SK.pos.x, p.z - SK.pos.z) < 1.4 && Math.abs(feet - SK.pos.y) < 0.8 && aimSphere(SK.pos.x, SK.pos.y + 0.08, SK.pos.z, 0.45);
       bSk.hidden = !(SK.on || skNear) || (!SK.on && (!bPick.hidden || !bCar.hidden)); bSk.classList.toggle('on', SK.on);
       bSk.innerHTML = (SK.on ? 'Absteigen' : 'Skateboard fahren') + (RG.touch ? '' : '<kbd>E</kbd>');
-      const tOn = SK.on && RG.touch; bPush.hidden = true; bFlip.hidden = bShov.hidden = !tOn; pushDown = false;
+      const tOn = SK.on && RG.touch; bPush.hidden = true; bFlip.hidden = !tOn; bShov.hidden = true; pushDown = false;
       const bj = document.getElementById('bJump'); if (bj && SK.on) bj.textContent = 'Ollie'; else if (bj && !RG.drive && bj.textContent === 'Ollie') bj.textContent = 'Springen';
     }
     if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }
