@@ -2183,7 +2183,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const sLand = v => { if (!ok()) return; burst(0.14, 0.45 * v, 'lowpass', 400, 1); burst(0.05, 0.25 * v, 'bandpass', 1800, 1.2); };
   function skMount() {
     if (SK.on || !RG.active || RG.drive) return;
-    buildWorldOct(); SK.on = true; SK.hp = null; HP.show(true); SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95);
+    buildWorldOct(); SK.on = true; SK.hp = null; HP.show(true); SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95); SK.camYaw = SK.th;
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
@@ -2215,7 +2215,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || (pi && pi.jump)); if (J && !SK.air) thr = Math.max(thr, 1); F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
+      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || (pi && pi.jump));  F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
     }
     if (!live) { SK.stx = 0; SK.sty = 0; }
     mFlip = tFlip = tShov = false;
@@ -2245,7 +2245,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         SK.th -= str * (Math.abs(SK.v) < 0.3 ? 3.2 : 1.9 - Math.min(0.9, Math.abs(SK.v) / 10) + 2.5 * Math.max(0, 1 - Math.abs(SK.v) / 4)) * dt;   // 11.12. 22:18: im Stand auf der Stelle drehen; fahrend: je langsamer desto enger, schnell wie früher
         f = skFwd(SK.th);
         const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.4 : inHP ? 99 : 4.4;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
-        { const cr = (grass ? 0.55 : 1) * (J ? 4.4 : 3.2), fw = (SK.sty || 0) > 0.25 || J;   // 11.12. 22:18: Stick vor = konstantes Reisetempo (kurz hochbeschleunigen), X gehalten = etwas schneller
+        { const cr = (grass ? 0.55 : 1) * ((J && SK.v > 0.5) ? 3.9 : 3.2), fw = (SK.sty || 0) > 0.25 || (J && SK.v > 0.5);   // 11.12. 22:42: ✕ allein fährt nicht los, macht nur etwas schneller (Ducken wie bei THPS)
+          if (J && inHP && SK.slope * Math.sign(SK.v || 1) < -0.15) SK.v += Math.sign(SK.v || 1) * 1.6 * dt;   // Ducken in der Rundung bergab = Schwung holen (Pumpen)   // 11.12. 22:18: Stick vor = konstantes Reisetempo (kurz hochbeschleunigen), X gehalten = etwas schneller
           if (fw && SK.v < cr) SK.v = Math.min(cr, SK.v + 5 * dt);
           else if (fw && SK.v > cr && !inHP) SK.v = Math.max(cr, SK.v - 2 * dt); }
         if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 10 * dt) : SK.v < -1.5 ? Math.min(-1.5, SK.v - thr * 10 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);   // 10.12.: bremst schneller (10 statt 5 m/s²)   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
@@ -2296,7 +2297,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         }
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
-          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = Math.max(H_.sp * 0.96, Math.sqrt(24 * (SK.hpH || 0)) / 1.15); if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); offYaw = Math.PI; SK.camSwing = 1; }   /* Kamera schwenkt sichtbar herum (kein Schnitt) */   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = Math.max(H_.sp * 0.96, Math.sqrt(24 * (SK.hpH || 0)) / 1.15); if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); SK.camSwing = 1; }   /* Kamera schwenkt über camYaw sichtbar herum (kein Schnitt) */   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = SK.flip >= 0 && SK.flip < 0.82; if (bad) SK.man = 0;
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push(SK.tr.n);
@@ -2316,9 +2317,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     // Verfolgerkamera
     const dY = Math.atan2(Math.sin(cam.rotation.y - lastYaw), Math.cos(cam.rotation.y - lastYaw)), dP = cam.rotation.x - lastPitch;
     offYaw = Math.max(-Math.PI, Math.min(Math.PI, offYaw + dY)); offPitch = Math.max(-0.35, Math.min(0.5, offPitch + dP)); if (Math.abs(SK.v) > 1.5) offYaw *= Math.exp(-1.5 * dt);
-    const yw = SK.th + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
-    const tgt = SK.pos.clone().setY(SK.pos.y + 0.2), want = SK.pos.clone().setY(SK.pos.y + 1.2 - offPitch * 1.4).addScaledVector(back, 1.8);
-    SK.cam.lerp(want, 1 - Math.exp(-8 * dt));
+    // 11.12.: Kamera wie bei THPS – folgt der Fahrtrichtung weich mit Verzögerung, dreht in der Luft nicht mit (Spins sieht man von außen), in der Halfpipe-Luft bleibt sie unten und schaut hoch
+    if (SK.camYaw === undefined) SK.camYaw = SK.th;
+    if (!SK.air) { const dd = Math.atan2(Math.sin(SK.th - SK.camYaw), Math.cos(SK.th - SK.camYaw)); SK.camYaw += dd * (1 - Math.exp(-(Math.abs(dd) > 2 ? 2.2 : 4.5) * dt)); }
+    const yw = SK.camYaw + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
+    const camY = SK.air && SK.hp && SK.hpLip !== undefined ? Math.min(SK.pos.y + 1.2, SK.hpLip + 1.6) : SK.pos.y + 1.2;
+    const tgt = SK.pos.clone().setY(SK.pos.y + 0.2), want = SK.pos.clone().setY(camY - offPitch * 1.4).addScaledVector(back, SK.air && SK.hp ? 2.6 : 1.9);
+    SK.cam.lerp(want, 1 - Math.exp(-6 * dt));
     const dir = SK.cam.clone().sub(tgt), L = dir.length(); dir.normalize(); const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
     cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.3, hit.distance - 0.2)) : SK.cam);
     cam.lookAt(tgt); lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
@@ -3877,10 +3882,10 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   // 11.12.: Touch-Steuerung im PlayStation-Layout (△ oben = Aktion/Grinden, ○ rechts, ✕ unten = Springen/Gas, □ links = Rennen/Flip/Bremse); Hinweis mittig statt Aktionsknöpfen
   const PS = (() => {
     const st = document.createElement('style');
-    st.textContent = '#rgPS{position:fixed;transition:opacity .5s;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:204px;height:204px;z-index:12;pointer-events:none}' +
-      '#rgPS .ps{position:absolute;width:66px;height:66px;border-radius:50%;background:rgba(20,22,24,.42);border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;font:700 30px system-ui;line-height:1}' +
-      '#rgPS .ps.on{background:rgba(255,255,255,.28)}#rgPS .t{left:69px;top:0;color:#4fd1a5}#rgPS .c{right:0;top:69px;color:#ff6b6b}#rgPS .x{left:69px;bottom:0;color:#7aa7ff}#rgPS .q{left:0;top:69px;color:#f28fd0}' +
-      '#rgPS .ps.run{box-shadow:0 0 0 3px #c8371e inset}' +
+    st.textContent = '#rgPS{position:fixed;transition:opacity .5s;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));width:146px;height:146px;z-index:12;pointer-events:none}' +
+      '#rgPS .ps{position:absolute;width:50px;height:50px;border-radius:50%;background:rgba(20,22,24,.38);border:1.5px solid rgba(255,255,255,.3);display:grid;place-items:center;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;font:600 30px system-ui;line-height:1;color:rgba(235,235,235,.85)}' +
+      '#rgPS .ps.on{background:rgba(255,255,255,.3)}#rgPS .t{left:48px;top:0}#rgPS .c{right:0;top:48px}#rgPS .x{left:48px;bottom:0}#rgPS .q{left:0;top:48px}' +
+      '#rgPS .ps.run{box-shadow:0 0 0 2px rgba(255,255,255,.8) inset}' +
       '#rgPSHint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:8px 16px;border-radius:20px;background:rgba(10,12,13,.62);color:#fff;font:600 15px system-ui;white-space:nowrap;pointer-events:none}' +
       'html.rgPS #bJump,html.rgPS #bRun,html.rgPS #bFlip,html.rgPS #bShov,html.rgPS #bPush,html.rgPS #bHit,html.rgPS #bThrow,html.rgPS #bGas,html.rgPS #bBrk,html.rgPS #bTret,html.rgPS #bWhee,html.rgPS #bBrems{opacity:0!important;pointer-events:none!important}' +
       'html.rgPS #rgTalk,html.rgPS #rgPick,html.rgPS #rgCar,html.rgPS #rgGob,html.rgPS #rgSk,html.rgPS #rgBk,html.rgPS #rgDoor,html.rgPS #rgTv,html.rgPS #rgPq,html.rgPS #rgIce,html.rgPS #rgTvGo,html.rgPS #rgCans{opacity:0!important;pointer-events:none!important}';
@@ -3921,7 +3926,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       if (!on) { hint.hidden = true; return; }
       const m = mode(), S = sk(), parts = [];
       if (m === 'skate' && S && S.air) parts.push('△ Grinden'); else { const a = first(LOW); if (a) parts.push('△ ' + label(a)); else if (vis(E('bThrow'))) parts.push('△ Werfen'); }
-      const hi = first(HIGH); if (hi) parts.push('○ ' + label(hi)); else if (m === 'walk' && vis(E('bHit'))) parts.push('○ Schlagen'); else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
+      const hi = first(HIGH); if (hi) parts.push('○ ' + label(hi)); else if (m === 'walk' && vis(E('bHit'))) parts.push('○ ' + (E('bHit').textContent || 'Schlagen'));   // Schusswaffen/Panzerfaust/Armbrust: „Schießen“ else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
       if (m === 'skate') parts.push('□ Flip'); else if (m === 'car') parts.push('✕ Gas  □ Bremse'); else if (m === 'bike') parts.push('✕ Treten  □ Bremse');
       const txt = parts.join('   '); if (hint.textContent !== txt) hint.textContent = txt; hint.hidden = !txt;
       bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
