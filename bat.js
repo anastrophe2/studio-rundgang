@@ -647,7 +647,7 @@ export function init(RG) {
     }
     const H = heldG();
     bThrow.hidden = !((has || H) && RG.active && RG.touch && !RG.drive); { const t = H && H.cfg.toss ? 'Weglegen' : 'Werfen'; if (bThrow.textContent !== t) bThrow.textContent = t; }
-    { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padY && !tvNear) throwItem(); padY = y; }
+    { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[5] && gp.buttons[5].pressed); if (y && !padY && !tvNear) throwItem(); padY = y; }
     if ((gChk += dt) > 0.12) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
@@ -664,7 +664,7 @@ export function init(RG) {
       if (near) bPick.innerHTML = near.cfg.name + ((H || has) ? ' nehmen' : ' aufheben') + (RG.touch ? '' : '<kbd>' + (talkOn ? 'G' : 'E') + '</kbd>');
     }
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
-    if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed), t = document.getElementById('rgTalk'); if (b && !padPick) { if (!t || t.hidden) pickUp(); else play('menu'); } padPick = b; }
+    if (gp) { const b = !!(gp.buttons[3] && gp.buttons[3].pressed), t = document.getElementById('rgTalk'); if (b && !padPick) { if (!t || t.hidden) pickUp(); else play('menu'); } padPick = b; }
     for (const g of GUITARS) if (!g.cfg.isBat) g.h.visible = g.state === 'held';
     hand2.visible = !!H && RG.active && !RG.drive;
     if (gThrowT >= 0) {
@@ -1009,9 +1009,9 @@ export function init(RG) {
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), bv = i => gp && gp.buttons[i] ? gp.buttons[i].value : 0;
     let thr = 0, str = 0, hb = false;
     if (live) {
-      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (gasDown ? 1 : 0) - (brkDown ? 1 : 0) : (ip.y || 0)) + (pi ? pi.y : 0) + bv(7) - bv(6);   // Handy: Stick nur lenken, Gas/Bremse eigene Knöpfe
+      thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (gasDown ? 1 : 0) - (brkDown ? 1 : 0) : (ip.y || 0)) + (pi ? pi.y : 0) + bv(7) - bv(6) + bv(0) - bv(2);   // 11.12.: Controller ✕ = Gas, □ = Bremse, ○ = Handbremse; Handy: Stick nur lenken, Gas/Bremse eigene Knöpfe
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
-      hb = !!(k.Space || ip.jump || (pi && pi.jump));
+      hb = !!(k.Space || ip.jump || bv(1) > 0.5);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
     }
     if (c.flipT > 0 || c.unflip) { thr = 0; str = 0; hb = false; }   // umgekippt: kein Fahren
@@ -1095,7 +1095,7 @@ export function init(RG) {
       const tOn = !!(drv && RG.touch && !overT); bGas.hidden = bBrk.hidden = !tOn; document.documentElement.classList.toggle('rgDrv', !!drv);
       if (!tOn) { gasDown = brkDown = false; bGas.classList.remove('on'); bBrk.classList.remove('on'); }
     }
-    if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padCar && (drv || (near && bPick.hidden))) enterKey(); padCar = !!b; }
+    if (gp_()) { const b = gp_().buttons[3] && gp_().buttons[3].pressed; if (b && !padCar && (drv || (near && bPick.hidden))) enterKey(); padCar = !!b; }
   }
   const gp_ = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
 
@@ -1289,7 +1289,7 @@ export function init(RG) {
       RG.proqAim = aim; bPq.hidden = !aim; bPq.innerHTML = (monOn ? 'Bildschirm ausschalten' : 'Bildschirm einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       if (monOn) { const p = RG.player.start, x = p.x, y = -p.z, r = (RG.DATA.rooms || []).find(r => r.id === 'EG-R1'); if (!r || p.y > 3 || x < r.x0 - 0.3 || x > r.x1 + 0.3 || y < r.y0 - 0.3 || y > r.y1 + 0.3) monToggle(false); }   // Regie verlassen -> aus
     }
-    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), x = !!(gp && gp.buttons[2] && gp.buttons[2].pressed); if (x && !padPq && RG.proqAim) monToggle(); padPq = x;
+    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), x = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (x && !padPq && RG.proqAim) monToggle(); padPq = x;
     if (monOn && pqShown() && performance.now() > pqNext && !PQ.talking) { pqTalk(); pqNext = performance.now() + 15000; }   // spricht beim Einschalten und dann alle 15 s
   }
 
@@ -1504,7 +1504,7 @@ export function init(RG) {
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Coin-Jagd starten' + (RG.touch ? '' : '<kbd>Enter</kbd>');
-      { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padTvY && tvNear && tvOn) tvGo(); padTvY = y; }
+      { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[1] && gp.buttons[1].pressed); if (y && !padTvY && tvNear && tvOn) tvGo(); padTvY = y; }
     }
   }
   let tvT = 0;
@@ -2187,7 +2187,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
-    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Flip in der Luft, Richtung mit WASD (8 Flips)'], ['W→S / S→W schnell', 'Manual / Nose Manual'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick = lenken, <b>Anschieben</b>, <b>Springen</b> = Ollie, in der Luft <b>Kickflip</b> / <b>Shove-it</b>' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, A Ollie, B Kickflip, Y Shove-it' : '') + '. Auf Rail und Ledge landen = Grind.', 7000);
+    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Flip in der Luft, Richtung mit WASD (8 Flips)'], ['G', 'Grinden (über der Rail)'], ['W→S / S→W schnell', 'Manual / Nose Manual'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick vor = fahren, zurück = bremsen, <b>✕</b> halten = schneller, loslassen = Ollie, <b>□</b> + Stick = Flip, <b>△</b> über der Rail = Grind, Stick vor→zurück = Manual' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, ✕ halten = Gas, loslassen = Ollie, □ + Stick = Flip, △ über der Rail = Grind' : '') + '.', 7000);
   }
   function skOff(force) {
     if (!SK.on) return; SK.on = false; SK.hp = null; HP.show(false); RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
@@ -2215,7 +2215,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || (pi && pi.jump)); if (J && !SK.air) thr = Math.max(thr, 1); F = !!(k.KeyF || mFlip || tFlip || bv(1) > 0.5); S = !!(k.KeyR || tShov || bv(3) > 0.5);
+      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || (pi && pi.jump)); if (J && !SK.air) thr = Math.max(thr, 1); F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
     }
     if (!live) { SK.stx = 0; SK.sty = 0; }
     mFlip = tFlip = tShov = false;
@@ -2235,22 +2235,24 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const G = SK.grind, R = G.r, L = R.a.distanceTo(R.b);
       G.s += G.dir * SK.v * dt; SK.v *= Math.exp(-0.35 * dt);
       SK.pos.copy(R.a).lerp(R.b, G.s / L);
-      if (jP) { SK.grind = null; SK.air = true; SK.vy = 4.6 * jK; sPop(); }
+      if (jP) { SK.grind = null; SK.air = true; SK.vy = 5.2 * jK; sPop(); }
       else if (G.s < -0.05 || G.s > L + 0.05 || SK.v < 0.8) { SK.grind = null; SK.air = true; SK.vy = 0.8; }
       if (!SK.grind) showTrick(G.trick, (G.s * 0 + Math.round(G.len * 10) / 10) + ' m');
       else G.len += SK.v * dt;
       if (Math.random() < 0.5) spray(SK.pos.clone().setY(SK.pos.y + 0.01), 0xffc060, 2, 1.5, 0.012);
     } else {
       if (!SK.air) {
-        SK.th -= str * (1.9 - Math.min(0.9, Math.abs(SK.v) / 10) + 2.5 * Math.max(0, 1 - Math.abs(SK.v) / 4)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.5);   // 11.12. 21:02: schnell = alter weiter Wendekreis, je langsamer desto enger
+        SK.th -= str * (Math.abs(SK.v) < 0.3 ? 3.2 : 1.9 - Math.min(0.9, Math.abs(SK.v) / 10) + 2.5 * Math.max(0, 1 - Math.abs(SK.v) / 4)) * dt;   // 11.12. 22:18: im Stand auf der Stelle drehen; fahrend: je langsamer desto enger, schnell wie früher
         f = skFwd(SK.th);
-        const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.3 : inHP ? 8.5 : 4.25;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
-        if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
+        const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.4 : inHP ? 99 : 4.4;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
+        { const cr = (grass ? 0.55 : 1) * (J ? 4.4 : 3.2), fw = (SK.sty || 0) > 0.25 || J;   // 11.12. 22:18: Stick vor = konstantes Reisetempo (kurz hochbeschleunigen), X gehalten = etwas schneller
+          if (fw && SK.v < cr) SK.v = Math.min(cr, SK.v + 5 * dt);
+          else if (fw && SK.v > cr && !inHP) SK.v = Math.max(cr, SK.v - 2 * dt); }
         if (thr < 0) SK.v = SK.v > 0 ? Math.max(0, SK.v + thr * 10 * dt) : SK.v < -1.5 ? Math.min(-1.5, SK.v - thr * 10 * dt) : Math.max(-1.5, SK.v + thr * 1.2 * dt);   // 10.12.: bremst schneller (10 statt 5 m/s²)   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
-        SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);
+        SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);   // ohne Stick: ausrollen
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
-        if (jP && SK.bail <= 0) { manEnd(); SK.air = true; SK.vy = 4.8 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
+        if (jP && SK.bail <= 0) { manEnd(); SK.air = true; SK.vy = 5.4 * jK; SK.apex = SK.pos.y; SK.done = []; sPop(); }
         SK.hpNear = false; if (!SK.air && HP.g.visible) { const qn = HP.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); SK.hpNear = Math.abs(qn.w) < HP.L / 2 && an > HP.F + HP.WT * 0.6 && an < HP.F + HP.WT && Math.sign(SK.v) * (f.x * HP.U.x + f.z * HP.U.z) * Math.sign(qn.u) > 0; }   // nur beim Hochfahren Richtung Kante
         if (SK.hpNear && jRel) SK.hpPend = 2.6 * SK.jRelK;   // 10.12. 23:16: oben in der Halfpipe springen = beim Abheben höher
         if (!SK.hpNear && !SK.air) SK.hpPend = 0;
@@ -2260,11 +2262,12 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = (f.x * Uo.x + f.z * Uo.z) * sv;
             if (out > 0.25) { const along = (f.x * HP.W.x + f.z * HP.W.z) * sv;
               SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
-              SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; if (SK.hpPend) { SK.vy += SK.hpPend; SK.hpPend = 0; SK.hpPush = true; } else if (SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += 2.6 * (SK.jRelK || 1); SK.hpPush = true; } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
+              SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; SK.hpLip = SK.pos.y; const h0 = SK.vy * SK.vy / 24;   // 11.12. 22:18: Pumpen – jeder Sprung an der Kante 1 m höher als der letzte Air, ohne Grenze; ohne Sprung lässt es nach
+              if (SK.hpPend || SK.clk - (SK.jRelT || -9) < 0.2) { SK.hpH = Math.max(h0, SK.hpH || 0) + 1; SK.vy = Math.sqrt(24 * SK.hpH); SK.hpPend = 0; SK.hpPush = true; } else { SK.hpH = Math.max(h0, (SK.hpH || 0) * 0.75); SK.vy = Math.sqrt(24 * SK.hpH); } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
       } else { const rs = railNear() ? 0 : str * 7.0 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.th); }   // 11.12.: über der Rail dreht der Stick nicht (er wählt den Grind); beim Flip darf man drehen   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
-      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.vy += 2.6 * SK.jRelK; SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
+      if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.hpH = (SK.hpH || 0) + 1; SK.vy = Math.sqrt(Math.max(0, SK.vy * SK.vy + 24)); SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
       { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
@@ -2284,7 +2287,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         if (SK.vy < 1) for (const R of RAILS) {
           const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.clone().divideScalar(L), t = Math.max(0, Math.min(L, SK.pos.clone().sub(R.a).dot(u))), q = R.a.clone().addScaledVector(u, t);
           const al = f.x * u.x + f.z * u.z;
-          if (Math.hypot(q.x - SK.pos.x, q.z - SK.pos.z) < 0.32 && SK.pos.y - q.y > -0.25 && SK.pos.y - q.y < 0.45 && Math.abs(al) > 0.5 && t > 0.05 && t < L - 0.05 && SK.flip < 0 && SK.shov < 0) {
+          if (Math.hypot(q.x - SK.pos.x, q.z - SK.pos.z) < 0.32 && SK.pos.y - q.y > -0.25 && SK.pos.y - q.y < 0.45 && Math.abs(al) > 0.5 && t > 0.05 && t < L - 0.05 && SK.flip < 0 && SK.shov < 0 && (SK.gHold || SK.clk - (SK.gReq ?? -9) < 0.6)) {   // nur mit △ (gehalten oder bis 0,6 s vorher gedrückt)
             const gx = SK.stx || 0, gy_ = SK.sty || 0, gv = Math.abs(gx) > 0.5 && Math.abs(gx) >= Math.abs(gy_) ? (gx < 0 ? 'bl' : 'br') : gy_ > 0.5 ? 'n' : gy_ < -0.5 ? 't' : '';   // 11.12.: vor = Nosegrind, zurück = 5-0, links/rechts = Boardslide
             const gName = { '': '50-50 Grind', n: 'Nosegrind', t: '5-0 Grind', bl: 'Boardslide', br: 'Boardslide (Fersen vorn)' }[gv]; manEnd(true);
             SK.grind = { r: R, s: t, dir: Math.sign(al), len: 0, v: gv, trick: gName + (SK.done.length ? ' + ' + SK.done.join(' + ') : '') };
@@ -2293,7 +2296,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         }
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
-          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = H_.sp * 0.96; if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); }   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; f = skFwd(SK.th); const inw = -(f.x * H_.uo.x + f.z * H_.uo.z); SK.v = Math.max(H_.sp * 0.96, Math.sqrt(24 * (SK.hpH || 0)) / 1.15); if (inw < 0) { SK.th += Math.PI; f = skFwd(SK.th); skQ.multiply(skQt.setFromAxisAngle(skUp, Math.PI)); offYaw = Math.PI; SK.camSwing = 1; }   /* Kamera schwenkt sichtbar herum (kein Schnitt) */   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = SK.flip >= 0 && SK.flip < 0.82; if (bad) SK.man = 0;
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push(SK.tr.n);
@@ -2337,7 +2340,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const tOn = SK.on && RG.touch; bPush.hidden = true; bFlip.hidden = !tOn; bShov.hidden = true; pushDown = false;
       const bj = document.getElementById('bJump'); if (bj && SK.on) bj.textContent = 'Ollie'; else if (bj && !RG.drive && bj.textContent === 'Ollie') bj.textContent = 'Springen';
     }
-    if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }
+    if (gp_()) { const b = gp_().buttons[3] && gp_().buttons[3].pressed; if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }
   }
   RG.skate = { SK, mount: skMount, off: skOff, RAILS, NWALL };
   /* ---------- 03.12.: Fahrrad fahren (schwarzes Herrenrad an der Südfassade): treten, bremsen, lenken, Bunny Hop, Wheelie ---------- */
@@ -2493,7 +2496,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const tOn = BK.on && RG.touch; bTret.hidden = bWhee.hidden = bBrems.hidden = !tOn; if (!tOn) tretDown = wheeDown = bremsDown = false;
       const bj = document.getElementById('bJump'); if (bj && BK.on) bj.textContent = 'Bunny Hop'; else if (bj && !RG.drive && bj.textContent === 'Bunny Hop') bj.textContent = 'Springen';
     }
-    if (gp_()) { const b = gp_().buttons[2] && gp_().buttons[2].pressed; if (b && !padBk && (BK.on || (bkNear && bPick.hidden && bCar.hidden && bSk.hidden))) bkKey(); padBk = !!b; }
+    if (gp_()) { const b = gp_().buttons[3] && gp_().buttons[3].pressed; if (b && !padBk && (BK.on || (bkNear && bPick.hidden && bCar.hidden && bSk.hidden))) bkKey(); padBk = !!b; }
   }
   RG.bike = { BK, mount: bkMount, off: bkOff, home: bkHome };
   /* ---------- Realismus 29.11.: Himmel, Bäume, Zaun, Fußleisten, Steckdosen, Heizkörper, AO + Glühen, Schritte + Raumhall ---------- */
@@ -3253,7 +3256,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bDoor.hidden = !doorNear || other; if (doorNear) bDoor.innerHTML = (doorNear.target ? 'Tür schließen' : 'Tür öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
     }
-    const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padDoor && doorNear && !bDoor.hidden) toggleDoor(); padDoor = b; }
+    const gp = gp_(); if (gp) { const b = !!(gp.buttons[3] && gp.buttons[3].pressed); if (b && !padDoor && doorNear && !bDoor.hidden) toggleDoor(); padDoor = b; }
   }
   RG.doors = { DOORS, toggle: i => { doorNear = DOORS[i]; toggleDoor(); } };
   /* ---------- Kühlschrank (silber, Side-by-Side): Eisspender – 3 s lang schießen Eiswürfel raus ---------- */
@@ -3296,7 +3299,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     if ((iceChk += dt) > 0.12) { iceChk = 0; const p = RG.player.start; iceNear = RG.active && !RG.drive && !RG.frozen && Math.hypot(p.x - ICE.p.x, p.z - (ICE.p.z - 0.5)) < 1.3 && Math.abs(p.y - RG.R - 4.1) < 0.6 && !!aimHit(props.filter(o => /hlschrank/.test(o.name)));
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bIce.hidden = !iceNear || other; bIce.innerHTML = 'Eiswürfel' + (RG.touch ? '' : '<kbd>E</kbd>'); }
-    const gp = gp_(); if (gp) { const b = !!(gp.buttons[2] && gp.buttons[2].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
+    const gp = gp_(); if (gp) { const b = !!(gp.buttons[3] && gp.buttons[3].pressed); if (b && !padIce && iceNear && !bIce.hidden) iceGo(); padIce = b; }
   }
   function real4Tick(dt) { duckTick(); tpTick(dt); xmasTick(dt); doorTick(dt); iceTick(dt); blobTick(dt); ambTick(dt); camFxTick(dt); fogTick(dt); navTick(); }
 
@@ -3871,6 +3874,59 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     for (const id of BTN_HIGH) { const el = btnEl(id); if (!el) continue; const want = !el.hasAttribute('hidden'), ok_ = want && !(id === 'rgTvGo' && win && win !== 'rgTv'); if (ok_ && !hi) { hi = id; el.classList.remove('rgSupp'); } else el.classList.toggle('rgSupp', want); }
   }
   RG.btnArb = btnArbiter;
+  // 11.12.: Touch-Steuerung im PlayStation-Layout (△ oben = Aktion/Grinden, ○ rechts, ✕ unten = Springen/Gas, □ links = Rennen/Flip/Bremse); Hinweis mittig statt Aktionsknöpfen
+  const PS = (() => {
+    const st = document.createElement('style');
+    st.textContent = '#rgPS{position:fixed;transition:opacity .5s;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:204px;height:204px;z-index:12;pointer-events:none}' +
+      '#rgPS .ps{position:absolute;width:66px;height:66px;border-radius:50%;background:rgba(20,22,24,.42);border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;font:700 30px system-ui;line-height:1}' +
+      '#rgPS .ps.on{background:rgba(255,255,255,.28)}#rgPS .t{left:69px;top:0;color:#4fd1a5}#rgPS .c{right:0;top:69px;color:#ff6b6b}#rgPS .x{left:69px;bottom:0;color:#7aa7ff}#rgPS .q{left:0;top:69px;color:#f28fd0}' +
+      '#rgPS .ps.run{box-shadow:0 0 0 3px #c8371e inset}' +
+      '#rgPSHint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:8px 16px;border-radius:20px;background:rgba(10,12,13,.62);color:#fff;font:600 15px system-ui;white-space:nowrap;pointer-events:none}' +
+      'html.rgPS #bJump,html.rgPS #bRun,html.rgPS #bFlip,html.rgPS #bShov,html.rgPS #bPush,html.rgPS #bHit,html.rgPS #bThrow,html.rgPS #bGas,html.rgPS #bBrk,html.rgPS #bTret,html.rgPS #bWhee,html.rgPS #bBrems{opacity:0!important;pointer-events:none!important}' +
+      'html.rgPS #rgTalk,html.rgPS #rgPick,html.rgPS #rgCar,html.rgPS #rgGob,html.rgPS #rgSk,html.rgPS #rgBk,html.rgPS #rgDoor,html.rgPS #rgTv,html.rgPS #rgPq,html.rgPS #rgIce,html.rgPS #rgTvGo,html.rgPS #rgCans{opacity:0!important;pointer-events:none!important}';
+    document.head.appendChild(st);
+    const box = document.createElement('div'); box.id = 'rgPS'; box.hidden = true;
+    const mk = (cls, sym) => { const b = document.createElement('div'); b.className = 'ps ' + cls; b.textContent = sym; box.appendChild(b); return b; };
+    const bT = mk('t', '△'), bC = mk('c', '○'), bX = mk('x', '✕'), bQ = mk('q', '□');
+    document.body.appendChild(box);   // nicht in #touch: sonst schiebt die Knopf-Anordnung (btnLayout) das Pad weg
+    const hint = document.createElement('div'); hint.id = 'rgPSHint'; hint.hidden = true; document.body.appendChild(hint);
+    const E = id => document.getElementById(id), vis = el => el && !el.hidden && !el.hasAttribute('hidden');
+    const fire = (el, type) => { if (el) el.dispatchEvent(new Event(type, { bubbles: false, cancelable: true })); };
+    const LOW = ['rgTalk', 'rgPick', 'rgCar', 'rgGob', 'rgSk', 'rgBk', 'rgDoor', 'rgTv', 'rgPq', 'rgIce'], HIGH = ['rgTvGo', 'rgCans'];
+    const first = ids => { for (const id of ids) { const el = E(id); if (vis(el)) return el; } return null; };
+    const sk = () => RG.skate && RG.skate.SK;
+    const mode = () => { const h = document.documentElement.classList; return sk() && sk().on ? 'skate' : h.contains('rgSkate') ? 'bike' : h.contains('rgDrv') ? 'car' : 'walk'; };
+    const label = el => (el ? (el.textContent || '').replace(/\s*\b[EGQ]\b\s*$/, '').trim() : '');
+    const held = {};
+    const press = (key, el, down) => { el.classList.toggle('on', down); const m = mode();
+      if (key === 'x') { const t = m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'); if (down) { held.x = t; fire(t, 'touchstart'); } else { fire(held.x || t, 'touchend'); held.x = null; } }
+      if (key === 'q') { if (down) { const t = m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'); held.q = t; fire(t, 'touchstart'); } else { fire(held.q, 'touchend'); held.q = null; } }
+      if (key === 't' && down) { const S = sk(); if (m === 'skate' && S && (S.air || S.grind)) { S.tGrind = true; return; } const a = first(LOW); if (a) fire(a, 'touchstart'); else if (vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); }
+      if (key === 'c') { if (down) { const hi = first(HIGH); let t = null;
+          if (hi) fire(hi, 'touchstart'); else if (m === 'car') t = E('bJump'); else if (m === 'bike') t = E('bWhee'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart');
+          if (t) { held.c = t; fire(t, 'touchstart'); } } else { if (held.c) fire(held.c, 'touchend'); held.c = null; } }
+    };
+    for (const [key, el] of [['t', bT], ['c', bC], ['x', bX], ['q', bQ]]) {
+      el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); press(key, el, true); }, { passive: false });
+      for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); press(key, el, false); }, { passive: false });
+    }
+    let tt = 0, padRun = false;
+    return { tick(dt) {
+      // Controller: □ = Rennen (zu Fuß), über die Shift-Taste der Seite
+      const gp = gp_(), q = !!(gp && gp.buttons[2] && gp.buttons[2].pressed) && mode() === 'walk' && !RG.drive;
+      if (q !== padRun) { padRun = q; if (RG.keys) RG.keys.ShiftRight = q; }
+      if ((tt += dt) < 0.12) return; tt = 0;
+      const on = !!(RG.touch && RG.active && !document.getElementById('touch')?.hidden);
+      document.documentElement.classList.toggle('rgPS', !!RG.touch); box.hidden = !on;
+      if (!on) { hint.hidden = true; return; }
+      const m = mode(), S = sk(), parts = [];
+      if (m === 'skate' && S && S.air) parts.push('△ Grinden'); else { const a = first(LOW); if (a) parts.push('△ ' + label(a)); else if (vis(E('bThrow'))) parts.push('△ Werfen'); }
+      const hi = first(HIGH); if (hi) parts.push('○ ' + label(hi)); else if (m === 'walk' && vis(E('bHit'))) parts.push('○ Schlagen'); else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
+      if (m === 'skate') parts.push('□ Flip'); else if (m === 'car') parts.push('✕ Gas  □ Bremse'); else if (m === 'bike') parts.push('✕ Treten  □ Bremse');
+      const txt = parts.join('   '); if (hint.textContent !== txt) hint.textContent = txt; hint.hidden = !txt;
+      bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
+    } };
+  })();
   // Knöpfe dürfen sich nie überlappen (Handy + Rechner): alle 0,15 s prüfen und überlappende Knöpfe nach oben (notfalls nach links) schieben.
   // Feste Steuerknöpfe haben Vorrang, Aktionsknöpfe weichen aus. Verschoben wird nur über die CSS-Eigenschaft translate (die eigentliche Position bleibt).
   const LAY_FIRST = ['stick', 'bPause', 'bGas', 'bPush', 'bBrk', 'bJump', 'bRun', 'bFlip', 'bShov', 'bHit', 'bThrow'];
@@ -3892,7 +3948,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       placed.push(box());
     }
   }
-  function extraTick(dt) { ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); bkTick(dt); realTick(dt); lmTick(dt); camFocusTick(dt); fpsTick(dt); }
+  function extraTick(dt) { PS.tick(dt); ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); bkTick(dt); realTick(dt); lmTick(dt); camFocusTick(dt); fpsTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
   let last = performance.now();
