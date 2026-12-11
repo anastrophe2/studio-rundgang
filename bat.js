@@ -3911,7 +3911,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       if (key === 'c' && m === 'walk') { const t = E('bJump'); if (down) { held.c = t; fire(t, 'touchstart'); } else { fire(held.c || t, 'touchend'); held.c = null; } return; }   // zu Fuß ○ = Springen
       if (key === 'x') { const t = m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'); if (down) { held.x = t; fire(t, 'touchstart'); } else { fire(held.x || t, 'touchend'); held.x = null; } }
       if (key === 'q') { if (down) { const t = m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'); held.q = t; fire(t, 'touchstart'); } else { fire(held.q, 'touchend'); held.q = null; } }
-      if (key === 't' && down) { const S = sk(); if (m === 'skate' && S && (S.air || S.grind)) { S.tGrind = true; return; } const a = first(LOW); if (a) fire(a, 'touchstart'); else if (vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); }
+      if (key === 't' && down) { const S = sk(); if (m === 'skate' && S && (S.air || S.grind)) { S.tGrind = true; return; } if (m === 'walk' && vis(E('bThrow'))) { fire(E('bThrow'), 'touchstart'); return; } const a = first(LOW); if (a) fire(a, 'touchstart'); }
       if (key === 'c') { if (down) { const hi = first(HIGH); let t = null;
           if (hi) fire(hi, 'touchstart'); else if (m === 'car') t = E('bJump'); else if (m === 'bike') t = E('bWhee'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart');
           if (t) { held.c = t; fire(t, 'touchstart'); } } else { if (held.c) fire(held.c, 'touchend'); held.c = null; } }
@@ -3934,7 +3934,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const hb = E('bHit'), L = m === 'skate' ? { x: 'Ollie', q: 'Flip', t: S && (S.air || S.grind) ? 'Grind' : null, c: null }
         : m === 'car' ? { x: 'Gas', q: 'Bremse', c: 'Hand\u00adbremse', t: null }
         : m === 'bike' ? { x: 'Treten', q: 'Bremse', c: 'Wheelie', t: null }
-        : { c: 'Springen', q: 'Rennen', x: vis(hb) ? (hb.textContent || 'Schlagen') : null, t: !first(LOW) && vis(E('bThrow')) ? 'Werfen' : null };
+        : { c: 'Springen', q: 'Rennen', x: vis(hb) ? (hb.textContent || 'Schlagen') : null, t: vis(E('bThrow')) ? 'Werfen' : null };   // Werfen oben und Aktionsknopf mittig dürfen gleichzeitig da sein
       for (const [b, k] of [[bT, 't'], [bC, 'c'], [bX, 'x'], [bQ, 'q']]) { b.classList.add('txt'); b.hidden = !L[k]; if (L[k] && b.innerHTML !== L[k]) b.innerHTML = L[k]; }
       hint.hidden = true; bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
     } };
