@@ -73,7 +73,8 @@ export function init(RG) {
   document.head.appendChild(st);
   const bHit = document.createElement('div'); bHit.className = 'tbtn'; bHit.id = 'bHit'; bHit.textContent = 'Schlagen'; bHit.hidden = true;
   (document.getElementById('touch') || document.body).appendChild(bHit);
-  let keyHintT; const keyHint = (title, rows, ms = 5500) => {   // 04.12.: Desktop – Tastenbelegung kurz einblenden, sobald sich etwas ändert (Gegenstand, Fahrzeug)
+  const RG_INFO_OFF = true;   // 12.12.: alle Info-Einblendungen aus (Tricknamen, Hinweise, Tastenbelegung) – auf Alex' Wunsch
+  let keyHintT; const keyHint = (title, rows, ms = 5500) => { if (RG_INFO_OFF) return;   // 04.12.: Desktop – Tastenbelegung kurz einblenden, sobald sich etwas ändert (Gegenstand, Fahrzeug)
     if (RG.touch) return; let k = document.getElementById('rgKeys');
     if (!k) { k = document.createElement('div'); k.id = 'rgKeys'; document.body.appendChild(k); const st = document.createElement('style');
       st.textContent = '#rgKeys{position:fixed;left:16px;bottom:16px;z-index:16;background:rgba(18,17,16,.8);color:#ece8e2;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 14px;font:500 13px/1.55 system-ui,sans-serif;pointer-events:none;transition:opacity .5s;max-width:360px;opacity:0}#rgKeys b.t{display:block;font-weight:700;margin-bottom:5px;font-size:14px}#rgKeys div{display:flex;gap:10px;align-items:baseline}#rgKeys div span:first-child{flex:0 0 auto;min-width:96px}#rgKeys kbd{display:inline-block;font:700 11.5px system-ui;min-width:16px;text-align:center;padding:1px 6px;margin-right:3px;border-radius:5px;background:#ece8e2;color:#1a1918;white-space:nowrap}';
@@ -82,7 +83,7 @@ export function init(RG) {
     k.style.opacity = '1'; clearTimeout(keyHintT); keyHintT = setTimeout(() => { k.style.opacity = '0'; }, ms); };
   RG.keyHint = keyHint;
   const WALK_KEYS = [['W / A / S / D', 'Gehen'], ['Shift', 'Rennen'], ['Leertaste', 'Springen'], ['E', 'Aufheben / Benutzen / Einsteigen'], ['Esc', 'Pause']];
-  let toastT; const toast = (msg, ms = 3500) => { let t = document.getElementById('rgBatToast'); if (!t) { t = document.createElement('div'); t.id = 'rgBatToast'; document.body.appendChild(t); } t.innerHTML = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); };
+  let toastT; const toast = (msg, ms = 3500) => { if (RG_INFO_OFF) return; let t = document.getElementById('rgBatToast'); if (!t) { t = document.createElement('div'); t.id = 'rgBatToast'; document.body.appendChild(t); } t.innerHTML = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); };
 
   /* ---------- Sound ---------- */
   let ac = null;
@@ -2160,7 +2161,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     '#rgSk{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16;min-height:52px;padding:0 22px;border-radius:26px;background:#6a3fb5;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer;touch-action:manipulation}#rgSk.up{bottom:calc(92px + env(safe-area-inset-bottom))}#rgSk.on{left:auto;right:calc(20px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));bottom:auto;transform:none;min-height:40px}#rgSk kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}' +
     'html.rgSkate #bRun{display:none}html.rgSkate #bJump{right:calc(36px + env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom))}#bPush{right:calc(24px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(106,63,181,.45);border-color:#9b74e0;font-size:14px}#bFlip{right:calc(124px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}#bShov{right:calc(124px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e;font-size:13px}';
     document.head.appendChild(s); }
-  let trickT = 0; const showTrick = (t, sub) => { trickEl.innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); trickEl.hidden = false; trickT = 1.6; };
+  let trickT = 0; const showTrick = (t, sub) => { if (RG_INFO_OFF) return; trickEl.innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); trickEl.hidden = false; trickT = 1.6; };
   const tb = (id, txt) => { const b = document.createElement('div'); b.className = 'tbtn'; b.id = id; b.textContent = txt; b.hidden = true; (document.getElementById('touch') || document.body).appendChild(b); return b; };
   const bPush = tb('bPush', 'Anschieben'), bFlip = tb('bFlip', 'Flip'), bShov = tb('bShov', 'Shove-it');
   let pushDown = false, tFlip = false, tShov = false;
