@@ -2242,7 +2242,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (Math.random() < 0.5) spray(SK.pos.clone().setY(SK.pos.y + 0.01), 0xffc060, 2, 1.5, 0.012);
     } else {
       if (!SK.air) {
-        SK.th -= str * (1.9 - Math.min(0.9, Math.abs(SK.v) / 10)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.5);   // 11.12.: am Boden wieder weiter Wendekreis (in der Luft schnell)
+        SK.th -= str * (1.9 - Math.min(0.9, Math.abs(SK.v) / 10) + 2.5 * Math.max(0, 1 - Math.abs(SK.v) / 4)) * dt * (Math.abs(SK.v) > 0.2 ? 1 : 0.5);   // 11.12. 21:02: schnell = alter weiter Wendekreis, je langsamer desto enger
         f = skFwd(SK.th);
         const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.3 : inHP ? 8.5 : 4.25;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
         if (thr > 0 && SK.v < VM) SK.v += thr * (grass ? 2.6 : 3.4) * dt;
@@ -2262,7 +2262,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
               SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
               SK.air = true; SK.vy = sp * out * 1.15; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; if (SK.hpPend) { SK.vy += SK.hpPend; SK.hpPend = 0; SK.hpPush = true; } else if (SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += 2.6 * (SK.jRelK || 1); SK.hpPush = true; } SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
-      } else { const rs = SK.flip >= 0 || railNear() ? 0 : str * 7.0 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.th); }   // 11.12.: beim Flip und über der Rail dreht der Stick nicht (er wählt den Trick)   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
+      } else { const rs = railNear() ? 0 : str * 7.0 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.th); }   // 11.12.: über der Rail dreht der Stick nicht (er wählt den Grind); beim Flip darf man drehen   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
       if (SK.hp && SK.air && !SK.hpPush && jRel && SK.clk - SK.hpT < 0.2) { SK.vy += 2.6 * SK.jRelK; SK.hpPush = true; }   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);
