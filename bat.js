@@ -2321,8 +2321,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     if (SK.camYaw === undefined) SK.camYaw = SK.th;
     if (!SK.air) { const dd = Math.atan2(Math.sin(SK.th - SK.camYaw), Math.cos(SK.th - SK.camYaw)); SK.camYaw += dd * (1 - Math.exp(-(Math.abs(dd) > 2 ? 2.2 : 4.5) * dt)); }
     const yw = SK.camYaw + offYaw, back = new T.Vector3(Math.sin(yw), 0, Math.cos(yw));
-    const camY = SK.air && SK.hp && SK.hpLip !== undefined ? Math.min(SK.pos.y + 1.2, SK.hpLip + 1.6) : SK.pos.y + 1.2;
-    const tgt = SK.pos.clone().setY(SK.pos.y + 0.2), want = SK.pos.clone().setY(camY - offPitch * 1.4).addScaledVector(back, SK.air && SK.hp ? 2.6 : 1.9);
+    if (SK.camH === undefined) SK.camH = SK.pos.y;   // 11.12. 23:01: Höhe gedämpft wie THPS – kleine Ollies/Flips heben die Kamera kaum, in der Halfpipe-Luft steigt sie mit
+    SK.camH += (SK.pos.y - SK.camH) * (1 - Math.exp(-(SK.air && !SK.hp ? 1.2 : SK.hp ? 5 : 10) * dt));
+    const camY = SK.camH + (SK.air && SK.hp ? 1.4 : 1.2);
+    const tgt = SK.pos.clone().setY(SK.camH + 0.2 + (SK.pos.y - SK.camH) * 0.6), want = SK.pos.clone().setY(camY - offPitch * 1.4).addScaledVector(back, SK.air && SK.hp ? 3.0 : 1.9);
     SK.cam.lerp(want, 1 - Math.exp(-6 * dt));
     const dir = SK.cam.clone().sub(tgt), L = dir.length(); dir.normalize(); const hit = RG.octW.rayIntersect(new T.Ray(tgt.clone(), dir));
     cam.position.copy(hit && hit.distance < L ? tgt.clone().addScaledVector(dir, Math.max(0.3, hit.distance - 0.2)) : SK.cam);
