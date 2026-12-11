@@ -2187,7 +2187,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
-    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Flip in der Luft, Richtung mit WASD (8 Flips)'], ['G', 'Grinden (über der Rail)'], ['W→S / S→W schnell', 'Manual / Nose Manual'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick vor = fahren, zurück = bremsen, <b>✕</b> halten = schneller, loslassen = Ollie, <b>□</b> + Stick = Flip, <b>△</b> über der Rail = Grind, Stick vor→zurück = Manual' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, ✕ halten = Gas, loslassen = Ollie, □ + Stick = Flip, △ über der Rail = Grind' : '') + '.', 7000);
+    if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Flip in der Luft, Richtung mit WASD (8 Flips)'], ['G', 'Grinden (über der Rail)'], ['W→S / S→W schnell', 'Manual / Nose Manual'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick vor = fahren, zurück = bremsen, <b>Ollie</b> halten = schneller, loslassen = springen, <b>Flip</b> + Stickrichtung = 8 Flips, <b>Grind</b> über der Rail, Stick vor→zurück = Manual' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, ✕ halten = Gas, loslassen = Ollie, □ + Stick = Flip, △ über der Rail = Grind' : '') + '.', 7000);
   }
   function skOff(force) {
     if (!SK.on) return; SK.on = false; SK.hp = null; HP.show(false); RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
@@ -3929,16 +3929,14 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const on = !!(RG.touch && RG.active && !document.getElementById('touch')?.hidden);
       document.documentElement.classList.toggle('rgPS', !!RG.touch); box.hidden = !on;
       if (!on) { hint.hidden = true; return; }
-      const m = mode(), S = sk(), parts = [], walk = m === 'walk' && !RG.wpn;   // zu Fuß ohne Waffe: Erkundungs-Ansicht mit Text
-      document.documentElement.classList.toggle('rgPSw', walk);
-      for (const [b, sym] of [[bT, '△'], [bC, '○'], [bX, '✕'], [bQ, '□']]) { b.classList.toggle('txt', walk); if (!walk) { if (b.textContent !== sym) b.textContent = sym; b.hidden = false; } }
-      if (walk) { const hb = E('bHit'); bT.hidden = true; bC.textContent = 'Springen'; bQ.textContent = 'Rennen'; bX.hidden = !vis(hb); if (vis(hb)) bX.textContent = hb.textContent || 'Schlagen';
-        hint.hidden = true; bQ.classList.toggle('run', !!E('bRun') && E('bRun').classList.contains('on')); return; }
-      if (m === 'skate' && S && S.air) parts.push('△ Grinden'); else { const a = first(LOW); if (a) parts.push('△ ' + label(a)); else if (vis(E('bThrow'))) parts.push('△ Werfen'); }
-      const hi = first(HIGH); if (m === 'walk') { if (hi) parts.push('✕ ' + label(hi)); else if (vis(E('bHit'))) parts.push('✕ ' + (E('bHit').textContent || 'Schlagen')); } else if (hi) parts.push('○ ' + label(hi));   // Schusswaffen/Panzerfaust/Armbrust: „Schießen“ else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
-      if (m === 'walk') parts.push('○ Springen'); if (m === 'skate') parts.push('□ Flip'); else if (m === 'car') parts.push('✕ Gas  □ Bremse'); else if (m === 'bike') parts.push('✕ Treten  □ Bremse');
-      const txt = parts.join('   '); if (hint.textContent !== txt) hint.textContent = txt; hint.hidden = !txt;
-      bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
+      const m = mode(), S = sk();   // 11.12. 23:37: in jeder Spielsituation Textknöpfe (dynamisch), nur belegte sichtbar, Aktionsknöpfe mittig wie gehabt
+      document.documentElement.classList.add('rgPSw');
+      const hb = E('bHit'), L = m === 'skate' ? { x: 'Ollie', q: 'Flip', t: S && (S.air || S.grind) ? 'Grind' : null, c: null }
+        : m === 'car' ? { x: 'Gas', q: 'Bremse', c: 'Hand\u00adbremse', t: null }
+        : m === 'bike' ? { x: 'Treten', q: 'Bremse', c: 'Wheelie', t: null }
+        : { c: 'Springen', q: 'Rennen', x: vis(hb) ? (hb.textContent || 'Schlagen') : null, t: !first(LOW) && vis(E('bThrow')) ? 'Werfen' : null };
+      for (const [b, k] of [[bT, 't'], [bC, 'c'], [bX, 'x'], [bQ, 'q']]) { b.classList.add('txt'); b.hidden = !L[k]; if (L[k] && b.innerHTML !== L[k]) b.innerHTML = L[k]; }
+      hint.hidden = true; bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
     } };
   })();
   // Knöpfe dürfen sich nie überlappen (Handy + Rechner): alle 0,15 s prüfen und überlappende Knöpfe nach oben (notfalls nach links) schieben.
