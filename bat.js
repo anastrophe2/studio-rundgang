@@ -295,7 +295,7 @@ export function init(RG) {
   addEventListener('mousedown', e => { if (e.button === 0 && RG.locked) doSwing(); });
   bHit.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); doSwing(); }, { passive: false });
   let padPrev = false;
-  const padHit = () => { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return false; const b = i => !!gp.buttons[i] && gp.buttons[i].pressed; return b(1) || b(7); };
+  const padHit = () => { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return false; const b = i => !!gp.buttons[i] && gp.buttons[i].pressed; return b(0) || b(7); };   // 11.12.: Angreifen auf ✕ (Springen zu Fuß auf ○)
 
 
   /* ---------- Totalschaden: Explosion + Feuer ---------- */
@@ -1504,7 +1504,7 @@ export function init(RG) {
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Coin-Jagd starten' + (RG.touch ? '' : '<kbd>Enter</kbd>');
-      { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[1] && gp.buttons[1].pressed); if (y && !padTvY && tvNear && tvOn) tvGo(); padTvY = y; }
+      { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[0] && gp.buttons[0].pressed); if (y && !padTvY && tvNear && tvOn) tvGo(); padTvY = y; }
     }
   }
   let tvT = 0;
@@ -2215,7 +2215,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || (pi && pi.jump));  F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
+      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || bv(0) > 0.5);  F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
     }
     if (!live) { SK.stx = 0; SK.sty = 0; }
     mFlip = tFlip = tShov = false;
@@ -2438,7 +2438,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       br = (k.KeyS || k.ArrowDown ? 1 : 0) + (RG.touch ? (bremsDown ? 1 : 0) : Math.max(0, -(ip.y || 0))) + (pi ? Math.max(0, -pi.y) : 0) + bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.min(1, thr); br = Math.min(1, br); str = Math.max(-1, Math.min(1, str));
-      J = !!(k.Space || ip.jump || (pi && pi.jump)); Wh = !!(k.KeyQ || mWhee || wheeDown || bv(1) > 0.5);
+      J = !!(k.Space || ip.jump || bv(0) > 0.5); Wh = !!(k.KeyQ || mWhee || wheeDown || bv(1) > 0.5);
     }
     const jP = J && !BK.prevJ; BK.prevJ = J;
     const grass = -BK.pos.z > NWALL + 0.02 && !BK.air && BK.pos.y < 0.3, VM = grass ? 4.5 : 9.5;
@@ -3904,6 +3904,8 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const label = el => (el ? (el.textContent || '').replace(/\s*\b[EGQ]\b\s*$/, '').trim() : '');
     const held = {};
     const press = (key, el, down) => { el.classList.toggle('on', down); const m = mode();
+      if (key === 'x' && m === 'walk') { if (down) { const hi = first(HIGH); if (hi) fire(hi, 'touchstart'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart'); } return; }   // 11.12.: zu Fuß ✕ = Angreifen
+      if (key === 'c' && m === 'walk') { const t = E('bJump'); if (down) { held.c = t; fire(t, 'touchstart'); } else { fire(held.c || t, 'touchend'); held.c = null; } return; }   // zu Fuß ○ = Springen
       if (key === 'x') { const t = m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'); if (down) { held.x = t; fire(t, 'touchstart'); } else { fire(held.x || t, 'touchend'); held.x = null; } }
       if (key === 'q') { if (down) { const t = m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'); held.q = t; fire(t, 'touchstart'); } else { fire(held.q, 'touchend'); held.q = null; } }
       if (key === 't' && down) { const S = sk(); if (m === 'skate' && S && (S.air || S.grind)) { S.tGrind = true; return; } const a = first(LOW); if (a) fire(a, 'touchstart'); else if (vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); }
@@ -3926,7 +3928,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       if (!on) { hint.hidden = true; return; }
       const m = mode(), S = sk(), parts = [];
       if (m === 'skate' && S && S.air) parts.push('△ Grinden'); else { const a = first(LOW); if (a) parts.push('△ ' + label(a)); else if (vis(E('bThrow'))) parts.push('△ Werfen'); }
-      const hi = first(HIGH); if (hi) parts.push('○ ' + label(hi)); else if (m === 'walk' && vis(E('bHit'))) parts.push('○ ' + (E('bHit').textContent || 'Schlagen'));   // Schusswaffen/Panzerfaust/Armbrust: „Schießen“ else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
+      const hi = first(HIGH); if (m === 'walk') { if (hi) parts.push('✕ ' + label(hi)); else if (vis(E('bHit'))) parts.push('✕ ' + (E('bHit').textContent || 'Schlagen')); } else if (hi) parts.push('○ ' + label(hi));   // Schusswaffen/Panzerfaust/Armbrust: „Schießen“ else if (m === 'car') parts.push('○ Handbremse'); else if (m === 'bike') parts.push('○ Wheelie');
       if (m === 'skate') parts.push('□ Flip'); else if (m === 'car') parts.push('✕ Gas  □ Bremse'); else if (m === 'bike') parts.push('✕ Treten  □ Bremse');
       const txt = parts.join('   '); if (hint.textContent !== txt) hint.textContent = txt; hint.hidden = !txt;
       bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
