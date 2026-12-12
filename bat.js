@@ -3166,10 +3166,23 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     RG.RG_MAP ? { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', nw: true, span: [2.92, 3.64], h: 2.09, hinge: 1, glass: false, black: true, open0: true, walls: [[0.457, 0.61, -1]] } : { id: 'Treppenhaus ↔ Küche (OG)', axis: 'y', span: [3.00, 3.82], hinge: 1, glass: false, black: true, open0: true, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere Ost
     { id: 'Treppenhaus ↔ Flur (EG)', axis: 'y', span: RG.RG_MAP ? [-0.44, 0.26] : [-0.597, 0.417], h: RG.RG_MAP ? 2.09 : undefined, hinge: 0, glass: false, black: true, open0: true, z: 0.0, walls: [[0.352, 0.50, -1]] },   // öffnet zum Treppenhaus, Scharniere West
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
-    { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] }   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
+    { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] },   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
+    /* 12.12. (v11f): Balkontüren Neuffer (Mooreiche, Glas, Griff silber) – Flügel im Blendrahmen aus dem Modell; Koordinaten = heutiges Modell (nw); Unterkante 2 cm über Parkett (Schwelle) */
+    { id: 'Regie 1 → Schleuse (Nico Pos 2)', nw: true, balkon: true, axis: 'x', span: [-0.7895, 0.0705], h: 2.01, z: 0.145, hinge: 0, walls: [[-4.802, -4.668, 1]] },
+    { id: 'Schleuse → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-0.7895, 0.0705], h: 2.01, z: 0.145, hinge: 0, walls: [[-5.553, -5.455, -1]] },
+    { id: 'Eingang Regie 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-1.078, -0.218], h: 2.01, z: 0.145, hinge: 0, walls: [[-1.278, -1.138, -1]] },
+    { id: 'Soundlock → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [2.663, 3.523], h: 2.01, z: 0.145, hinge: 0, walls: [[-2.278, -2.138, -1]] },
+    { id: 'Flur → Regie Alex (Pos 6 Eingang)', nw: true, balkon: true, axis: 'x', span: [2.335, 3.085], h: 1.92, z: 0.145, hinge: 0, walls: [[4.716, 4.839, 1]] },
+    { id: 'Regie Alex → Booth (Pos 7)', nw: true, balkon: true, axis: 'y', span: [9.4625, 10.1975], h: 2.03, z: 0.145, hinge: 1, walls: [[0.6735, 0.7515, 1]] },
+    { id: 'Booth → Regie Alex (Pos 8)', nw: true, balkon: true, axis: 'y', span: [9.4625, 10.1975], h: 2.03, z: 0.145, hinge: 1, walls: [[0.179, 0.257, -1]] },
+    { id: 'Dennis → Booth (Pos 9)', nw: true, balkon: true, axis: 'x', span: [-1.0, -0.26], h: 2.03, z: 0.145, hinge: 0, walls: [[7.837, 7.915, -1]] },
+    { id: 'Booth → Dennis (Pos 9 gespiegelt)', nw: true, balkon: true, axis: 'x', span: [-1.0, -0.26], h: 2.03, z: 0.145, hinge: 0, walls: [[8.065, 8.143, 1]] },
+    /* Bestandstüren (grau, anthrazit Zarge im Modell), öffnen in den Flur */
+    { id: 'Flur ↔ Aufnahme 1 (Bestand)', nw: true, axis: 'x', span: [2.515, 3.295], h: 2.075, z: 0.0, hinge: 0, glass: false, black: true, walls: [[-1.12, -0.86, 1]] },
+    { id: 'Flur ↔ Regie Alex (Bestand)', nw: true, axis: 'x', span: [2.315, 3.095], h: 2.075, z: 0.0, hinge: 0, glass: false, black: true, walls: [[3.94, 4.20, -1]] }
   ];
-  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2) };
-  woodify(doorMats.wood);
+  const doorMats = { grey: mat(0xd3d5d7, 0.55), wood: mat(0x5c3f2c, 0.45), chrome: mat(0xc8ccd0, 0.2, 0.9), black: mat(0x111111, 0.35, 0.6), glass: new T.MeshStandardMaterial({ color: 0xbcd3dd, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), green: mat(0x1f3a2b, 0.5, 0.15), entry: mat(0x7d8287, 0.5, 0.2), moor: mat(0x4d3f33, 0.5) };
+  woodify(doorMats.wood); woodify(doorMats.moor);   // 12.12.: Mooreiche (Balkontüren)
   const colMat = new T.MeshBasicMaterial({ visible: false });
   const DOORS = [];
   for (const D of DOORDEF) {
@@ -3183,7 +3196,9 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       const leaf = new T.Group(); piv.add(leaf);
       const ctr = along.clone().multiplyScalar(W / 2), rotY = D.axis === 'x' ? Math.PI / 2 : 0;
       const box = (w, h, d, m, ox, oy) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.copy(ctr).addScaledVector(along, ox); o.position.y = oy; o.rotation.y = rotY; o.castShadow = true; leaf.add(o); return o; };
-      if (!D.glass) { box(W, Hh, D.entry ? 0.05 : 0.04, D.entry ? doorMats.entry : doorMats.grey, 0, Hh / 2); }
+      if (D.balkon) { const F = 0.105, FM = doorMats.moor; box(F, Hh, 0.07, FM, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.07, FM, -W / 2 + F / 2, Hh / 2); box(W, F, 0.07, FM, 0, Hh - F / 2); box(W, F, 0.07, FM, 0, F / 2);   // Flügelrahmen Kunststoff Mooreiche
+        box(W - 2 * F, Hh - 2 * F, 0.012, doorMats.glass, 0, Hh / 2); }   // Schallschutzglas
+      else if (!D.glass) { box(W, Hh, D.entry ? 0.05 : 0.04, D.entry ? doorMats.entry : doorMats.grey, 0, Hh / 2); }
       else { const F = D.green ? 0.09 : 0.07, FM = D.green ? doorMats.green : doorMats.wood; box(F, Hh, 0.045, FM, W / 2 - F / 2, Hh / 2); box(F, Hh, 0.045, FM, -W / 2 + F / 2, Hh / 2); box(W, F, 0.045, FM, 0, Hh - F / 2); box(W, D.green ? 0.2 : 0.12, 0.045, FM, 0, D.green ? 0.1 : 0.06);
         if (D.green) box(W, 0.06, 0.05, FM, 0, 1.15);   // Querstrebe
         { const bo = D.green ? 0.2 : 0.12; box(W - 2 * F, Hh - F - bo, 0.012, doorMats.glass, 0, bo + (Hh - F - bo) / 2); } }
@@ -3192,7 +3207,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
       if (D.entry) { const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1), L = Hh - 0.08;   // Griffstange Chrom, senkrecht über die ganze Tür, 20 cm neben der Schlossseite, innen + außen
         for (const s of [-1, 1]) { const rod = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, L, 16), doorMats.chrome); rod.position.copy(ctr).addScaledVector(along, W / 2 - 0.20).addScaledVector(n, s * 0.075); rod.position.y = Hh / 2; rod.castShadow = true; leaf.add(rod);
           for (const zz of [0.12, Hh - 0.12]) { const st = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.055, 10), doorMats.chrome); st.position.copy(ctr).addScaledVector(along, W / 2 - 0.20).addScaledVector(n, s * 0.05); st.position.y = zz; if (D.axis === 'x') st.rotation.z = Math.PI / 2; else st.rotation.x = Math.PI / 2; leaf.add(st); } } }
-      else for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * 0.035); }
+      else for (const s of [-1, 1]) { const hd = box(0.13, 0.025, 0.025, D.black ? doorMats.black : doorMats.chrome, W / 2 - 0.09, 1.03); const n = D.axis === 'x' ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 0, 1); hd.position.addScaledVector(n, s * (D.balkon ? 0.05 : 0.035)); }
       const col = new T.Mesh(new T.BoxGeometry(W, Hh, 0.05), colMat); col.position.copy(ctr); col.position.y = Hh / 2; col.rotation.y = rotY; leaf.add(col);
       // Öffnungsrichtung: in den eigenen Raum
       const sideV = D.axis === 'x' ? new T.Vector3(side, 0, 0) : new T.Vector3(0, 0, -side);
