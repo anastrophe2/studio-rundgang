@@ -2216,7 +2216,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     { n: 'Kickflip', fz: 1, sy: 0 }, { n: 'Varial Kickflip', fz: 1, sy: 1 }, { n: 'Pop Shove-it', fz: 0, sy: 1 }, { n: 'Inward Heelflip', fz: -1, sy: 1 },
     { n: 'Heelflip', fz: -1, sy: 0 }, { n: 'Varial Heelflip', fz: -1, sy: -1 }, { n: 'Frontside Pop Shove-it', fz: 0, sy: -1 }, { n: 'Hardflip', fz: 1, sy: -1 }];
   const flipFor = (x, y) => Math.hypot(x, y) < 0.35 ? FLIPS[0] : FLIPS[((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8];
-  function railNear() { for (const R of RAILS) { if (R.hp && !HP.g.visible) continue; const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.divideScalar(L), d = SK.pos.clone().sub(R.a), t = d.dot(u); if (t > -0.5 && t < L + 0.5 && Math.hypot(d.x - u.x * t, d.z - u.z * t) < 1.2 && SK.pos.y > R.a.y - 0.3) return true; } return false; }
+  function railNear() { for (const R of RAILS) { if (R.hp) continue;   /* 12.12. 22:19: Coping sperrt die Luftdrehung nicht (sonst in der Halfpipe keine Drehung) */ const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.divideScalar(L), d = SK.pos.clone().sub(R.a), t = d.dot(u); if (t > -0.5 && t < L + 0.5 && Math.hypot(d.x - u.x * t, d.z - u.z * t) < 1.2 && SK.pos.y > R.a.y - 0.3) return true; } return false; }
   function manEnd(quiet) { if (SK.man && !SK.air && !quiet && (SK.manL || 0) > 0.5) showTrick(SK.man > 0 ? 'Manual' : 'Nose Manual', Math.round(SK.manL * 10) / 10 + ' m'); SK.man = 0; SK.manL = 0; }
   function skStep(dt) {
     const k = RG.keys || {}, ip = RG.inp || {}, pi = RG.padIn, live = RG.active && !RG.frozen && !overT;
@@ -2289,7 +2289,11 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
       // Wände
       skCap.start.set(np.x, np.y + 0.45, np.z); skCap.end.set(np.x, np.y + 1.05, np.z); skCap.radius = 0.25;
-      for (const oc of [RG.octW, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(skCap); if (r && Math.abs(r.normal.y) < 0.6) { np.addScaledVector(r.normal, r.depth); skCap.translate(r.normal.clone().multiplyScalar(r.depth)); const into = -f.dot(r.normal); if (into > 0.3) { if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= into > 0.8 ? -0.2 : 0.5; } } }
+      for (const oc of [RG.octW, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(skCap); if (r && oc === RG.winOct && SK.air && SK.flip >= 0) {   // 12.12.: mit Flip durchs Fenster = Scheibe zerspringt, man fliegt weiter
+          const c = np.clone().setY(np.y + 0.75), bx = new T.Box3(); let hitW = null;
+          for (const w of wins) { if (!w.visible) continue; bx.setFromObject(w).expandByScalar(0.35); if (bx.containsPoint(c)) { hitW = w; break; } }
+          if (hitW) { hitW.userData.cracked = true; hitWindow({ object: hitW, point: c, distance: 0 }, 2); continue; } }
+        if (r && Math.abs(r.normal.y) < 0.6) { np.addScaledVector(r.normal, r.depth); skCap.translate(r.normal.clone().multiplyScalar(r.depth)); const into = -f.dot(r.normal); if (into > 0.3) { if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= into > 0.8 ? -0.2 : 0.5; } } }
       SK.pos.x = np.x; SK.pos.z = np.z;
       const g = skGround(SK.pos.x, SK.pos.z, SK.pos.y);
       if (!SK.air) {
@@ -2317,7 +2321,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         if (!SK.grind && SK.pos.y <= g && (SK.vy <= 0 || !SK.hp)) {   // Landung (Halfpipe: erst im Fallen)
           SK.vy0 = SK.vy;   // Fallgeschwindigkeit: wird in der Halfpipe zum Fahrtempo
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
-          if (!SK.hp && SK.ad !== undefined) { let dd = SK.th - SK.ad; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); SK.sw = Math.abs(dd) > Math.PI / 2; SK.th = SK.sw ? SK.ad + Math.PI : SK.ad; f = skFwd(skMH()); }   // 12.12.: mit dem Tail vorn gelandet = Switch (Goofy), Kamera hinter der Nose
+          if (!SK.hp && SK.ad !== undefined) { let dd = SK.th - SK.ad; dd = Math.abs(Math.atan2(Math.sin(dd), Math.cos(dd))); SK.sw = dd > Math.PI / 2; f = skFwd(skMH());   // 12.12. 22:19: Brett landet so, wie es gerade gedreht ist; gefahren wird in Brettrichtung (Nose oder Tail vorn), Kamera schwenkt hinterher
+            if (Math.abs(dd - Math.PI / 2) < 10 * Math.PI / 180) { SK.v = 0; SK.cruise = false; } }   // quer gelandet (90° ± 10°): stehen bleiben   // 12.12.: mit dem Tail vorn gelandet = Switch (Goofy), Kamera hinter der Nose
           if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; const bf = skFwd(SK.th), inw = -(bf.x * H_.uo.x + bf.z * H_.uo.z); SK.v = Math.max(1, Math.abs(SK.vy0 ?? H_.sp) * 0.95); SK.sw = inw < 0; f = skFwd(skMH());   /* 12.12.: Nose zeigt nach außen -> Switch (Tail vorn), Brett bleibt wie es ist */   /* Kamera schwenkt über camYaw sichtbar herum (kein Schnitt) */   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = SK.flip >= 0 && SK.flip < 0.82; if (bad) SK.man = 0;
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
