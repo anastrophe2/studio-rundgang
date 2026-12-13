@@ -3708,30 +3708,37 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
           box.querySelector('.go').addEventListener('click', ev => { ev.preventDefault(); close(); });
         } catch (x) { err.textContent = x.message; go.disabled = false; go.textContent = 'Einwerfen'; } });
     }
-    async function readMine() {
+    async function readMine() {   // 13.12. 13:46: nur die 5 Studio-Leute lesen; erst „Post für dich – öffnen?“, dann die Briefe
       show('<h2>Dein Briefkasten</h2><p class="leer">Wird geöffnet …</p>');
-      const j = await (loading || (info = null, load()));
+      info = null; const j = await load();
       if (!open) return;
-      const L = (j && j.letters) || [];
+      const L = (j && j.letters) || [], neu = L.filter(l => !l.gelesen);
       const fmt = t => { const d = new Date(t); return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
-      show('<h2>Dein Briefkasten</h2>' + (L.length ? '<div class="list">' + L.map(l => '<div class="lt' + (l.gelesen ? '' : ' neu') + '"><div class="von"><span>Von ' + H(l.von || 'Gast') + (l.gelesen ? '' : ' <span class="nb">· neu</span>') + '</span><i>' + fmt(l.at) + '</i></div><p>' + H(l.text) + '</p></div>').join('') + '</div>'
-        : '<p class="leer">Für dich ist gerade nichts im Briefkasten.</p>') + '<div class="row"><button type="button" class="no">Selbst einen schreiben</button><button type="button" class="go">Zumachen</button></div>');
+      const list = A => { show('<h2>Dein Briefkasten</h2><div class="list">' + A.map(l => '<div class="lt' + (l.gelesen ? '' : ' neu') + '"><div class="von"><span>Von ' + H(l.von || 'Gast') + '</span><i>' + fmt(l.at) + '</i></div><p>' + H(l.text) + '</p></div>').join('') + '</div><div class="row"><button type="button" class="go">Zumachen</button></div>');
+        box.querySelector('.go').addEventListener('click', e => { e.preventDefault(); close(); });
+        for (const l of A) if (!l.gelesen) { l.gelesen = Date.now(); fetch(base + '/mail/read', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: l.id }) }).catch(() => {}); } };
+      if (neu.length) {
+        const von = [...new Set(neu.map(l => l.von || 'Gast'))], vt = von.length > 1 ? von.slice(0, -1).map(H).join(', ') + ' und ' + H(von[von.length - 1]) : H(von[0]);
+        show('<h2>Post für dich!</h2><p>' + (neu.length === 1 ? 'Es ist ein Brief von <b>' + vt + '</b> für dich da. Möchtest du ihn öffnen?' : 'Es sind ' + neu.length + ' Briefe für dich da – von <b>' + vt + '</b>. Möchtest du sie öffnen?') + '</p><div class="row"><button type="button" class="no">Später</button><button type="button" class="go">Öffnen</button></div>');
+        box.querySelector('.no').addEventListener('click', e => { e.preventDefault(); close(); });
+        box.querySelector('.go').addEventListener('click', e => { e.preventDefault(); sMail(); list(neu); });
+        return; }
+      show('<h2>Dein Briefkasten</h2><p class="leer">Für dich ist gerade keine neue Post da.</p><div class="row">' + (L.length ? '<button type="button" class="no">Alte Briefe lesen</button>' : '') + '<button type="button" class="go">Zumachen</button></div>');
       box.querySelector('.go').addEventListener('click', e => { e.preventDefault(); close(); });
-      box.querySelector('.no').addEventListener('click', e => { e.preventDefault(); compose(); });
-      for (const l of L) if (!l.gelesen) { l.gelesen = Date.now(); fetch(base + '/mail/read', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: l.id }) }).catch(() => {}); }
+      if (L.length) box.querySelector('.no').addEventListener('click', e => { e.preventDefault(); list(L); });
     }
     const act = (b, f) => { b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); }); };
     act(bIn, () => compose()); act(bOut, () => readMine());
     let near = false, lastLoad = 0;
-    addEventListener('keydown', e => { if (open || !near || e.repeat) return; if (e.code === 'KeyE' && !bIn.hidden) { e.preventDefault(); e.stopImmediatePropagation(); compose(); } else if (e.code === 'KeyR' && !bOut.hidden) { e.preventDefault(); e.stopImmediatePropagation(); readMine(); } }, true);
+    addEventListener('keydown', e => { if (open || !near || e.repeat) return; if (e.code === 'KeyE' && !bIn.hidden) { e.preventDefault(); e.stopImmediatePropagation(); compose(); } else if ((e.code === 'KeyE' || e.code === 'KeyR') && !bOut.hidden) { e.preventDefault(); e.stopImmediatePropagation(); readMine(); } }, true);
     setInterval(() => {
       const p = RG.player && RG.player.end; near = false;
       if (p && RG.active && !RG.drive && !RG.frozen && !open && !(RG.skate && RG.skate.SK.on)) near = Math.hypot(p.x - MB.x, p.z - MB.z) < 1.6 && Math.abs(p.y - MB.y) < 1.8;
       const other = !!document.querySelector('#rgPick:not([hidden]), #rgCar:not([hidden]), #rgTalk:not([hidden]), #rgSk:not([hidden]), #rgDoor:not([hidden]), #rgTv:not([hidden]), #rgGob:not([hidden])');
       if (near && performance.now() - lastLoad > 20000) { lastLoad = performance.now(); info = null; load(); }   // ungelesene Briefe frisch zählen
-      bIn.hidden = !near || other; bIn.innerHTML = '✉️ Brief einwerfen' + (RG.touch ? '' : '<kbd>E</kbd>');
+      bIn.hidden = !near || other || !!(info && info.me); bIn.innerHTML = '✉️ Brief einwerfen'   /* 13.12. 13:46: die 5 Studio-Leute schreiben keine Briefe, sie lesen */ + (RG.touch ? '' : '<kbd>E</kbd>');
       const me = info && info.me, nu = me ? (info.letters || []).filter(l => !l.gelesen).length : 0;
-      bOut.hidden = !near || other || !me; bOut.innerHTML = '📬 Briefkasten öffnen' + (nu ? ' (' + nu + ' neu)' : '') + (RG.touch ? '' : '<kbd>R</kbd>');
+      bOut.hidden = !near || other || !me; bOut.innerHTML = (nu ? '📬 Post für dich (' + nu + ')' : '📭 Briefkasten öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
     }, 200);
     RG.mail = { compose, readMine, get info() { return info; } };
   }
