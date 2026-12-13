@@ -762,12 +762,12 @@ export function init(RG) {
   { const silver = mat(0xc4c9ce, 0.3, 0.85), dark = mat(0x1d1f22, 0.6, 0.3), post = mat(0x55595e, 0.5, 0.6);
     const add = (geo, m, x, y, z, ry = 0) => { const o = new T.Mesh(geo, m); o.position.copy(RG.b2t(x, y, z)); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; scene.add(o); o.updateMatrixWorld(true); return o; };
     const PY = -5.30;   // 34 cm vor der Fassade
-    const postG = mat(0x1f3a2b, 0.5, 0.3); for (const bx of [0.66, 1.18]) WEXTRA.push(add(new T.BoxGeometry(0.05, 1.0, 0.05), postG, bx, PY + 0.08, 0.5));   // je Briefkasten ein Standbein, dunkelgrün
+    const postG = mat(0x1f3a2b, 0.5, 0.3); for (const bx of [0.66, 1.18]) WEXTRA.push(add(new T.BoxGeometry(0.05, 0.7, 0.05), postG, bx, PY + 0.08, 0.35));   // 13.12.: 30 cm tiefer   // je Briefkasten ein Standbein, dunkelgrün
     [0.66, 1.18].forEach((bx, bi) => {   // zerbeulbar wie Kühlschrank/Autos: Teile heißen „Briefkasten_N_k“ -> eine Gruppe
-      const nm = 'Briefkasten_' + (bi + 1) + '_', parts_ = [add(new T.BoxGeometry(0.42, 0.44, 0.30), silver.clone(), bx, PY, 1.0 + 0.22),
-        add(new T.BoxGeometry(0.44, 0.03, 0.33), silver.clone(), bx, PY - 0.01, 1.455),          // Dach-Kante
-        add(new T.BoxGeometry(0.28, 0.025, 0.01), dark.clone(), bx, PY - 0.153, 1.33),           // Einwurfschlitz
-        add(new T.BoxGeometry(0.06, 0.03, 0.01), dark.clone(), bx + 0.12, PY - 0.153, 1.10)];    // Schloss
+      const nm = 'Briefkasten_' + (bi + 1) + '_', parts_ = [add(new T.BoxGeometry(0.42, 0.44, 0.30), silver.clone(), bx, PY, 0.7 + 0.22),
+        add(new T.BoxGeometry(0.44, 0.03, 0.33), silver.clone(), bx, PY - 0.01, 1.155),          // Dach-Kante
+        add(new T.BoxGeometry(0.28, 0.025, 0.01), dark.clone(), bx, PY - 0.153, 1.03),           // Einwurfschlitz
+        add(new T.BoxGeometry(0.06, 0.03, 0.01), dark.clone(), bx + 0.12, PY - 0.153, 0.80)];    // Schloss
       WEXTRA.push(parts_[0]);
       parts_.forEach((o, k) => { o.name = nm + (k + 1); o.updateMatrix(); o.matrixAutoUpdate = false; o.updateMatrixWorld(true); things.push(o); props.push(o); });
     });
@@ -1504,7 +1504,7 @@ export function init(RG) {
         if (dz < -0.3 && Math.hypot(dx, dz) < (rem ? 7.5 : 4.5) && Math.abs(e.y - tvPos.y) < 2) { const d = tvPos.clone().sub(e), L = d.length(), r = (RG.octW || RG.octree).rayIntersect(new T.Ray(e.clone(), d.normalize())); tvNear = (!r || r.distance > L - 0.2) && !!aimHit([tvObjMesh()]); } }
       const other = !bPick.hidden || !bCar.hidden || (document.getElementById('rgTalk') && !document.getElementById('rgTalk').hidden);
       bTv.hidden = !tvNear || other; bTv.innerHTML = (tvOn ? 'Ausschalten' : 'Einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
-      bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Coin-Jagd starten' + (RG.touch ? '' : '<kbd>Enter</kbd>');
+      bTvGo.hidden = !(tvNear && tvOn && RG.coinStart && !other); bTvGo.innerHTML = '▶ Vinyl Collecting Game' + (RG.touch ? '' : '<kbd>Enter</kbd>');
       { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[0] && gp.buttons[0].pressed); if (y && !padTvY && tvNear && tvOn) tvGo(); padTvY = y; }
     }
   }
@@ -2086,11 +2086,12 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const RAILS = [];
   {
     const steel = mat(0x8c939b, 0.3, 0.9), g = new T.Group();
-    const ra = RG.b2tN(11.5, -19.1, 0), rb = RG.b2tN(14.7, -19.1, 0), gy = groundAt(ra.x, ra.z, 1.0), RH = gy + 0.38;   // 11.12.: aus der leeren OG-Fläche in den Hof, 5 m östlich der Halfpipe (Halfpipe x −3,5…6,5)
+    const ra = RG.b2tN(-3.5, -19.1, 0), rb = RG.b2tN(-0.3, -19.1, 0),   /* 13.12.: um 15 m nach Westen wie die Halfpipe */ gy = groundAt(ra.x, ra.z, 1.0), RH = gy + 0.38;   // 11.12.: aus der leeren OG-Fläche in den Hof, 5 m östlich der Halfpipe (Halfpipe x −3,5…6,5)
     const tube = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, ra.distanceTo(rb), 12), steel); tube.rotation.z = Math.PI / 2; tube.position.set((ra.x + rb.x) / 2, RH, ra.z); g.add(tube);
     for (const x of [ra.x + 0.3, (ra.x + rb.x) / 2, rb.x - 0.3]) { const p = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.38, 8), steel); p.position.set(x, gy + 0.19, ra.z); g.add(p);
       const f = new T.Mesh(new T.BoxGeometry(0.3, 0.02, 0.08), steel); f.position.set(x, gy + 0.01, ra.z); g.add(f); }
-    RAILS.push({ a: new T.Vector3(ra.x, RH + 0.02, ra.z), b: new T.Vector3(rb.x, RH + 0.02, rb.z), name: 'Rail' });
+    RAILS.push({ a: new T.Vector3(ra.x, RH + 0.02, ra.z), b: new T.Vector3(rb.x, RH + 0.02, rb.z), name: 'Rail', vis: g }); g.visible = false; RG.railG = g;   // 13.12.: nur auf dem Skateboard sichtbar und grindbar
+    for (const yb of [-5.834, -6.704, -7.574]) RAILS.push({ a: RG.b2tN(12.528, yb, 0.82), b: RG.b2tN(13.258, yb, 0.82), name: 'Fahrradbügel' });   // 13.12.: Fahrradbügel an der SO-Ecke (Modell v11j, Oberkante 0,80)
     RAILS.ledge = { x0: 1, x1: 0, z0: 1, z1: 0, top: -99 };   // keine Ledge mehr
     /* 12.12.: Geländer zum Grinden (Oberkante Handlauf aus dem Modell v11g, Blender-Koordinaten) */
     for (const [n, a, b] of [['Geländer Lauf 1 außen', [2.685, -2.014, 1.045], [2.685, 0.610, 3.086]], ['Geländer Lauf 1 innen', [1.625, -2.014, 1.045], [1.625, 0.610, 3.086]],
@@ -2098,21 +2099,23 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       ['Geländer Galerie Ost', [2.750, -2.040, 5.130], [2.750, 0.457, 5.130]], ['Geländer Galerie West', [0.340, -2.040, 5.130], [0.340, 0.457, 5.130]],
       ['Geländer Luftraum Eingang', [-0.860, -3.490, 5.130], [3.940, -3.490, 5.130]], ['Geländer Treppenauge Süd', [1.485, -2.060, 5.130], [2.750, -2.060, 5.130]]])
       RAILS.push({ a: RG.b2tN(a[0], a[1], a[2] + 0.02), b: RG.b2tN(b[0], b[1], b[2] + 0.02), name: n });
-    scene.add(g); addStatic(g);
+    scene.add(g);   /* 13.12.: keine feste Kollision mehr (Rail ist nur auf dem Board da) */
   }
   const SK = { on: false, pos: new T.Vector3(), th: 0, v: 0, vy: 0, air: false, grind: null, flip: -1, shov: -1, done: [], apex: 0, slope: 0, prevJ: false, prevF: false, prevS: false, cam: new T.Vector3(), bail: 0 };
   const skHome = () => { SK.pos.copy(SKH); SK.th = 0.6; SK.sw = false; SK.cruise = false; SK.v = 0; SK.vy = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; placeBoard(0); };
   const skFwd = th => new T.Vector3(-Math.sin(th), 0, -Math.cos(th));
   const skMH = () => SK.th + (SK.sw ? Math.PI : 0);   // 12.12.: Fahrtrichtung (Switch/Goofy: Brett-Tail vorn)
   // 08.12.: Halfpipe vor dem Gebäude (südlich hinter den Findlingen, Achse Ost–West) – nur sichtbar und befahrbar, solange man auf dem Skateboard steht
-  const HP = (() => {
-    const F = 1.5, R = 3.0, H = 2.7, D = 1.2, L = 10,   /* 12.12.: 50 cm höher (vorher R 2,4 / H 2,2) */ WT = Math.sqrt(R * R - (R - H) * (R - H)), A = F + WT + D;   // flacher Boden 3 m, Radius 2,4, Höhe 2,2, Plattform 1,2, Länge 10 m
-    const C = RG.b2tN(1.5, -19.1, 0), U = RG.b2tN(1.5, -18.1, 0).sub(C).setY(0).normalize(), W = RG.b2tN(2.5, -19.1, 0).sub(C).setY(0).normalize();
+  const mkPipe = o => {   // 13.12.: Halfpipe als Baukasten; o.one = Quarterpipe (nur eine Seite, Rampe läuft von u = 0 bis zur Wand)
+    const one = !!o.one, F = o.F, R = o.R, H = o.H, D = o.D, L = o.L,   /* 12.12.: 50 cm höher (vorher R 2,4 / H 2,2) */ WT = Math.sqrt(R * R - (R - H) * (R - H)), A = F + WT + D;   // flacher Boden 3 m, Radius 2,4, Höhe 2,2, Plattform 1,2, Länge 10 m
+    const C = RG.b2tN(o.x, o.y, 0), U = RG.b2tN(o.x + o.ux, o.y + o.uy, 0).sub(C).setY(0).normalize(), W = U.clone().cross(new T.Vector3(0, 1, 0)).normalize();
     const prof = a => a <= F ? 0 : a <= F + WT ? R - Math.sqrt(Math.max(0, R * R - (a - F) * (a - F))) : H;
-    const sh = new T.Shape(); sh.moveTo(-A, -0.3); sh.lineTo(-A, H);   /* 10.12.: Körper reicht 30 cm in den Boden, Fahrfläche 3 cm über dem Boden (Flimmern) */ sh.lineTo(-F - WT, H);
-    const N = 22; for (let i = N; i >= 0; i--) { const a = F + WT * i / N; sh.lineTo(-a, prof(a)); }
+    const sh = new T.Shape(), N = 22;
+    if (one) { sh.moveTo(0, -0.3); sh.lineTo(0, 0); for (let i = 0; i <= N; i++) { const a = F + WT * i / N; sh.lineTo(a, prof(a)); } sh.lineTo(A, H); sh.lineTo(A, -0.3); sh.lineTo(0, -0.3); }
+    else { sh.moveTo(-A, -0.3); sh.lineTo(-A, H);   /* 10.12.: Körper reicht 30 cm in den Boden, Fahrfläche 3 cm über dem Boden (Flimmern) */ sh.lineTo(-F - WT, H);
+    for (let i = N; i >= 0; i--) { const a = F + WT * i / N; sh.lineTo(-a, prof(a)); }
     for (let i = 0; i <= N; i++) { const a = F + WT * i / N; sh.lineTo(a, prof(a)); }
-    sh.lineTo(A, H); sh.lineTo(A, -0.3); sh.lineTo(-A, -0.3);
+    sh.lineTo(A, H); sh.lineTo(A, -0.3); sh.lineTo(-A, -0.3); }
     const geo = new T.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false, curveSegments: 1 }); geo.translate(0, 0, -L / 2); geo.computeVertexNormals();
     const g = new T.Group(), M = new T.Matrix4().makeBasis(U, new T.Vector3(0, 1, 0), W); g.quaternion.setFromRotationMatrix(M); g.visible = false;
     const wood = new T.MeshStandardMaterial({ color: 0xb79a72, roughness: 0.72, metalness: 0 });
@@ -2123,23 +2126,30 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   diffuseColor.rgb *= (0.88 + 0.16 * gr) * mix(0.55, 1.0, seam); }`); };
     const body = new T.Mesh(geo, wood); body.castShadow = body.receiveShadow = true; g.add(body);
     const steel = new T.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.25, metalness: 0.9 });
-    for (const sgn of [-1, 1]) { const cp = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, L, 12), steel); cp.rotation.x = Math.PI / 2; cp.position.set(sgn * (F + WT), H, 0); g.add(cp); }   // Coping
+    for (const sgn of (one ? [1] : [-1, 1])) { const cp = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, L, 12), steel); cp.rotation.x = Math.PI / 2; cp.position.set(sgn * (F + WT), H, 0); g.add(cp); }   // Coping
     const base = new T.Vector3(); let y0 = null;
     const place = () => { y0 = groundAt(C.x, C.z, 1.0) + 0.03; g.position.set(C.x, y0, C.z); };
     scene.add(g);
     const loc = (x, z) => { base.set(x - C.x, 0, z - C.z); return { u: base.dot(U), w: base.dot(W) }; };
-    const at = (x, z) => { if (!g.visible) return null; if (y0 === null) place(); const q = loc(x, z); if (Math.abs(q.w) > L / 2 || Math.abs(q.u) > A) return null; return y0 + prof(Math.abs(q.u)); };
+    const at = (x, z) => { if (!g.visible) return null; if (y0 === null) place(); const q = loc(x, z); if (Math.abs(q.w) > L / 2 || Math.abs(q.u) > A || (one && q.u < 0)) return null; return y0 + prof(Math.abs(q.u)); };
     const slopeAt = (x, z) => { const q = loc(x, z), au = Math.abs(q.u); if (au <= F || au >= F + WT) return null; const d = au - F, k = d / Math.sqrt(Math.max(1e-4, R * R - d * d)); return { k, s: Math.sign(q.u) }; };   // 10.12.: Steigung der Rundung (für die Brett-Neigung)
     const cope = [];   // 12.12.: Coping = Grind-Rail (nur solange die Halfpipe sichtbar ist)
-    const mkCope = () => { if (cope.length) return; for (const sg of [-1, 1]) { const c0 = C.clone().addScaledVector(U, sg * (F + WT)); const a = c0.clone().addScaledVector(W, -L / 2 + 0.1), b = c0.clone().addScaledVector(W, L / 2 - 0.1); a.y = b.y = y0 + H + 0.03; const r = { a, b, name: 'Coping', hp: true }; cope.push(r); RAILS.push(r); } };
-    return { g, U, W, F, WT, H, L, A, prof, loc, at, slopeAt, show(v) { if (v && y0 === null) place(); if (v) mkCope(); g.visible = v; }, get y0() { return y0; } };
-  })();
+    const mkCope = () => { if (cope.length) return; for (const sg of (one ? [1] : [-1, 1])) { const c0 = C.clone().addScaledVector(U, sg * (F + WT)); const a = c0.clone().addScaledVector(W, -L / 2 + 0.1), b = c0.clone().addScaledVector(W, L / 2 - 0.1); a.y = b.y = y0 + H + 0.03; const r = { a, b, name: 'Coping', hp: self }; cope.push(r); RAILS.push(r); } };
+    const self = { g, U, W, F, WT, H, L, A, one, prof, loc, at, slopeAt, show(v) { if (v && y0 === null) place(); if (v) mkCope(); g.visible = v; }, get y0() { return y0; } };
+    return self;
+  };
+  // 13.12.: Halfpipe 5 m westlich vom VW-Bus und 5 m weiter nördlich (von der geheimen Westfläche aus erreichbar); Quarterpipes 1 m niedriger:
+  // an der Westwand des Südost-Gebäudes (NB6, Wand x 23,30) und an der Nordwand des Südgebäudes (NB4, Wand y −30,00), dort nur östliche Hälfte
+  const HP = mkPipe({ x: -13.5, y: -14.1, ux: 0, uy: 1, F: 1.5, R: 3.0, H: 2.7, D: 1.2, L: 10 });
+  const QP1 = mkPipe({ x: 19.50, y: -22.36, ux: 1, uy: 0, F: 1.0, R: 2.0, H: 1.7, D: 0.8, L: 20, one: true });
+  const QP2 = mkPipe({ x: 4.61, y: -26.20, ux: 0, uy: -1, F: 1.0, R: 2.0, H: 1.7, D: 0.8, L: 11, one: true });
+  const PIPES = [HP, QP1, QP2]; RG.pipes = PIPES;
+  const pipeAt = (x, z) => { for (const P of PIPES) { const h = P.at(x, z); if (h !== null) return { P, h }; } return null; };
   RG.halfpipe = HP;
-  function skGround(x, z, y) { let g = groundAt(x, z, y, 0.6); { const hh = HP.at(x, z); if (hh !== null && hh <= y + 0.55) g = Math.max(g, hh); } const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
+  function skGround(x, z, y) { let g = groundAt(x, z, y, 0.6); for (const P of PIPES) { const hh = P.at(x, z); if (hh !== null && hh <= y + 0.55) g = Math.max(g, hh); } const L = RAILS.ledge; if (x > L.x0 - 0.05 && x < L.x1 + 0.05 && z > L.z0 - 0.05 && z < L.z1 + 0.05 && y > L.top - 0.2) g = Math.max(g, L.top); return g; }
   const skXA = new T.Vector3(1, 0, 0), skQ = new T.Quaternion(), skQt = new T.Quaternion(), skN = new T.Vector3(0, 1, 0), skMx = new T.Matrix4(), skYawQ = new T.Quaternion(), skUp = new T.Vector3(0, 1, 0);
   function skNormal(x, z, y, out) {   // 10.12.: Bodennormale unter dem Brett (Halfpipe analytisch, sonst 4 Messpunkte)
-    const hs = HP.g.visible && HP.at(x, z) !== null ? HP.slopeAt(x, z) : null;
-    if (HP.g.visible && HP.at(x, z) !== null) { if (!hs) return out.set(0, 1, 0); return out.set(-HP.U.x * hs.s * hs.k, 1, -HP.U.z * hs.s * hs.k).normalize(); }
+    { const pa = pipeAt(x, z); if (pa) { const hs = pa.P.slopeAt(x, z); if (!hs) return out.set(0, 1, 0); return out.set(-pa.P.U.x * hs.s * hs.k, 1, -pa.P.U.z * hs.s * hs.k).normalize(); } }
     const e = 0.18, hx0 = skGround(x - e, z, y), hx1 = skGround(x + e, z, y), hz0 = skGround(x, z - e, y), hz1 = skGround(x, z + e, y);
     const gx = (hx1 - hx0) / (2 * e), gz = (hz1 - hz0) / (2 * e); if (Math.abs(gx) > 1.5 || Math.abs(gz) > 1.5) return out.set(0, 1, 0);   // Kante/Stufe: nicht kippen
     return out.set(-gx, 1, -gz).normalize();
@@ -2193,14 +2203,14 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   const sLand = v => { if (!ok()) return; burst(0.14, 0.45 * v, 'lowpass', 400, 1); burst(0.05, 0.25 * v, 'bandpass', 1800, 1.2); };
   function skMount() {
     if (SK.on || !RG.active || RG.drive) return;
-    buildWorldOct(); SK.on = true; SK.hp = null; HP.show(true); { const hh = HP.at(SK.pos.x, SK.pos.z); if (hh !== null && hh > SK.pos.y) SK.pos.y = hh; } SK.sw = false; SK.cruise = false; SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95); SK.camYaw = SK.th; SK.trQ = [];
+    buildWorldOct(); SK.on = true; SK.hp = null; PIPES.forEach(P => P.show(true)); if (RG.railG) RG.railG.visible = true; { const pa = pipeAt(SK.pos.x, SK.pos.z); if (pa && pa.h > SK.pos.y) SK.pos.y = pa.h; } SK.sw = false; SK.cruise = false; SK.v = 0; SK.air = false; SK.grind = null; SK.flip = SK.shov = -1; SK.cam.copy(SK.pos).addScaledVector(skFwd(SK.th), -1.75).setY(SK.pos.y + 0.95); SK.camYaw = SK.th; SK.trQ = [];
     RG.drive = skStep; hand.visible = false; hand2.visible = false; bPick.hidden = true; play('menu');
     if (RG.onTp && !RG.onTp.__sk) { const prev = RG.onTp; RG.onTp = Object.assign(v => { if (SK.on) skOff(true); prev(v); }, { __sk: true, __car: prev.__car }); }
     document.documentElement.classList.add('rgSkate');
     if (!RG.touch) keyHint('Skateboard', [['W', 'Anschieben'], ['S', 'Bremsen'], ['A / D', 'Lenken'], ['Leertaste', 'Ollie'], ['Klick / F', 'Flip in der Luft, Richtung mit WASD (8 Flips)'], ['G', 'Grinden (über der Rail)'], ['W→S / S→W schnell', 'Manual / Nose Manual'], ['E', 'Absteigen']], 7000); else toast('Skaten: ' + (RG.touch ? 'Stick vor = fahren, zurück = bremsen, <b>Ollie</b> halten = schneller, loslassen = springen, <b>Flip</b> + Stickrichtung = 8 Flips, <b>Grind</b> über der Rail, Stick vor→zurück = Manual' : '<b>W</b> anschieben, <b>S</b> bremsen, <b>A/D</b> lenken, <b>Leertaste</b> Ollie, in der Luft <b>Klick/F</b> Kickflip, <b>R</b> 360 Shove-it, <b>E</b> absteigen') + (RG.pad ? ' · Controller: RT schieben, ✕ halten = Gas, loslassen = Ollie, □ + Stick = Flip, △ über der Rail = Grind' : '') + '.', 7000);
   }
   function skOff(force) {
-    if (!SK.on) return; SK.on = false; SK.hp = null; HP.show(false); RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
+    if (!SK.on) return; SK.on = false; SK.hp = null; PIPES.forEach(P => P.show(false)); if (RG.railG) RG.railG.visible = false; RG.drive = null; SK.v = 0; SK.grind = null; SK.flip = SK.shov = -1; SK.air = false;
     SK.pos.y = skGround(SK.pos.x, SK.pos.z, SK.pos.y + 0.5); placeBoard(0); skSound(false); document.documentElement.classList.remove('rgSkate');
     if (force) return;
     const r = new T.Vector3(Math.cos(SK.th), 0, -Math.sin(SK.th)), test = RG.player.clone(); let spot = null;
@@ -2212,11 +2222,17 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   }
   const skCap = new (RG.player.constructor)();
   const HP_PUSH = 2.2;   // 11.12.: Schub nach oben durch Springen in der Halfpipe (m/s), max. bei voll gehaltenem Knopf
+  const MULTN = ['', '', 'Double', 'Triple', 'Quadruple'];
+  const multName = (n, c) => { if (c < 2) return n; const m = MULTN[c] || c + '×', deg = c * 180;   // 13.12.: echte Namen für mehrfache Tricks
+    if (n === 'Pop Shove-it') return deg + ' Shove-it'; if (n === 'Frontside Pop Shove-it') return 'Frontside ' + deg + ' Shove-it';
+    if (n === 'Varial Kickflip') return c === 2 ? 'Double Tre Flip' : deg + ' ' + m + ' Flip'; if (n === 'Varial Heelflip') return c === 2 ? 'Double Laser Flip' : deg + ' ' + m + ' Heelflip';
+    return m + ' ' + n; };
+  const trickJoin = a => { const o = []; for (const n of a) { const L = o[o.length - 1]; if (L && L.n === n) L.c++; else o.push({ n, c: 1 }); } return o.map(x => multName(x.n, x.c)).join(' + '); };
   const FLIPS = [   // 11.12.: Stickrichtung beim Flip-Knopf (0 = rechts, gegen den Uhrzeigersinn): fz = Kickflip(+1)/Heelflip(−1), sy = Pop Shove-it Richtung (180°)
     { n: 'Kickflip', fz: 1, sy: 0 }, { n: 'Varial Kickflip', fz: 1, sy: 1 }, { n: 'Pop Shove-it', fz: 0, sy: 1 }, { n: 'Inward Heelflip', fz: -1, sy: 1 },
     { n: 'Heelflip', fz: -1, sy: 0 }, { n: 'Varial Heelflip', fz: -1, sy: -1 }, { n: 'Frontside Pop Shove-it', fz: 0, sy: -1 }, { n: 'Hardflip', fz: 1, sy: -1 }];
   const flipFor = (x, y) => Math.hypot(x, y) < 0.35 ? FLIPS[0] : FLIPS[((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8];
-  function railNear() { for (const R of RAILS) { if (R.hp) continue;   /* 12.12. 22:19: Coping sperrt die Luftdrehung nicht (sonst in der Halfpipe keine Drehung) */ const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.divideScalar(L), d = SK.pos.clone().sub(R.a), t = d.dot(u); if (t > -0.5 && t < L + 0.5 && Math.hypot(d.x - u.x * t, d.z - u.z * t) < 1.2 && SK.pos.y > R.a.y - 0.3) return true; } return false; }
+  function railNear() { for (const R of RAILS) { if (R.hp || (R.vis && !R.vis.visible)) continue;   /* 12.12. 22:19: Coping sperrt die Luftdrehung nicht (sonst in der Halfpipe keine Drehung) */ const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.divideScalar(L), d = SK.pos.clone().sub(R.a), t = d.dot(u); if (t > -0.5 && t < L + 0.5 && Math.hypot(d.x - u.x * t, d.z - u.z * t) < 1.2 && SK.pos.y > R.a.y - 0.3) return true; } return false; }
   function manEnd(quiet) { if (SK.man && !SK.air && !quiet && (SK.manL || 0) > 0.5) showTrick(SK.man > 0 ? 'Manual' : 'Nose Manual', Math.round(SK.manL * 10) / 10 + ' m'); SK.man = 0; SK.manL = 0; }
   function skStep(dt) {
     const k = RG.keys || {}, ip = RG.inp || {}, pi = RG.padIn, live = RG.active && !RG.frozen && !overT;
@@ -2256,7 +2272,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (!SK.air) {
         SK.th -= str * (Math.abs(SK.v) < 0.3 ? 3.2 : 1.9 - Math.min(0.9, Math.abs(SK.v) / 10) + 2.5 * Math.max(0, 1 - Math.abs(SK.v) / 4)) * dt;   // 11.12. 22:18: im Stand auf der Stelle drehen; fahrend: je langsamer desto enger, schnell wie früher
         f = skFwd(skMH());
-        const inHP = HP.g.visible && HP.at(SK.pos.x, SK.pos.z) !== null, VM = grass ? 2.4 : inHP ? 99 : 4.4;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
+        const inHP = !!pipeAt(SK.pos.x, SK.pos.z), VM = grass ? 2.4 : inHP ? 99 : 4.4;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
         { if ((SK.sty || 0) > 0.25) SK.cruise = true; const cr = (grass ? 0.55 : 1) * ((J && SK.v > 0.5) ? 3.9 : 3.2), fw = SK.cruise || (J && SK.v > 0.5);   // 12.12.: einmal vor = losfahren, dann Standardtempo ohne Halten (THPS)   // 11.12. 22:42: ✕ allein fährt nicht los, macht nur etwas schneller (Ducken wie bei THPS)
           if (J && inHP && SK.slope * Math.sign(SK.v || 1) < -0.15) SK.v += Math.sign(SK.v || 1) * 1.6 * dt;   // Ducken in der Rundung bergab = Schwung holen (Pumpen)   // 11.12. 22:18: Stick vor = konstantes Reisetempo (kurz hochbeschleunigen), X gehalten = etwas schneller
           if (fw && SK.v < cr) SK.v = Math.min(cr, SK.v + 5 * dt);
@@ -2267,27 +2283,27 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
         if (SK.v < 0) { SK.v = -SK.v; SK.sw = !SK.sw; f = skFwd(skMH()); SK.slope = -SK.slope; }   // 12.12.: rollt zurück -> fährt jetzt Switch (Kamera schwenkt hinter die Fahrtrichtung)
         if (jP && SK.bail <= 0) { manEnd(); SK.air = true; SK.vy = 4.83 * jK; SK.ad = skMH(); SK.apex = SK.pos.y; SK.done = []; sPop(); }   // 12.12.: Ollie 20 % niedriger (vorher 5,4)
-        SK.hpNear = false; if (!SK.air && HP.g.visible) { const qn = HP.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); SK.hpNear = Math.abs(qn.w) < HP.L / 2 && an > HP.F + HP.WT * 0.6 && an < HP.F + HP.WT && Math.sign(SK.v) * (f.x * HP.U.x + f.z * HP.U.z) * Math.sign(qn.u) > 0; }   // nur beim Hochfahren Richtung Kante
+        SK.hpNear = false; if (!SK.air) for (const P of PIPES) { if (!P.g.visible) continue; const qn = P.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); if ((!P.one || qn.u >= 0) && Math.abs(qn.w) < P.L / 2 && an > P.F + P.WT * 0.6 && an < P.F + P.WT && Math.sign(SK.v) * (f.x * P.U.x + f.z * P.U.z) * Math.sign(qn.u) > 0) { SK.hpNear = true; break; } }   // nur beim Hochfahren Richtung Kante (13.12.: alle Rampen)
         if (SK.hpNear && jRel) { SK.hpPend = SK.jRelK; SK.hpPK = SK.jRelK * SK.jRelK; }   // 10.12. 23:16: oben in der Halfpipe springen = beim Abheben höher
         if (!SK.hpNear && !SK.air) SK.hpPend = 0;
-        if (!SK.air && HP.at(SK.pos.x, SK.pos.z) === null) SK.hpN = 0;   // außerhalb der Halfpipe: nächster Sprung ist wieder der erste
-        if (!SK.air && HP.g.visible && Math.abs(SK.v) > 0.6) {   // Halfpipe: oben an der Rundung senkrecht in die Luft; 10.12.: keine automatische Drehung, auch rückwärts (Fakie)
+        if (!SK.air && !pipeAt(SK.pos.x, SK.pos.z)) SK.hpN = 0;   // außerhalb der Halfpipe: nächster Sprung ist wieder der erste
+        if (!SK.air && Math.abs(SK.v) > 0.6) for (const HP of PIPES) { if (SK.air || !HP.g.visible || (HP.one && HP.loc(SK.pos.x, SK.pos.z).u < 0)) continue;   // 13.12.: für jede Rampe; Halfpipe: oben an der Rundung senkrecht in die Luft; 10.12.: keine automatische Drehung, auch rückwärts (Fakie)
           const q = HP.loc(SK.pos.x, SK.pos.z), au = Math.abs(q.u), sv = Math.sign(SK.v), sp = Math.abs(SK.v);
           if (Math.abs(q.w) < HP.L / 2 && au > HP.F + HP.WT * 0.9 && au < HP.F + HP.WT) {
             const Uo = HP.U.clone().multiplyScalar(Math.sign(q.u)), out = (f.x * Uo.x + f.z * Uo.z) * sv;
             if (out > 0.25) { const along = (f.x * HP.W.x + f.z * HP.W.z) * sv;
-              SK.hp = { vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
+              SK.hp = { P: HP, vx: HP.W.x * along * sp, vz: HP.W.z * along * sp, sp, th0: SK.th, th1: SK.th, uo: Uo.clone(), t: 0, T: 0 };
               SK.air = true; SK.ad = skMH(); SK.vy = sp * out; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; SK.hpLip = SK.pos.y;   // 11.12. 23:52: Höhe kommt aus dem Tempo (schneller = höher); Sprung gibt Schub, Fall macht schneller
               if (SK.hpPend || SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += HP_PUSH * (SK.hpPend || SK.jRelK || 1); SK.hpPend = 0; SK.hpPush = true;
               }   // 12.12.: erster Sprung in der Halfpipe = Ollie-Höhe über der Kante
-              if (!SK.hpN) { const lip = HP.y0 + HP.H, over = SK.hpPush ? Math.max(0.5, 4.83 * 4.83 / 24 * (SK.hpPK || 1)) : 0.5; SK.vy = Math.max(SK.vy, Math.sqrt(2 * 12 * Math.max(0, lip + over - SK.pos.y))); }   // 12.12. 22:29: erster Sprung in der Halfpipe mind. 0,5 m über die Kante (mit Sprung bis Ollie-Höhe)
+              if (!SK.hpN) { const lip = HP.y0 + HP.H, over = SK.hpPush ? Math.max(1.0, 0.5 + 4.83 * 4.83 / 24 * (SK.hpPK || 1)) : 1.0;   /* 13.12.: erster Sprung 0,5 m höher (mind. 1,0 m über die Kante) */ SK.vy = Math.max(SK.vy, Math.sqrt(2 * 12 * Math.max(0, lip + over - SK.pos.y))); }   // 12.12. 22:29: erster Sprung in der Halfpipe mind. 0,5 m über die Kante (mit Sprung bis Ollie-Höhe)
               SK.hpN = (SK.hpN || 0) + 1; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
       } else { const rs = railNear() ? 0 : str * 5.25 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.ad ?? skMH()); }   // 12.12.: 360 in 2/3 der Zeit (vorher 7 rad/s); Flugrichtung bleibt, nur das Brett dreht   // 11.12.: über der Rail dreht der Stick nicht (er wählt den Grind); beim Flip darf man drehen   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
       if (SK.hp && SK.air && !SK.hpPush && jRel && SK.vy > 0) { SK.vy += HP_PUSH * SK.jRelK; SK.hpPush = true; }   /* 11.12. 23:52: Sprung geht, solange man noch steigt */   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
       const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);   // f = Fahrt-/Flugrichtung
-      { const hn = HP.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; } }   // Seitenwände der Halfpipe
+      for (const P of PIPES) { const hn = P.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; break; } }   // Seitenwände der Halfpipe
       // Wände
       skCap.start.set(np.x, np.y + 0.45, np.z); skCap.end.set(np.x, np.y + 1.05, np.z); skCap.radius = 0.25;
       for (const oc of [RG.octW, RG.winOct]) { if (!oc) continue; const r = oc.capsuleIntersect(skCap); if (r && oc === RG.winOct && SK.air && SK.flip >= 0) {   // 12.12.: mit Flip durchs Fenster = Scheibe zerspringt, man fliegt weiter
@@ -2298,7 +2314,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       SK.pos.x = np.x; SK.pos.z = np.z;
       const g = skGround(SK.pos.x, SK.pos.z, SK.pos.y);
       if (!SK.air) {
-        if (HP.at(SK.pos.x, SK.pos.z) !== null) SK.pos.y = g;   // in der Halfpipe am Boden kleben (Rundung)
+        if (pipeAt(SK.pos.x, SK.pos.z)) SK.pos.y = g;   // in der Halfpipe am Boden kleben (Rundung)
         else if (g < SK.pos.y - 0.3) { SK.air = true; SK.vy = Math.max(0, SK.v * SK.slope); SK.ad = skMH(); SK.apex = SK.pos.y; SK.done = []; }   // Kante/Rampe: abheben
         else SK.pos.y += (g - SK.pos.y) * Math.min(1, 25 * dt);
       }
@@ -2309,13 +2325,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         if (fP || sP) { const tr = flipFor(SK.stx || 0, SK.sty || 0); if (SK.flip < 0) { SK.tr = tr; SK.flip = 0; } else (SK.trQ = SK.trQ || []).push(tr); }   // 12.12.: weitere Drücke werden direkt angehängt   // 11.12.: ein Flip-Knopf, Stickrichtung wählt einen von 8 Flips
         // Grind fangen
         if (SK.vy < 1) for (const R of RAILS) {
-          if (R.hp && !HP.g.visible) continue;
+          if ((R.hp && !R.hp.g.visible) || (R.vis && !R.vis.visible)) continue;
           const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.clone().divideScalar(L), t = Math.max(0, Math.min(L, SK.pos.clone().sub(R.a).dot(u))), q = R.a.clone().addScaledVector(u, t);
           const uh = Math.hypot(u.x, u.z) || 1; let al = (f.x * u.x + f.z * u.z) / uh; if (R.hp && SK.hp) { const hv = SK.hp.vx * u.x + SK.hp.vz * u.z; al = Math.abs(hv) > 0.3 ? Math.sign(hv) : 1; }   // Coping aus der Halfpipe-Luft: entlang der Kante
           if (Math.hypot(q.x - SK.pos.x, q.z - SK.pos.z) < 0.55 && SK.pos.y - q.y > -0.3 && SK.pos.y - q.y < 0.6 && (Math.abs(al) > 0.5 || R.hp) && t > 0.05 && t < L - 0.05 && SK.flip < 0 && SK.shov < 0 && (SK.gHold || SK.clk - (SK.gReq ?? -9) < 0.6)) {   // nur mit △ (gehalten oder bis 0,6 s vorher gedrückt)
             const gx = SK.stx || 0, gy_ = SK.sty || 0, gv = Math.abs(gx) > 0.5 && Math.abs(gx) >= Math.abs(gy_) ? (gx < 0 ? 'bl' : 'br') : gy_ > 0.5 ? 'n' : gy_ < -0.5 ? 't' : '';   // 11.12.: vor = Nosegrind, zurück = 5-0, links/rechts = Boardslide
             const gName = { '': '50-50 Grind', n: 'Nosegrind', t: '5-0 Grind', bl: 'Boardslide', br: 'Boardslide (Fersen vorn)' }[gv]; manEnd(true);
-            SK.grind = { r: R, s: t, dir: Math.sign(al || 1), len: 0, v: gv, trick: gName + (SK.done.length ? ' + ' + SK.done.join(' + ') : '') };
+            SK.grind = { r: R, s: t, dir: Math.sign(al || 1), len: 0, v: gv, trick: gName + (SK.done.length ? ' + ' + trickJoin(SK.done) : '') };
             SK.th = Math.atan2(-u.x * Math.sign(al || 1), -u.z * Math.sign(al || 1)); SK.sw = false; SK.hp = null; SK.v = Math.max(2.8, Math.abs(SK.v) * Math.max(0.5, Math.abs(al))); SK.air = false; SK.vy = 0; sLand(0.5); break;
           }
         }
@@ -2328,7 +2344,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           const bad = SK.flip >= 0 && SK.flip < 0.82; if (bad) SK.man = 0;
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push(SK.tr.n);
-            const name = t.length ? t.join(' + ') : (drop > 0.5 && !SK.man ? 'Ollie' : '');
+            const name = t.length ? trickJoin(t) : (drop > 0.5 && !SK.man ? 'Ollie' : '');
             if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); if (drop > 0.8 && RG.shake) RG.shake(Math.min(0.5, drop * 0.12)); }
           SK.flip = SK.shov = -1; if (SK.trQ) SK.trQ.length = 0;
           if (drop > 2.0 && !SK._hpL) hurt(20); SK._hpL = false;
@@ -3194,6 +3210,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     /* 12.12. (v11f): Balkontüren Neuffer (Mooreiche, Glas, Griff silber) – Flügel im Blendrahmen aus dem Modell; Koordinaten = heutiges Modell (nw); Unterkante 2 cm über Parkett (Schwelle) */
     { id: 'Regie 1 → Schleuse (Nico Pos 2)', nw: true, balkon: true, axis: 'x', span: [-3.088, -2.228], h: 2.01, z: 0.145, hinge: 0, walls: [[-4.802, -4.668, 1]] },
     { id: 'Schleuse → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-3.088, -2.228], h: 2.01, z: 0.145, hinge: 0, walls: [[-5.553, -5.455, -1]] }   /* 12.12. 21:29: beide Schleusentüren nach Süden (Strebe x −5,20 bleibt über der Öffnung) */,
+    { id: 'Lüftungsbox auf dem OG-Bad (v11l)', nw: true, balkon: true, axis: 'x', span: [4.60, 5.26], h: 0.96, z: 6.74, hinge: 0, walls: [[2.31, 2.425, 1]] },   // 13.12.: niedrige Balkontür, öffnet in die Box (Osten)
     { id: 'Eingang Regie 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-1.078, -0.218], h: 2.01, z: 0.145, hinge: 0, walls: [[-1.278, -1.138, -1]] },
     { id: 'Soundlock → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [2.663, 3.523], h: 2.01, z: 0.145, hinge: 0, walls: [[-2.278, -2.138, -1]] },
     { id: 'Flur → Regie Alex (Pos 6 Eingang)', nw: true, balkon: true, axis: 'x', span: [2.335, 3.085], h: 1.92, z: 0.145, hinge: 0, walls: [[4.716, 4.839, 1]] },
@@ -3274,8 +3291,8 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
         o.push(barN(x0, x0 + FR, z0, z1, FD, ym), barN(x1 - FR, x1, z0, z1, FD, ym), barN(x0, x1, z1 - FR, z1, FD, ym), barN(x0, x1, z0, z0 + FR, FD, ym));
         if (muntins) { const xv = south ? x0 + (x1 - x0) * (RG.RG_MAP ? 0.38 : 0.42) : x1 - (x1 - x0) * (RG.RG_MAP ? 0.38 : 0.42), zq = z1 - (z1 - z0) * 0.28; o.push(barN(xv - 0.022, xv + 0.022, z0, z1, FD, ym), barN(x0, x1, zq - 0.022, zq + 0.022, FD, ym)); } }
       w.userData.bars = o; };
-    const BESTAND = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F0\d|^EG-F_Aufnahme_Alex_Süd|^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
-    for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));
+    const BESTAND = /^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0\d$|^OG-L_Fenster|^OG-F_Rundbogen/, MUNT = /^EG-F_Regie_Alex_Front|^EG-F_Aufnahme_Alex_Ost|^OG-F0[56]$/;
+    for (const w of wins) if (BESTAND.test(w.name)) winBars(w, MUNT.test(w.name));   // 13.12. (v11l): EG-Südfenster (Rundbogen) haben ihre Rahmen im Modell – vorher doppelt
     // 03.12.: OG-Südfenster außen sind Einzelfenster (Mittelstrebe wieder raus); die Doppelfenster sind die Innenfenster im Modell
     for (const p of panes) p.userData.bars = [];
   }
@@ -3558,7 +3575,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
         for (let q = 0; q < 3; q++) { const k = ci.I[t + q]; d.p.push(p.getX(k) - (h ? h.c.x : 0), p.getY(k) - (h ? h.c.y : 0), p.getZ(k) - (h ? h.c.z : 0)); if (nr) d.n.push(nr.getX(k), nr.getY(k), nr.getZ(k)); } }
       const mk = d => { const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(d.p, 3)); if (d.n.length) gg.setAttribute('normal', new T.Float32BufferAttribute(d.n, 3)); else gg.computeVertexNormals(); gg.computeBoundingSphere(); return gg; };
       o.geometry = mk(rest); const sn0 = snap.find(x => x.o === o); if (sn0) sn0.g = o.geometry;
-      const rim = /SUV/.test(c.name) ? (hdRimMat = hdRimMat || new T.MeshStandardMaterial({ color: 0x0d0e10, metalness: 0.6, roughness: 0.32, envMapIntensity: 1.2 })) : null;   // 04.12.: X1-Felgen schwarz
+      const rim = /SUV/.test(c.name) ? (hdRimMat = hdRimMat || new T.MeshStandardMaterial({ color: 0xc8ccd1, metalness: 0.9, roughness: 0.22, envMapIntensity: 1.3 })) : null;   // 13.12.: X1-Felgen silber (04.12.: schwarz)
       [...G.map((d, i) => [d, i]), ...GT.map((d, i) => [d, i])].map(([d, i]) => [d, i, rim && o.material.color && (o.material.color.r + o.material.color.g + o.material.color.b) / 3 > 0.2 ? rim : null]).forEach(([d, i, mt], gi) => { if (!d.p.length) return; const w = new T.Mesh(mk(d), mt || o.material); w.name = c.name + '_' + (300 + meshes.indexOf(o) * 8 + gi); w.userData.hdPart = true; w.userData.wh = W[i]; w.castShadow = true; w.receiveShadow = true; w.matrixAutoUpdate = false; w.visible = o.visible;
         scene.add(w); c.ms.push(w); c.rel.push(new T.Matrix4().makeTranslation(W[i].c.x, W[i].c.y, W[i].c.z)); things.push(w); hdCar.ms.push(w); snap.push({ o: w, g: w.geometry, m: w.material, mx: w.matrix.clone(), v: true, au: false, hd: true }); }); }
   }
@@ -3637,6 +3654,87 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   fpsEl.hidden = true; document.body.appendChild(fpsEl); let fpsN = 0, fpsT = 0;   // 03.12.: FPS-Anzeige wieder raus
   function fpsTick(dt) { if (fpsEl.hidden) return; fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' FPS' + (HD ? ' · HD' : '') + (LM.on ? ' · Licht' : '') + (HD && RG.camFx.on ? ' · Kamera' : ''); fpsN = 0; fpsT = 0; } }
   // (03.12. 22:06: Schalter „Vorberechnetes Licht“, „Kamera-Effekte“, „FPS anzeigen“ entfernt – Licht + Kamera fest in HD)
+  /* ---------- 13.12.: Briefkasten – Brief an Justin, Nico, Dennis, Julian oder Alex einwerfen (max. 300 Zeichen); der Empfänger kann ihn hier lesen ---------- */
+  // Backend: Worker /rundgang/mail (GET = { me, to, letters }, POST { to, text }, POST /mail/read { id }); Gäste über /rundgang/s/<token>/mail
+  {
+    const MB = RG.b2t(0.92, -5.30, 0.9), base = location.pathname.startsWith('/rundgang/s/') ? location.pathname.replace(/\/+$/, '') : '/rundgang';
+    const TO0 = [{ id: 'justin', n: 'Justin' }, { id: 'nico', n: 'Nico' }, { id: 'dennis-koppler', n: 'Dennis' }, { id: 'julian', n: 'Julian' }, { id: 'alex', n: 'Alex' }];
+    let info = null, loading = null;
+    const load = () => loading || (loading = fetch(base + '/mail', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { info = j && j.ok ? j : { ok: false }; loading = null; return info; }).catch(() => { info = { ok: false }; loading = null; return info; }));
+    load();
+    const st = document.createElement('style');
+    st.textContent = '#rgMail,#rgMailOpen{position:fixed;left:50%;transform:translateX(-50%);z-index:16;min-height:50px;padding:0 22px;border-radius:25px;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer;white-space:nowrap}' +
+      '#rgMail{bottom:calc(30px + env(safe-area-inset-bottom));background:#2d6370}#rgMailOpen{bottom:calc(90px + env(safe-area-inset-bottom));background:#c8371e}#rgMail kbd,#rgMailOpen kbd{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;margin-left:8px;font:600 12px system-ui}' +
+      '#rgMailBox{position:fixed;inset:0;z-index:46;display:grid;place-items:center;background:rgba(10,12,13,.55);padding:16px}' +
+      '#rgMailBox .bx{width:min(460px,94vw);max-height:min(86vh,640px);display:flex;flex-direction:column;background:#121618;border:1px solid #232a2d;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8edef;font:15px/1.5 Inter,system-ui,sans-serif;padding:20px 22px 16px;box-sizing:border-box}' +
+      '#rgMailBox h2{font:400 34px/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.04em;margin:0 0 10px}#rgMailBox h2::before{content:"";display:inline-block;width:18px;height:14px;background:#2d6370;transform:skewX(-25deg);margin-right:12px;vertical-align:5px}' +
+      '#rgMailBox .lab{font:600 12px Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#5fb3bf;margin:6px 0 6px}' +
+      '#rgMailBox .to{display:flex;flex-wrap:wrap;gap:8px}#rgMailBox .to button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #3a4448;background:#1b2124;color:#e8edef;font:600 14px Inter,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}#rgMailBox .to button.on{background:#2d6370;border-color:#5fb3bf}' +
+      '#rgMailBox textarea{width:100%;box-sizing:border-box;min-height:120px;resize:vertical;margin-top:4px;padding:10px 12px;border-radius:8px;border:1px solid #3a4448;background:#0d1012;color:#e8edef;font:16px/1.45 Inter,system-ui,sans-serif}' +
+      '#rgMailBox .cnt{align-self:flex-end;font:12px Inter,system-ui,sans-serif;color:#8a969a;margin-top:4px}#rgMailBox .err{color:#ff8a7a;font-size:13px;min-height:18px;margin-top:4px}' +
+      '#rgMailBox .row{display:flex;gap:10px;margin-top:12px}#rgMailBox .row button{flex:1;min-height:48px;border-radius:8px;border:1px solid #3a4448;background:#1b2124;color:#e8edef;font:700 15px Inter,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}#rgMailBox .row button.go{background:#2d6370;border-color:#2d6370;color:#fff}' +
+      '#rgMailBox .list{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;margin:0 -4px;padding:0 4px}#rgMailBox .lt{border:1px solid #232a2d;border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#161b1d}#rgMailBox .lt.neu{border-color:#c8371e}' +
+      '#rgMailBox .lt .von{font:600 13px Inter,system-ui,sans-serif;color:#5fb3bf;display:flex;justify-content:space-between;gap:8px}#rgMailBox .lt .von i{font-style:normal;color:#8a969a;font-weight:500}#rgMailBox .lt p{margin:6px 0 0;white-space:pre-wrap;word-wrap:break-word;color:#d5dcdf}#rgMailBox .lt .nb{color:#ff8a7a;font-weight:700}#rgMailBox .leer{color:#b3aca2;margin:4px 0 8px}';
+    document.head.appendChild(st);
+    const mk = id => { const b = document.createElement('button'); b.id = id; b.hidden = true; document.body.appendChild(b); for (const ev of ['mousedown', 'touchstart']) b.addEventListener(ev, e => e.stopPropagation(), { passive: true }); return b; };
+    const bIn = mk('rgMail'), bOut = mk('rgMailOpen');
+    const box = document.createElement('div'); box.id = 'rgMailBox'; box.hidden = true; document.body.appendChild(box);
+    for (const ev of ['touchstart', 'touchmove', 'pointerdown', 'mousedown', 'wheel']) box.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+    const H = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    let open = false, myFreeze = false;
+    const sMail = () => { try { if (!ok()) return; burst(0.05, 0.22, 'bandpass', 1800, 2); burst(0.18, 0.3, 'lowpass', 500, 1, 0.08); tone(160, 0.12, 0.05, 'triangle'); } catch (e) {} };   // Klappe + Brief fällt
+    const close = () => { if (!open) return; open = false; box.hidden = true; box.innerHTML = ''; if (myFreeze) { RG.frozen = false; myFreeze = false; } try { play('menu'); } catch (e) {} };
+    const show = html => { box.innerHTML = '<div class="bx">' + html + '</div>'; box.hidden = false; open = true; if (document.pointerLockElement) document.exitPointerLock(); if (!RG.frozen) { RG.frozen = true; myFreeze = true; } try { play('menu'); } catch (e) {} };
+    addEventListener('keydown', e => { if (!open) return; if (e.code === 'Escape') { e.preventDefault(); close(); } e.stopImmediatePropagation(); }, true);   // beim Schreiben keine Spieltasten
+    addEventListener('keyup', e => { if (open) e.stopImmediatePropagation(); }, true);
+    function compose(pre) {
+      const to = (info && info.to) || TO0; let sel = pre || null;
+      show('<h2>Brief einwerfen</h2><div class="lab">An wen?</div><div class="to">' + to.map(t => '<button type="button" data-id="' + H(t.id) + '">' + H(t.n) + '</button>').join('') + '</div>' +
+        '<div class="lab" style="margin-top:12px">Dein Brief</div><textarea maxlength="300" placeholder="Schreib etwas Nettes …"></textarea><div class="cnt">0 / 300</div><div class="err"></div>' +
+        '<div class="row"><button type="button" class="no">Abbrechen</button><button type="button" class="go">Einwerfen</button></div>');
+      const ta = box.querySelector('textarea'), cnt = box.querySelector('.cnt'), err = box.querySelector('.err'), go = box.querySelector('.go');
+      const mark = () => box.querySelectorAll('.to button').forEach(b => b.classList.toggle('on', b.dataset.id === sel));
+      box.querySelectorAll('.to button').forEach(b => b.addEventListener('click', e => { e.preventDefault(); sel = b.dataset.id; mark(); err.textContent = ''; })); mark();
+      ta.addEventListener('input', () => { const n = [...ta.value].length; cnt.textContent = n + ' / 300'; if (n > 300) ta.value = [...ta.value].slice(0, 300).join(''); });
+      if (!RG.touch) setTimeout(() => ta.focus(), 60);
+      box.querySelector('.no').addEventListener('click', e => { e.preventDefault(); close(); });
+      go.addEventListener('click', async e => { e.preventDefault(); const text = ta.value.trim();
+        if (!sel) { err.textContent = 'Bitte wähle aus, an wen der Brief geht.'; return; } if (!text) { err.textContent = 'Der Brief ist noch leer.'; ta.focus(); return; }
+        go.disabled = true; go.textContent = 'Wird eingeworfen …';
+        try { const r = await fetch(base + '/mail', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: sel, text }) });
+          const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || (r.status === 404 ? 'Der Briefkasten ist noch nicht freigeschaltet.' : 'Das hat leider nicht geklappt.'));
+          sMail(); const n = (to.find(t => t.id === sel) || {}).n || '';
+          show('<h2>Eingeworfen</h2><p>Dein Brief an <b>' + H(n) + '</b> liegt jetzt im Briefkasten.</p><div class="row"><button type="button" class="go">Alles klar</button></div>');
+          box.querySelector('.go').addEventListener('click', ev => { ev.preventDefault(); close(); });
+        } catch (x) { err.textContent = x.message; go.disabled = false; go.textContent = 'Einwerfen'; } });
+    }
+    async function readMine() {
+      show('<h2>Dein Briefkasten</h2><p class="leer">Wird geöffnet …</p>');
+      const j = await (loading || (info = null, load()));
+      if (!open) return;
+      const L = (j && j.letters) || [];
+      const fmt = t => { const d = new Date(t); return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
+      show('<h2>Dein Briefkasten</h2>' + (L.length ? '<div class="list">' + L.map(l => '<div class="lt' + (l.gelesen ? '' : ' neu') + '"><div class="von"><span>Von ' + H(l.von || 'Gast') + (l.gelesen ? '' : ' <span class="nb">· neu</span>') + '</span><i>' + fmt(l.at) + '</i></div><p>' + H(l.text) + '</p></div>').join('') + '</div>'
+        : '<p class="leer">Für dich ist gerade nichts im Briefkasten.</p>') + '<div class="row"><button type="button" class="no">Selbst einen schreiben</button><button type="button" class="go">Zumachen</button></div>');
+      box.querySelector('.go').addEventListener('click', e => { e.preventDefault(); close(); });
+      box.querySelector('.no').addEventListener('click', e => { e.preventDefault(); compose(); });
+      for (const l of L) if (!l.gelesen) { l.gelesen = Date.now(); fetch(base + '/mail/read', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: l.id }) }).catch(() => {}); }
+    }
+    const act = (b, f) => { b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); f(); }); };
+    act(bIn, () => compose()); act(bOut, () => readMine());
+    let near = false, lastLoad = 0;
+    addEventListener('keydown', e => { if (open || !near || e.repeat) return; if (e.code === 'KeyE' && !bIn.hidden) { e.preventDefault(); e.stopImmediatePropagation(); compose(); } else if (e.code === 'KeyR' && !bOut.hidden) { e.preventDefault(); e.stopImmediatePropagation(); readMine(); } }, true);
+    setInterval(() => {
+      const p = RG.player && RG.player.end; near = false;
+      if (p && RG.active && !RG.drive && !RG.frozen && !open && !(RG.skate && RG.skate.SK.on)) near = Math.hypot(p.x - MB.x, p.z - MB.z) < 1.6 && Math.abs(p.y - MB.y) < 1.8;
+      const other = !!document.querySelector('#rgPick:not([hidden]), #rgCar:not([hidden]), #rgTalk:not([hidden]), #rgSk:not([hidden]), #rgDoor:not([hidden]), #rgTv:not([hidden]), #rgGob:not([hidden])');
+      if (near && performance.now() - lastLoad > 20000) { lastLoad = performance.now(); info = null; load(); }   // ungelesene Briefe frisch zählen
+      bIn.hidden = !near || other; bIn.innerHTML = '✉️ Brief einwerfen' + (RG.touch ? '' : '<kbd>E</kbd>');
+      const me = info && info.me, nu = me ? (info.letters || []).filter(l => !l.gelesen).length : 0;
+      bOut.hidden = !near || other || !me; bOut.innerHTML = '📬 Briefkasten öffnen' + (nu ? ' (' + nu + ' neu)' : '') + (RG.touch ? '' : '<kbd>R</kbd>');
+    }, 200);
+    RG.mail = { compose, readMine, get info() { return info; } };
+  }
   /* ---------- 03.12.: Raum-Infos (virtuelles Museum, erster Schritt) + Klatschen ---------- */
   // Jeder Raum zeigt beim ersten Betreten (pro Gerät) ein Info-Fenster im Hub-Design. Zonen in Blender-Koordinaten (v10), ca. 1 m in den Raum hinein.
   // Nicht während der Coin-Jagd, nicht im Auto, nicht bei offenem Menü/Gespräch. Gelesene Räume: localStorage rg_info_seen.
