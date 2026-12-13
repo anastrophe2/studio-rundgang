@@ -2221,6 +2221,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0); cam.rotation.set(0, SK.th, 0);
   }
   const skCap = new (RG.player.constructor)();
+  const PG = 12, PIPE_VMAX = 9.5, PIPE_LAND = 1.15;   // 13.12. 16:54: Rampen-Physik über Energie (gleiche Schwerkraft wie in der Luft), Höchsttempo, Bonus beim Wieder-Reindroppen
   const HP_PUSH = 2.2;   // 11.12.: Schub nach oben durch Springen in der Halfpipe (m/s), max. bei voll gehaltenem Knopf
   const MULTN = ['', '', 'Double', 'Triple', 'Quadruple'];
   const multName = (n, c) => { if (c < 2) return n; const m = MULTN[c] || c + '×', deg = c * 180;   // 13.12.: echte Namen für mehrfache Tricks
@@ -2275,13 +2276,14 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         const inHP = !!pipeAt(SK.pos.x, SK.pos.z), VM = grass ? 2.4 : inHP ? 99 : 4.4;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
         { if ((SK.sty || 0) > 0.25) SK.cruise = true; const cr = (grass ? 0.55 : 1) * ((J && SK.v > 0.5) ? 3.9 : 3.2), fw = SK.cruise || (J && SK.v > 0.5);   // 12.12.: einmal vor = losfahren, dann Standardtempo ohne Halten (THPS)   // 11.12. 22:42: ✕ allein fährt nicht los, macht nur etwas schneller (Ducken wie bei THPS)
           if (J && inHP && SK.slope * Math.sign(SK.v || 1) < -0.15) SK.v += Math.sign(SK.v || 1) * 1.6 * dt;   // Ducken in der Rundung bergab = Schwung holen (Pumpen)   // 11.12. 22:18: Stick vor = konstantes Reisetempo (kurz hochbeschleunigen), X gehalten = etwas schneller
-          if (fw && SK.v < cr) SK.v = Math.min(cr, SK.v + 5 * dt);
+          if (fw && SK.v < cr && (!inHP || Math.abs(SK.slope || 0) < 0.12)) SK.v = Math.min(cr, SK.v + 5 * dt);   // 13.12.: in der Rampe nur im flachen Teil anschieben
           else if (fw && SK.v > cr && !inHP) SK.v = Math.max(cr, SK.v - 2 * dt); }
         if (thr < 0) { SK.v = Math.max(0, SK.v + thr * 10 * dt); SK.cruise = false; }   // 12.12.: zurück = bremsen bis Stillstand, nicht rückwärts   // 10.12.: bremst schneller (10 statt 5 m/s²)   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
-        SK.v *= Math.exp(-(grass ? 0.45 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);   // ohne Stick: ausrollen
+        SK.v *= Math.exp(-(grass ? 0.45 : inHP ? 0.05 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);   // ohne Stick: ausrollen
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
-        SK.slope = (gF - gB) / 0.6; SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;
-        if (SK.v < 0) { SK.v = -SK.v; SK.sw = !SK.sw; f = skFwd(skMH()); SK.slope = -SK.slope; }   // 12.12.: rollt zurück -> fährt jetzt Switch (Kamera schwenkt hinter die Fahrtrichtung)
+        SK.slope = (gF - gB) / 0.6; if (!inHP) SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;   // 13.12.: in Rampen rechnet die Energie (unten)
+        if (SK.v < 0) { SK.v = -SK.v; SK.sw = !SK.sw; f = skFwd(skMH()); SK.slope = -SK.slope; }
+        SK.pE = inHP ? SK.v * SK.v / 2 + PG * SK.pos.y : undefined;   // 13.12.: Energie vor dem Schritt (Tempo + Höhe)   // 12.12.: rollt zurück -> fährt jetzt Switch (Kamera schwenkt hinter die Fahrtrichtung)
         if (jP && SK.bail <= 0) { manEnd(); SK.air = true; SK.vy = 4.83 * jK; SK.ad = skMH(); SK.apex = SK.pos.y; SK.done = []; sPop(); }   // 12.12.: Ollie 20 % niedriger (vorher 5,4)
         SK.hpNear = false; if (!SK.air) for (const P of PIPES) { if (!P.g.visible) continue; const qn = P.loc(SK.pos.x, SK.pos.z), an = Math.abs(qn.u); if ((!P.one || qn.u >= 0) && Math.abs(qn.w) < P.L / 2 && an > P.F + P.WT * 0.6 && an < P.F + P.WT && Math.sign(SK.v) * (f.x * P.U.x + f.z * P.U.z) * Math.sign(qn.u) > 0) { SK.hpNear = true; break; } }   // nur beim Hochfahren Richtung Kante (13.12.: alle Rampen)
         if (SK.hpNear && jRel) { SK.hpPend = SK.jRelK; SK.hpPK = SK.jRelK * SK.jRelK; }   // 10.12. 23:16: oben in der Halfpipe springen = beim Abheben höher
@@ -2296,13 +2298,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
               SK.air = true; SK.ad = skMH(); SK.vy = sp * out; SK.hpT = SK.clk; SK.spin = 0; SK.hpPush = false; SK.hpLip = SK.pos.y;   // 11.12. 23:52: Höhe kommt aus dem Tempo (schneller = höher); Sprung gibt Schub, Fall macht schneller
               if (SK.hpPend || SK.clk - (SK.jRelT || -9) < 0.2) { SK.vy += HP_PUSH * (SK.hpPend || SK.jRelK || 1); SK.hpPend = 0; SK.hpPush = true;
               }   // 12.12.: erster Sprung in der Halfpipe = Ollie-Höhe über der Kante
-              if (!SK.hpN) { const lip = HP.y0 + HP.H, over = SK.hpPush ? Math.max(1.0, 0.5 + 4.83 * 4.83 / 24 * (SK.hpPK || 1)) : 1.0;   /* 13.12.: erster Sprung 0,5 m höher (mind. 1,0 m über die Kante) */ SK.vy = Math.max(SK.vy, Math.sqrt(2 * 12 * Math.max(0, lip + over - SK.pos.y))); }   // 12.12. 22:29: erster Sprung in der Halfpipe mind. 0,5 m über die Kante (mit Sprung bis Ollie-Höhe)
+              if (!SK.hpN) { const lip = HP.y0 + HP.H, over = SK.hpPush ? Math.max(0.5, 4.83 * 4.83 / 24 * (SK.hpPK || 1)) : 0.5;   /* 13.12. 16:54: wieder mind. 0,5 m über die Kante */ SK.vy = Math.max(SK.vy, Math.sqrt(2 * 12 * Math.max(0, lip + over - SK.pos.y))); }   // 12.12. 22:29: erster Sprung in der Halfpipe mind. 0,5 m über die Kante (mit Sprung bis Ollie-Höhe)
               SK.hpN = (SK.hpN || 0) + 1; SK.pos.y += 0.01; SK.apex = SK.pos.y; SK.done = []; SK.hpQ = skQ.clone(); } }
         }
       } else { const rs = railNear() ? 0 : str * 5.25 * dt; SK.th -= rs; SK.spin = (SK.spin || 0) + rs; f = skFwd(SK.ad ?? skMH()); }   // 12.12.: 360 in 2/3 der Zeit (vorher 7 rad/s); Flugrichtung bleibt, nur das Brett dreht   // 11.12.: über der Rail dreht der Stick nicht (er wählt den Grind); beim Flip darf man drehen   // 10.12. 23:16: in der Luft schnell drehen (540° möglich)
       // 10.12.: in der Halfpipe-Luft keine automatische Drehung mehr – nur mit dem Stick (SK.th oben)
       if (SK.hp && SK.air && !SK.hpPush && jRel && SK.vy > 0) { SK.vy += HP_PUSH * SK.jRelK; SK.hpPush = true; }   /* 11.12. 23:52: Sprung geht, solange man noch steigt */   // Push: Springen im richtigen Moment an der Kante (bis 0,2 s davor/danach) = höher
-      const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt);   // f = Fahrt-/Flugrichtung
+      const np = SK.hp && SK.air ? SK.pos.clone().add(new T.Vector3(SK.hp.vx * dt, 0, SK.hp.vz * dt)) : SK.pos.clone().addScaledVector(f, SK.v * dt / (!SK.air && SK.pE !== undefined ? Math.sqrt(1 + Math.min(36, (SK.slope || 0) * (SK.slope || 0))) : 1));   // f = Fahrt-/Flugrichtung; 13.12.: in der Rampe Tempo entlang der Rundung
       for (const P of PIPES) { const hn = P.at(np.x, np.z); if (hn !== null && hn > SK.pos.y + 0.55) { np.x = SK.pos.x; np.z = SK.pos.z; if (Math.abs(SK.v) > 3) sLand(0.6); SK.v *= -0.2; break; } }   // Seitenwände der Halfpipe
       // Wände
       skCap.start.set(np.x, np.y + 0.45, np.z); skCap.end.set(np.x, np.y + 1.05, np.z); skCap.radius = 0.25;
@@ -2314,7 +2316,8 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       SK.pos.x = np.x; SK.pos.z = np.z;
       const g = skGround(SK.pos.x, SK.pos.z, SK.pos.y);
       if (!SK.air) {
-        if (pipeAt(SK.pos.x, SK.pos.z)) SK.pos.y = g;   // in der Halfpipe am Boden kleben (Rundung)
+        if (pipeAt(SK.pos.x, SK.pos.z)) { SK.pos.y = g;   // in der Halfpipe am Boden kleben (Rundung)
+          if (SK.pE !== undefined) { const e = SK.pE - PG * g; if (e > 0.03) SK.v = Math.min(PIPE_VMAX, Math.sqrt(2 * e)); else { SK.v = 0.25; SK.sw = !SK.sw; f = skFwd(skMH()); } } }   // 13.12. 16:54: Energie bleibt erhalten – oben langsam, unten schnell; reicht sie nicht, rollt man zurück (Switch)
         else if (g < SK.pos.y - 0.3) { SK.air = true; SK.vy = Math.max(0, SK.v * SK.slope); SK.ad = skMH(); SK.apex = SK.pos.y; SK.done = []; }   // Kante/Rampe: abheben
         else SK.pos.y += (g - SK.pos.y) * Math.min(1, 25 * dt);
       }
@@ -2340,13 +2343,14 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           const drop = SK.apex - g; SK.pos.y = g; SK.air = false; SK.vy = 0;
           if (!SK.hp && SK.ad !== undefined) { let dd = SK.th - SK.ad; dd = Math.abs(Math.atan2(Math.sin(dd), Math.cos(dd))); SK.sw = dd > Math.PI / 2; f = skFwd(skMH());   // 12.12. 22:19: Brett landet so, wie es gerade gedreht ist; gefahren wird in Brettrichtung (Nose oder Tail vorn), Kamera schwenkt hinterher
             if (Math.abs(dd - Math.PI / 2) < 10 * Math.PI / 180) { SK.v = 0; SK.cruise = false; } }   // quer gelandet (90° ± 10°): stehen bleiben   // 12.12.: mit dem Tail vorn gelandet = Switch (Goofy), Kamera hinter der Nose
-          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; const bf = skFwd(SK.th), inw = -(bf.x * H_.uo.x + bf.z * H_.uo.z); SK.v = Math.max(1, Math.abs(SK.vy0 ?? H_.sp) * 0.95); SK.sw = inw < 0; f = skFwd(skMH());   /* 12.12.: Nose zeigt nach außen -> Switch (Tail vorn), Brett bleibt wie es ist */   /* Kamera schwenkt über camYaw sichtbar herum (kein Schnitt) */   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
+          if (SK.hp) { const H_ = SK.hp; SK.hp = null; SK._hpL = true; const bf = skFwd(SK.th), inw = -(bf.x * H_.uo.x + bf.z * H_.uo.z); SK.v = Math.min(PIPE_VMAX, Math.max(1, Math.abs(SK.vy0 ?? H_.sp) * PIPE_LAND));   /* 13.12. 16:54: wieder reingedroppt = 15 % schneller; je höher, desto schneller (Fallgeschwindigkeit) */ SK.sw = inw < 0; f = skFwd(skMH());   /* 12.12.: Nose zeigt nach außen -> Switch (Tail vorn), Brett bleibt wie es ist */   /* Kamera schwenkt über camYaw sichtbar herum (kein Schnitt) */   /* 10.12.: rückwärts gelandet -> das ist jetzt vorwärts (Kamera wechselt hinter das Brett) */ let d = SK.th - H_.th0; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (SK.flip < 0 && SK.shov < 0 && !SK.done.length && drop > 0.25) { const deg = Math.round(Math.abs(SK.spin || 0) / Math.PI) * 180; SK.done.push(deg >= 180 ? 'Air ' + deg : 'Air'); } }   // Landung: vorwärts oder rückwärts den Hang runter, je nach Brettrichtung
           const bad = SK.flip >= 0 && SK.flip < 0.82; if (bad) SK.man = 0;
           if (bad) { SK.bail = 0.9; SK.v *= 0.15; showTrick('Bail!'); sLand(1); }
           else { const t = SK.done.slice(); if (SK.flip >= 0) t.push(SK.tr.n);
             const name = t.length ? trickJoin(t) : (drop > 0.5 && !SK.man ? 'Ollie' : '');
             if (name) showTrick(name, drop > 1.5 ? Math.round(drop * 10) / 10 + ' m Drop' : ''); sLand(Math.min(1, 0.4 + drop * 0.2)); if (drop > 0.8 && RG.shake) RG.shake(Math.min(0.5, drop * 0.12)); }
           SK.flip = SK.shov = -1; if (SK.trQ) SK.trQ.length = 0;
+          if (!SK._hpL && pipeAt(SK.pos.x, SK.pos.z)) { const pa_ = pipeAt(SK.pos.x, SK.pos.z), hs_ = pa_.P.slopeAt(SK.pos.x, SK.pos.z), s_ = hs_ ? Math.abs(hs_.k) : 0; if (s_ > 0.25) { SK.v = Math.min(PIPE_VMAX, Math.hypot(SK.v, Math.abs(SK.vy0 || 0) * s_ / Math.sqrt(1 + s_ * s_))); SK._hpL = true; } }   // 13.12.: von oben in die Rundung gedroppt (z. B. aus dem Fenster) = Fall wird zu Tempo, keine Verletzung
           if (drop > 2.0 && !SK._hpL) hurt(20); SK._hpL = false;
         }
       }
@@ -3657,7 +3661,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   /* ---------- 13.12.: Briefkasten – Brief an Justin, Nico, Dennis, Julian oder Alex einwerfen (max. 300 Zeichen); der Empfänger kann ihn hier lesen ---------- */
   // Backend: Worker /rundgang/mail (GET = { me, to, letters }, POST { to, text }, POST /mail/read { id }); Gäste über /rundgang/s/<token>/mail
   {
-    const MB = RG.b2t(0.92, -5.30, 0.9), base = location.pathname.startsWith('/rundgang/s/') ? location.pathname.replace(/\/+$/, '') : '/rundgang';
+    const MBS = [RG.b2t(0.66, -5.30, 0.95), RG.b2t(1.18, -5.30, 0.95)], MB = RG.b2t(0.92, -5.30, 0.9), base = location.pathname.startsWith('/rundgang/s/') ? location.pathname.replace(/\/+$/, '') : '/rundgang';
     const TO0 = [{ id: 'justin', n: 'Justin' }, { id: 'nico', n: 'Nico' }, { id: 'dennis-koppler', n: 'Dennis' }, { id: 'julian', n: 'Julian' }, { id: 'alex', n: 'Alex' }];
     let info = null, loading = null;
     const isAlex = () => { try { return !!(window.rgIsAlex && window.rgIsAlex()); } catch (e) { return false; } };
@@ -3736,7 +3740,9 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     addEventListener('keydown', e => { if (open || !near || e.repeat) return; if (e.code === 'KeyE' && !bIn.hidden) { e.preventDefault(); e.stopImmediatePropagation(); compose(); } else if ((e.code === 'KeyE' || e.code === 'KeyR') && !bOut.hidden) { e.preventDefault(); e.stopImmediatePropagation(); readMine(); } }, true);
     setInterval(() => {
       const p = RG.player && RG.player.end; near = false;
-      if (p && RG.active && !RG.drive && !RG.frozen && !open && !(RG.skate && RG.skate.SK.on)) near = Math.hypot(p.x - MB.x, p.z - MB.z) < 1.6 && Math.abs(p.y - MB.y) < 1.8;
+      if (p && RG.active && !RG.drive && !RG.frozen && !open && !(RG.skate && RG.skate.SK.on)) {   // 13.12. 16:54: wie bei allem anderen nur im Visier und direkt davor (ca. 50 cm)
+        const co = cam.getWorldPosition(new T.Vector3()), cd = cam.getWorldDirection(new T.Vector3());
+        for (const m of MBS) { const dh = Math.hypot(p.x - m.x, p.z - m.z), v = m.clone().sub(co), L = v.length(); if (dh < 1.0 && Math.abs(p.y - m.y) < 1.8 && L > 0.01 && v.dot(cd) / L > Math.cos(28 * Math.PI / 180)) { near = true; break; } } }
       const other = !!document.querySelector('#rgPick:not([hidden]), #rgCar:not([hidden]), #rgTalk:not([hidden]), #rgSk:not([hidden]), #rgDoor:not([hidden]), #rgTv:not([hidden]), #rgGob:not([hidden])');
       if (near && performance.now() - lastLoad > 20000) { lastLoad = performance.now(); info = null; load(); }   // ungelesene Briefe frisch zählen
       bIn.hidden = !near || other || !!(info && info.me); bIn.innerHTML = '✉️ Brief einwerfen'   /* 13.12. 13:46: die 5 Studio-Leute schreiben keine Briefe, sie lesen */ + (RG.touch ? '' : '<kbd>E</kbd>');
