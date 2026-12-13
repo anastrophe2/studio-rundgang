@@ -2221,7 +2221,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     RG.player.start.set(spot.x, spot.y + RG.R + 0.05, spot.z); RG.player.end.set(spot.x, spot.y + RG.H - RG.R + 0.05, spot.z); RG.vel.set(0, 0, 0); cam.rotation.set(0, SK.th, 0);
   }
   const skCap = new (RG.player.constructor)();
-  const PG = 12, PIPE_VMAX = 9.5, PIPE_LAND = 1.15;   // 13.12. 16:54: Rampen-Physik über Energie (gleiche Schwerkraft wie in der Luft), Höchsttempo, Bonus beim Wieder-Reindroppen
+  const PG = 12, PIPE_VMAX = Infinity, PIPE_LAND = 1.15;   /* 13.12. 17:25: kein Limit mehr – Höhe und Tempo steigen mit jedem Sprung weiter */   // 13.12. 16:54: Rampen-Physik über Energie (gleiche Schwerkraft wie in der Luft), Höchsttempo, Bonus beim Wieder-Reindroppen
   const HP_PUSH = 2.2;   // 11.12.: Schub nach oben durch Springen in der Halfpipe (m/s), max. bei voll gehaltenem Knopf
   const MULTN = ['', '', 'Double', 'Triple', 'Quadruple'];
   const multName = (n, c) => { if (c < 2) return n; const m = MULTN[c] || c + '×', deg = c * 180;   // 13.12.: echte Namen für mehrfache Tricks
