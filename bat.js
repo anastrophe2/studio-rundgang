@@ -3660,7 +3660,10 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const MB = RG.b2t(0.92, -5.30, 0.9), base = location.pathname.startsWith('/rundgang/s/') ? location.pathname.replace(/\/+$/, '') : '/rundgang';
     const TO0 = [{ id: 'justin', n: 'Justin' }, { id: 'nico', n: 'Nico' }, { id: 'dennis-koppler', n: 'Dennis' }, { id: 'julian', n: 'Julian' }, { id: 'alex', n: 'Alex' }];
     let info = null, loading = null;
-    const load = () => loading || (loading = fetch(base + '/mail', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { info = j && j.ok ? j : { ok: false }; loading = null; return info; }).catch(() => { info = { ok: false }; loading = null; return info; }));
+    const isAlex = () => { try { return !!(window.rgIsAlex && window.rgIsAlex()); } catch (e) { return false; } };
+    let asK = false; try { asK = localStorage.getItem('rg_as_kunde') === '1'; } catch (e) {}   // 13.12.: Alex läuft als Test-Kunde „anastrophe“ (Menü)
+    const hdr = (h = {}) => (asK && isAlex() ? Object.assign(h, { 'x-rg-as': 'kunde' }) : h);
+    const load = () => loading || (loading = fetch(base + '/mail', { credentials: 'same-origin', cache: 'no-store', headers: hdr() }).then(r => r.ok ? r.json() : null).then(j => { info = j && j.ok ? j : { ok: false }; loading = null; return info; }).catch(() => { info = { ok: false }; loading = null; return info; }));
     load();
     const st = document.createElement('style');
     st.textContent = '#rgMail,#rgMailOpen{position:fixed;left:50%;transform:translateX(-50%);z-index:16;min-height:50px;padding:0 22px;border-radius:25px;border:0;color:#fff;font:700 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);pointer-events:auto;touch-action:manipulation;cursor:pointer;white-space:nowrap}' +
@@ -3701,7 +3704,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       go.addEventListener('click', async e => { e.preventDefault(); const text = ta.value.trim();
         if (!sel) { err.textContent = 'Bitte wähle aus, an wen der Brief geht.'; return; } if (!text) { err.textContent = 'Der Brief ist noch leer.'; ta.focus(); return; }
         go.disabled = true; go.textContent = 'Wird eingeworfen …';
-        try { const r = await fetch(base + '/mail', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: sel, text }) });
+        try { const r = await fetch(base + '/mail', { method: 'POST', credentials: 'same-origin', headers: hdr({ 'content-type': 'application/json' }), body: JSON.stringify({ to: sel, text }) });
           const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || (r.status === 404 ? 'Der Briefkasten ist noch nicht freigeschaltet.' : 'Das hat leider nicht geklappt.'));
           sMail(); const n = (to.find(t => t.id === sel) || {}).n || '';
           show('<h2>Eingeworfen</h2><p>Dein Brief an <b>' + H(n) + '</b> liegt jetzt im Briefkasten.</p><div class="row"><button type="button" class="go">Alles klar</button></div>');
@@ -3716,7 +3719,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const fmt = t => { const d = new Date(t); return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
       const list = A => { show('<h2>Dein Briefkasten</h2><div class="list">' + A.map(l => '<div class="lt' + (l.gelesen ? '' : ' neu') + '"><div class="von"><span>Von ' + H(l.von || 'Gast') + '</span><i>' + fmt(l.at) + '</i></div><p>' + H(l.text) + '</p></div>').join('') + '</div><div class="row"><button type="button" class="go">Zumachen</button></div>');
         box.querySelector('.go').addEventListener('click', e => { e.preventDefault(); close(); });
-        for (const l of A) if (!l.gelesen) { l.gelesen = Date.now(); fetch(base + '/mail/read', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: l.id }) }).catch(() => {}); } };
+        for (const l of A) if (!l.gelesen) { l.gelesen = Date.now(); fetch(base + '/mail/read', { method: 'POST', credentials: 'same-origin', headers: hdr({ 'content-type': 'application/json' }), body: JSON.stringify({ id: l.id }) }).catch(() => {}); } };
       if (neu.length) {
         const von = [...new Set(neu.map(l => l.von || 'Gast'))], vt = von.length > 1 ? von.slice(0, -1).map(H).join(', ') + ' und ' + H(von[von.length - 1]) : H(von[0]);
         show('<h2>Post für dich!</h2><p>' + (neu.length === 1 ? 'Es ist ein Brief von <b>' + vt + '</b> für dich da. Möchtest du ihn öffnen?' : 'Es sind ' + neu.length + ' Briefe für dich da – von <b>' + vt + '</b>. Möchtest du sie öffnen?') + '</p><div class="row"><button type="button" class="no">Später</button><button type="button" class="go">Öffnen</button></div>');
@@ -3740,7 +3743,17 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const me = info && info.me, nu = me ? (info.letters || []).filter(l => !l.gelesen).length : 0;
       bOut.hidden = !near || other || !me; bOut.innerHTML = (nu ? '📬 Post für dich (' + nu + ')' : '📭 Briefkasten öffnen') + (RG.touch ? '' : '<kbd>E</kbd>');
     }, 200);
-    RG.mail = { compose, readMine, get info() { return info; } };
+    { const s2 = document.createElement('style'); s2.textContent = '#rgAsK{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 14px system-ui;color:inherit;cursor:pointer}#rgAsK input{width:20px;height:20px;accent-color:#c8371e}#rgAsK small{display:block;font-weight:400;opacity:.7;font-size:12px}#rgAsKChip{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:17;padding:4px 12px;border-radius:14px;background:rgba(200,55,30,.85);color:#fff;font:700 12px system-ui;letter-spacing:.04em;pointer-events:none}html:not(.hubfs) #hh ~ #rgAsKChip{top:calc(70px + env(safe-area-inset-top))}'; document.head.appendChild(s2);
+      const chip = document.createElement('div'); chip.id = 'rgAsKChip'; chip.textContent = '👤 ALS KUNDE: ANASTROPHE'; chip.hidden = true; document.body.appendChild(chip);
+      const sync = () => { chip.hidden = !(asK && isAlex()); };
+      const addK = () => { const card = document.querySelector('#start .card'); if (!card || !isAlex() || document.getElementById('rgAsK')) return;
+        const l = document.createElement('label'); l.id = 'rgAsK'; l.innerHTML = '<input type="checkbox"><span>Als Kunde rumlaufen<small>Du bist im Rundgang der Test-Kunde „anastrophe“ (z. B. Brief einwerfen). Aus = wieder du.</small></span>';
+        const cb = l.querySelector('input'); cb.checked = asK;
+        cb.addEventListener('change', () => { asK = cb.checked; try { localStorage.setItem('rg_as_kunde', asK ? '1' : '0'); } catch (e) {} info = null; load(); sync(); });
+        l.addEventListener('click', e => e.stopPropagation()); l.addEventListener('pointerdown', e => e.stopPropagation());
+        const hd = document.getElementById('rgHdBox'); if (hd) hd.after(l); else (card.querySelector('#rgSet') || card).appendChild(l); };
+      addK(); setInterval(() => { addK(); sync(); }, 1000); }
+    RG.mail = { compose, readMine, get info() { return info; }, get asKunde() { return asK && isAlex(); } };
   }
   /* ---------- 03.12.: Raum-Infos (virtuelles Museum, erster Schritt) + Klatschen ---------- */
   // Jeder Raum zeigt beim ersten Betreten (pro Gerät) ein Info-Fenster im Hub-Design. Zonen in Blender-Koordinaten (v10), ca. 1 m in den Raum hinein.
