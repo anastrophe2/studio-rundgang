@@ -2273,13 +2273,13 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       if (!SK.air) {
         SK.th -= str * (Math.abs(SK.v) < 0.3 ? 3.2 : 1.9 - Math.min(0.9, Math.abs(SK.v) / 10) + 2.5 * Math.max(0, 1 - Math.abs(SK.v) / 4)) * dt;   // 11.12. 22:18: im Stand auf der Stelle drehen; fahrend: je langsamer desto enger, schnell wie früher
         f = skFwd(skMH());
-        const inHP = !!pipeAt(SK.pos.x, SK.pos.z), VM = grass ? 2.4 : inHP ? 99 : 4.4;   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
+        const inHP = !!pipeAt(SK.pos.x, SK.pos.z), VM = grass ? 2.4 : 99;   /* 13.12. 17:57: Schwung aus der Pipe bleibt draußen erhalten (kein 4,4-m/s-Deckel mehr, nur Wiese bremst) */   // 10.12. 23:16: Höchstgeschwindigkeit halbiert (in der Halfpipe bleibt Schwung bis 8,5)
         { if ((SK.sty || 0) > 0.25) SK.cruise = true; const cr = (grass ? 0.55 : 1) * ((J && SK.v > 0.5) ? 3.9 : 3.2), fw = SK.cruise || (J && SK.v > 0.5);   // 12.12.: einmal vor = losfahren, dann Standardtempo ohne Halten (THPS)   // 11.12. 22:42: ✕ allein fährt nicht los, macht nur etwas schneller (Ducken wie bei THPS)
           if (J && inHP && SK.slope * Math.sign(SK.v || 1) < -0.15) SK.v += Math.sign(SK.v || 1) * 1.6 * dt;   // Ducken in der Rundung bergab = Schwung holen (Pumpen)   // 11.12. 22:18: Stick vor = konstantes Reisetempo (kurz hochbeschleunigen), X gehalten = etwas schneller
           if (fw && SK.v < cr && (!inHP || Math.abs(SK.slope || 0) < 0.12)) SK.v = Math.min(cr, SK.v + 5 * dt);   // 13.12.: in der Rampe nur im flachen Teil anschieben
-          else if (fw && SK.v > cr && !inHP) SK.v = Math.max(cr, SK.v - 2 * dt); }
+          else if (fw && SK.v > cr && grass) SK.v = Math.max(cr, SK.v - 2 * dt); }   // 13.12. 17:57: schneller als Reisetempo bleibt schnell (außer Wiese)
         if (thr < 0) { SK.v = Math.max(0, SK.v + thr * 10 * dt); SK.cruise = false; }   // 12.12.: zurück = bremsen bis Stillstand, nicht rückwärts   // 10.12.: bremst schneller (10 statt 5 m/s²)   // 10.12.: rückwärts (Fakie aus der Halfpipe) normal abbremsen
-        SK.v *= Math.exp(-(grass ? 0.45 : inHP ? 0 : 0.12) * dt); if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);   // ohne Stick: ausrollen
+        SK.v *= Math.exp(-(grass ? 0.45 : (inHP || SK.v > 3.95) ? 0 : 0.12) * dt);   /* über Reisetempo kein Ausrollen */ if (SK.v > VM && !inHP) SK.v -= (SK.v - VM) * Math.min(1, 2 * dt);   // ohne Stick: ausrollen
         const gF = skGround(SK.pos.x + f.x * 0.3, SK.pos.z + f.z * 0.3, SK.pos.y), gB = skGround(SK.pos.x - f.x * 0.3, SK.pos.z - f.z * 0.3, SK.pos.y);
         SK.slope = (gF - gB) / 0.6; if (!inHP) SK.v -= 9.8 * Math.max(-0.8, Math.min(0.8, SK.slope)) * 0.85 * dt;   // 13.12.: in Rampen rechnet die Energie (unten)
         if (SK.v < 0) { SK.v = -SK.v; SK.sw = !SK.sw; f = skFwd(skMH()); SK.slope = -SK.slope; }
