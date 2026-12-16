@@ -3213,7 +3213,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Regie 2 ↔ Aufnahme 2', axis: 'x', span: [-1.41, -0.39], hinge: 1, glass: true, walls: [[7.967, 8.092, -1], [8.542, 8.664, 1]] }, // Scharniere Nord
     { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] },   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
     /* 12.12. (v11f): Balkontüren Neuffer (Mooreiche, Glas, Griff silber) – Flügel im Blendrahmen aus dem Modell; Koordinaten = heutiges Modell (nw); Unterkante 2 cm über Parkett (Schwelle) */
-    { id: 'Regie 1 → Schleuse (Nico Pos 2)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-4.802, -4.668, 1]] },
+    { id: 'Regie 1 → Schleuse (Nico Pos 2)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-4.857, -4.723, 1]] },
     { id: 'Schleuse → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-5.553, -5.455, -1]] }   /* 16.12. (v11n): beide Schleusentüren nach Norden an Stütze 08, Nordkante 30 cm südlich der Stütze */,
     { id: 'Lüftungsbox auf dem OG-Bad (v11l)', nw: true, balkon: true, axis: 'x', span: [4.60, 5.26], h: 0.96, z: 6.74, hinge: 0, walls: [[2.31, 2.425, 1]] },   // 13.12.: niedrige Balkontür, öffnet in die Box (Osten)
     { id: 'Eingang Regie 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-1.078, -0.218], h: 2.01, z: 0.145, hinge: 0, walls: [[-1.278, -1.138, -1]] },
