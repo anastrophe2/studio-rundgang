@@ -3217,7 +3217,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Schleuse → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-5.553, -5.455, -1]] }   /* 16.12. (v11n): beide Schleusentüren nach Norden an Stütze 08, Nordkante 30 cm südlich der Stütze */,
     { id: 'Lüftungsbox auf dem OG-Bad (v11l)', nw: true, balkon: true, axis: 'x', span: [4.60, 5.26], h: 0.96, z: 6.74, hinge: 0, walls: [[2.31, 2.425, 1]] },   // 13.12.: niedrige Balkontür, öffnet in die Box (Osten)
     { id: 'Eingang Regie 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-1.078, -0.218], h: 2.01, z: 0.145, hinge: 0, walls: [[-1.278, -1.138, -1]] },
-    { id: 'Soundlock → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [2.663, 3.523], h: 2.01, z: 0.145, hinge: 0, walls: [[-2.278, -2.138, -1]] },
+    { id: 'Soundlock → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [2.663, 3.523], h: 2.01, z: 0.145, hinge: 0, walls: [[-2.27, -2.08, -1]] },
     { id: 'Flur → Regie Alex (Pos 6 Eingang)', nw: true, balkon: true, axis: 'x', span: [2.335, 3.085], h: 1.92, z: 0.145, hinge: 0, walls: [[4.716, 4.839, 1]] },
     { id: 'Regie Alex → Booth (Pos 7)', nw: true, balkon: true, axis: 'y', span: [9.4625, 10.1975], h: 2.03, z: 0.145, hinge: 1, walls: [[0.6735, 0.7515, 1]] },
     { id: 'Booth → Regie Alex (Pos 8)', nw: true, balkon: true, axis: 'y', span: [9.4625, 10.1975], h: 2.03, z: 0.145, hinge: 1, walls: [[0.179, 0.257, -1]] },
