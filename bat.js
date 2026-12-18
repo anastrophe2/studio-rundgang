@@ -2251,7 +2251,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || bv(0) > 0.5);  F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
+      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || bv(0) > 0.5 || bv(1) > 0.5);  /* 18.12.: ○ (Springen zu Fuß) ist auf dem Board auch Ollie, nicht mehr Absteigen */ F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
     }
     if (!live) { SK.stx = 0; SK.sty = 0; }
     mFlip = tFlip = tShov = false;
@@ -2388,6 +2388,10 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     skSound(true, Math.abs(SK.v), !!SK.grind, grass);
   }
   let skChk = 0, skNear = false, padSk = false;
+  const skCanOff = () => { if (!SK.on || SK.air || SK.grind) return false;   // 18.12.: △ am Boden ohne Rail/Geländer in der Nähe = Absteigen, sonst Grind
+    for (const R of RAILS) { if (R.hp || (R.vis && !R.vis.visible)) continue; const ab = R.b.clone().sub(R.a), L = ab.length(), u = ab.divideScalar(L), t = Math.max(0, Math.min(L, SK.pos.clone().sub(R.a).dot(u))), q = R.a.clone().addScaledVector(u, t);
+      if (Math.hypot(q.x - SK.pos.x, q.z - SK.pos.z) < 1.5 && Math.abs(q.y - SK.pos.y) < 1.6) return false; }
+    return true; };
   const skKey = () => { if (SK.on) { skOff(false); return true; } if (skNear) { skMount(); return true; } return false; };
   addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && (SK.on || (skNear && bPick.hidden && bCar.hidden && !bSk.hidden))) { e.stopImmediatePropagation(); skKey(); } }, true);
   bSk.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); skKey(); });
@@ -2403,9 +2407,9 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const tOn = SK.on && RG.touch; bPush.hidden = true; bFlip.hidden = !tOn; bShov.hidden = true; pushDown = false;
       const bj = document.getElementById('bJump'); if (bj && SK.on) bj.textContent = 'Ollie'; else if (bj && !RG.drive && bj.textContent === 'Ollie') bj.textContent = 'Springen';
     }
-    if (gp_()) { const B = gp_().buttons, b = SK.on ? !!(B[1] && B[1].pressed) : !!(B[3] && B[3].pressed); if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }   // 12.12.: Controller auf dem Board: △ = Grind, ○ = Absteigen
+    if (gp_()) { const B = gp_().buttons, b = !!(B[3] && B[3].pressed); if (b && !padSk && (SK.on ? skCanOff() : (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }   // 18.12.: Controller auf dem Board: △ = Absteigen (am Boden, keine Rail in der Nähe), sonst Grind; ○ = Ollie
   }
-  RG.skate = { SK, mount: skMount, off: skOff, RAILS, NWALL };
+  RG.skate = { SK, mount: skMount, off: skOff, RAILS, NWALL, canOff: skCanOff };
   /* ---------- 03.12.: Fahrrad fahren (schwarzes Herrenrad an der Südfassade): treten, bremsen, lenken, Bunny Hop, Wheelie ---------- */
   const BKH = { x: 8.375, y: -5.49, lean: 0.21 };   // Abstellplatz (neue Koordinaten): Mitte zwischen den Naben, an die Fassade gelehnt
   const bkB = new T.Group(), bkP = new T.Group(), bkM = new T.Group(); bkB.add(bkP); bkP.add(bkM); scene.add(bkB);
@@ -4058,61 +4062,65 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   }
   RG.btnArb = btnArbiter;
   // 11.12.: Touch-Steuerung im PlayStation-Layout (△ oben = Aktion/Grinden, ○ rechts, ✕ unten = Springen/Gas, □ links = Rennen/Flip/Bremse); Hinweis mittig statt Aktionsknöpfen
-  const PS = (() => {
+  const PS = (() => {   // 18.12.: Touch-Knöpfe wie am Controller (Retroid Pocket / Backbone): rechts die Raute, Position = Knopf am Gerät; △ oben = Aktion, R1 = Werfen
     const st = document.createElement('style');
-    st.textContent = '#rgPS{position:fixed;transition:opacity .5s;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));width:146px;height:146px;z-index:12;pointer-events:none}' +
-      '#rgPS .ps{position:absolute;width:50px;height:50px;border-radius:50%;background:rgba(20,22,24,.38);border:1.5px solid rgba(255,255,255,.3);display:grid;place-items:center;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;font:600 30px system-ui;line-height:1;color:rgba(235,235,235,.85)}' +
-      '#rgPS .ps.on{background:rgba(255,255,255,.3)}#rgPS .t{left:48px;top:0}#rgPS .c{right:0;top:48px}#rgPS .x{left:48px;bottom:0}#rgPS .q{left:0;top:48px}' +
+    st.textContent = '#rgPS{position:fixed;transition:opacity .5s;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));width:160px;height:160px;z-index:12;pointer-events:none}' +
+      '#rgPS .ps{position:absolute;width:55px;height:55px;border-radius:50%;background:rgba(20,22,24,.38);border:1.5px solid rgba(255,255,255,.3);display:grid;place-items:center;text-align:center;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;font:600 11px system-ui;letter-spacing:-.02em;line-height:1.05;color:rgba(235,235,235,.9);overflow:hidden;padding:0 2px;box-sizing:border-box}' +
+      '#rgPS .ps.on{background:rgba(255,255,255,.3)}#rgPS .t{left:52.5px;top:0}#rgPS .c{right:0;top:52.5px}#rgPS .x{left:52.5px;bottom:0}#rgPS .q{left:0;top:52.5px}' +
+      '#rgPS .ps.act{background:rgba(200,55,30,.55);border-color:rgba(255,255,255,.5)}' +
+      '#rgPS .r1{right:0;top:-46px;width:66px;height:34px;border-radius:12px 12px 8px 8px}' +
       '#rgPS .ps.run{box-shadow:0 0 0 2px rgba(255,255,255,.8) inset}' +
-      '#rgPSHint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:8px 16px;border-radius:20px;background:rgba(10,12,13,.62);color:#fff;font:600 15px system-ui;white-space:nowrap;pointer-events:none}' +
       'html.rgPS #bJump,html.rgPS #bRun,html.rgPS #bFlip,html.rgPS #bShov,html.rgPS #bPush,html.rgPS #bHit,html.rgPS #bThrow,html.rgPS #bGas,html.rgPS #bBrk,html.rgPS #bTret,html.rgPS #bWhee,html.rgPS #bBrems{opacity:0!important;pointer-events:none!important}' +
-      'html.rgPS:not(.rgPSw) #rgTalk,html.rgPS:not(.rgPSw) #rgPick,html.rgPS:not(.rgPSw) #rgCar,html.rgPS:not(.rgPSw) #rgGob,html.rgPS:not(.rgPSw) #rgSk,html.rgPS:not(.rgPSw) #rgBk,html.rgPS:not(.rgPSw) #rgDoor,html.rgPS:not(.rgPSw) #rgTv,html.rgPS:not(.rgPSw) #rgPq,html.rgPS:not(.rgPSw) #rgIce,html.rgPS:not(.rgPSw) #rgTvGo,html.rgPS:not(.rgPSw) #rgCans{opacity:0!important;pointer-events:none!important}' +
-      '#rgPS .ps.txt{font:600 11px system-ui;letter-spacing:-.01em}#rgPS .ps[hidden],#rgPS[hidden],#rgPSHint[hidden]{display:none!important}';   // 11.12. 22:50: zu Fuß Text statt Symbole, Aktionsknöpfe wieder mittig
+      'html.rgPS #rgTalk,html.rgPS #rgPick,html.rgPS #rgCar,html.rgPS #rgGob,html.rgPS #rgSk,html.rgPS #rgBk,html.rgPS #rgDoor,html.rgPS #rgTv,html.rgPS #rgPq,html.rgPS #rgIce,html.rgPS #rgTvGo,html.rgPS #rgCans,html.rgPS #rgMail,html.rgPS #rgMailOpen{opacity:0!important;pointer-events:none!important}' +
+      '#rgPS .ps[hidden],#rgPS[hidden]{display:none!important}';   // Aktionsknöpfe mittig gibt es auf dem Handy nicht mehr – sie stehen auf △
     document.head.appendChild(st);
     const box = document.createElement('div'); box.id = 'rgPS'; box.hidden = true;
-    const mk = (cls, sym) => { const b = document.createElement('div'); b.className = 'ps ' + cls; b.textContent = sym; box.appendChild(b); return b; };
-    const bT = mk('t', '△'), bC = mk('c', '○'), bX = mk('x', '✕'), bQ = mk('q', '□');
+    const mk = cls => { const b = document.createElement('div'); b.className = 'ps ' + cls; box.appendChild(b); return b; };
+    const bT = mk('t'), bC = mk('c'), bX = mk('x'), bQ = mk('q'), bR = mk('r1');
     document.body.appendChild(box);   // nicht in #touch: sonst schiebt die Knopf-Anordnung (btnLayout) das Pad weg
-    const hint = document.createElement('div'); hint.id = 'rgPSHint'; hint.hidden = true; document.body.appendChild(hint);
     const E = id => document.getElementById(id), vis = el => el && !el.hidden && !el.hasAttribute('hidden');
     const fire = (el, type) => { if (el) el.dispatchEvent(new Event(type, { bubbles: false, cancelable: true })); };
-    const LOW = ['rgTalk', 'rgPick', 'rgCar', 'rgGob', 'rgSk', 'rgBk', 'rgDoor', 'rgTv', 'rgPq', 'rgIce'], HIGH = ['rgTvGo', 'rgCans'];
+    const LOW = ['rgTalk', 'rgPick', 'rgCar', 'rgGob', 'rgSk', 'rgBk', 'rgDoor', 'rgTv', 'rgPq', 'rgIce', 'rgMailOpen', 'rgMail'], HIGH = ['rgTvGo', 'rgCans'];
     const first = ids => { for (const id of ids) { const el = E(id); if (vis(el)) return el; } return null; };
+    const actFire = el => { if (!el) return; if (/^rgMail/.test(el.id)) el.click(); else fire(el, 'touchstart'); };
     const sk = () => RG.skate && RG.skate.SK;
     const mode = () => { const h = document.documentElement.classList; return sk() && sk().on ? 'skate' : h.contains('rgSkate') ? 'bike' : h.contains('rgDrv') ? 'car' : 'walk'; };
-    const label = el => (el ? (el.textContent || '').replace(/\s*\b[EGQ]\b\s*$/, '').trim() : '');
+    const label = el => (el ? (el.textContent || '').replace(/\s*\b[EGQRT]\b\s*$/, '').trim() : '');
     const held = {};
+    const hold = (key, t, down) => { if (down) { held[key] = t; fire(t, 'touchstart'); } else { fire(held[key] || t, 'touchend'); held[key] = null; } };
     const press = (key, el, down) => { el.classList.toggle('on', down); const m = mode();
-      if (key === 'x' && m === 'walk') { if (down && vis(E('bHit'))) fire(E('bHit'), 'touchstart'); return; }   // 11.12.: zu Fuß ✕ = Angreifen
-      if (key === 'c' && m === 'walk') { const t = E('bJump'); if (down) { held.c = t; fire(t, 'touchstart'); } else { fire(held.c || t, 'touchend'); held.c = null; } return; }   // zu Fuß ○ = Springen
-      if (key === 'x') { const t = m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'); if (down) { held.x = t; fire(t, 'touchstart'); } else { fire(held.x || t, 'touchend'); held.x = null; } }
-      if (key === 'q') { if (down) { const t = m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'); held.q = t; fire(t, 'touchstart'); } else { fire(held.q, 'touchend'); held.q = null; } }
-      if (key === 't' && down) { const S = sk(); if (m === 'skate' && S) { S.tGrind = true; return; }   /* 12.12.: △ auf dem Skateboard = immer Grind, nie Absteigen (Absteigen = Knopf mittig) */ if (m === 'walk' && vis(E('bThrow'))) { fire(E('bThrow'), 'touchstart'); return; } const a = first(LOW); if (a) fire(a, 'touchstart'); }
-      if (key === 'c') { if (down) { const hi = first(HIGH); let t = null;
-          if (hi) fire(hi, 'touchstart'); else if (m === 'car') t = E('bJump'); else if (m === 'bike') t = E('bWhee'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart');
-          if (t) { held.c = t; fire(t, 'touchstart'); } } else { if (held.c) fire(held.c, 'touchend'); held.c = null; } }
+      if (key === 'r') { if (down && vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); return; }   // R1 = Werfen (wie am Controller)
+      if (key === 't') { if (!down) return; const S = sk();
+        if (m === 'skate' && S) { if (RG.skate.canOff()) fire(E('rgSk'), 'touchstart'); else S.tGrind = true; return; }   // △ auf dem Board: am Boden Absteigen, in der Luft/an der Rail Grind
+        actFire(first(LOW)); return; }
+      if (key === 'x') { if (m === 'walk') { if (!down) return; const hi = first(HIGH); if (hi) fire(hi, 'touchstart'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart'); return; }   // ✕ zu Fuß: TV starten / Dosen, sonst Schlagen/Schießen
+        hold('x', m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'), down); return; }
+      if (key === 'c') { if (m === 'walk') return hold('c', E('bJump'), down); if (m === 'car') return hold('c', E('bJump'), down); if (m === 'bike') return hold('c', E('bWhee'), down); if (m === 'skate') return hold('c', E('bJump'), down); return; }   // ○ = Springen / Handbremse / Wheelie / Ollie
+      if (key === 'q') hold('q', m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'), down);
     };
-    for (const [key, el] of [['t', bT], ['c', bC], ['x', bX], ['q', bQ]]) {
+    for (const [key, el] of [['t', bT], ['c', bC], ['x', bX], ['q', bQ], ['r', bR]]) {
       el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); press(key, el, true); }, { passive: false });
       for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); press(key, el, false); }, { passive: false });
     }
-    let tt = 0, padRun = false;
+    let tt = 0, padRun = false, padMail = false, padCan = false;
     return { tick(dt) {
       // Controller: □ = Rennen (zu Fuß), über die Shift-Taste der Seite
       const gp = gp_(), q = !!(gp && gp.buttons[2] && gp.buttons[2].pressed) && mode() === 'walk' && !RG.drive;
       if (q !== padRun) { padRun = q; if (RG.keys) RG.keys.ShiftRight = q; }
+      { const y = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y && !padMail && mode() === 'walk') { const mo = E('rgMailOpen'), mi = E('rgMail'); if (vis(mo)) mo.click(); else if (vis(mi)) mi.click(); } padMail = y; }   // 18.12.: Briefkasten auch mit △
+      { const y = !!(gp && gp.buttons[0] && gp.buttons[0].pressed); if (y && !padCan && mode() === 'walk' && vis(E('rgCans'))) fire(E('rgCans'), 'touchstart'); padCan = y; }   // Dosen aufstellen mit ✕ (wie am Handy)
       if ((tt += dt) < 0.12) return; tt = 0;
       const on = !!(RG.touch && RG.active && !document.getElementById('touch')?.hidden);
-      document.documentElement.classList.toggle('rgPS', !!RG.touch); box.hidden = !on;
-      if (!on) { hint.hidden = true; return; }
-      const m = mode(), S = sk();   // 11.12. 23:37: in jeder Spielsituation Textknöpfe (dynamisch), nur belegte sichtbar, Aktionsknöpfe mittig wie gehabt
-      document.documentElement.classList.add('rgPSw');
-      const hb = E('bHit'), L = m === 'skate' ? { x: 'Ollie', q: 'Flip', t: 'Grind', c: null }
-        : m === 'car' ? { x: 'Gas', q: 'Bremse', c: 'Hand\u00adbremse', t: null }
-        : m === 'bike' ? { x: 'Treten', q: 'Bremse', c: 'Wheelie', t: null }
-        : { c: 'Springen', q: 'Rennen', x: vis(hb) ? (hb.textContent || 'Schlagen') : null, t: vis(E('bThrow')) ? 'Werfen' : null };   // Werfen oben und Aktionsknopf mittig dürfen gleichzeitig da sein
-      for (const [b, k] of [[bT, 't'], [bC, 'c'], [bX, 'x'], [bQ, 'q']]) { b.classList.add('txt'); b.hidden = !L[k]; if (L[k] && b.innerHTML !== L[k]) b.innerHTML = L[k]; }
-      hint.hidden = true; bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
+      document.documentElement.classList.toggle('rgPS', !!RG.touch); document.documentElement.classList.remove('rgPSw'); box.hidden = !on;
+      if (!on) return;
+      const m = mode(), S = sk(), hb = E('bHit'), hi = first(HIGH), lo = first(LOW);
+      const L = m === 'skate' ? { x: 'Ollie', c: 'Ollie', q: 'Flip', t: RG.skate.canOff() ? 'Absteigen' : 'Grind', r: null }
+        : m === 'car' ? { x: 'Gas', q: 'Bremse', c: 'Hand\u00adbremse', t: label(E('rgCar')) || 'Aussteigen', r: null }
+        : m === 'bike' ? { x: 'Treten', q: 'Bremse', c: 'Wheelie', t: label(E('rgBk')) || 'Absteigen', r: null }
+        : { c: 'Springen', q: 'Rennen', x: hi ? label(hi) : vis(hb) ? label(hb) || 'Schlagen' : null, t: lo ? label(lo) : null, r: vis(E('bThrow')) ? 'Werfen' : null };
+      for (const [b, k] of [[bT, 't'], [bC, 'c'], [bX, 'x'], [bQ, 'q'], [bR, 'r']]) { b.hidden = !L[k]; if (L[k] && b.innerHTML !== L[k]) { b.innerHTML = L[k]; const n = L[k].replace(/\u00ad/g, '').length; b.style.fontSize = n > 14 ? '8.5px' : n > 7 ? '9.5px' : ''; } }
+      bT.classList.toggle('act', m === 'walk' && !!lo); bX.classList.toggle('act', m === 'walk' && !!hi);
+      bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
     } };
   })();
   // Knöpfe dürfen sich nie überlappen (Handy + Rechner): alle 0,15 s prüfen und überlappende Knöpfe nach oben (notfalls nach links) schieben.
