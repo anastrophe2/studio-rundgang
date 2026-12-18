@@ -17,12 +17,20 @@ export function init(RG) {
   if (!cam.parent) scene.add(cam);
   // Aktionsknöpfe nur, wenn das Fadenkreuz (Bildmitte) auf dem Objekt liegt – und man im jeweiligen Radius steht
   const _ao = new T.Vector3(), _ad = new T.Vector3(), _av = new T.Vector3(), _ar = new T.Raycaster(), _aRay = new T.Ray();
+  const AIM_A = 0.07, AIM_MIN = 0.10;   // 18.12.: Fadenkreuz-Toleranz – Objekt zählt als anvisiert, wenn es bis ca. 4° (mind. 10 cm) neben der Bildmitte liegt
+  const aimPad = t => AIM_MIN + Math.max(0, t) * AIM_A;
   const aimRay = () => { cam.getWorldPosition(_ao); cam.getWorldDirection(_ad); };
-  const aimBlocked = t => { _aRay.origin.copy(_ao); _aRay.direction.copy(_ad); const r = (RG.octW || RG.octree).rayIntersect(_aRay); return !!(r && r.distance < t - 0.05); };
-  const aimSphere = (x, y, z, r) => { aimRay(); _av.set(x - _ao.x, y - _ao.y, z - _ao.z); const t = _av.dot(_ad); if (t < 0 || _av.lengthSq() - t * t > r * r) return false; return !aimBlocked(t - r); };
+  const _aUp = new T.Vector3(), _aRt = new T.Vector3(), _aD2 = new T.Vector3();
+  const aimBlockedD = (d, t) => { _aRay.origin.copy(_ao); _aRay.direction.copy(d); const r = (RG.octW || RG.octree).rayIntersect(_aRay); return !!(r && r.distance < t - 0.05); };
+  const aimBlocked = t => aimBlockedD(_ad, t);
+  const aimSphere = (x, y, z, r) => { aimRay(); _av.set(x - _ao.x, y - _ao.y, z - _ao.z); const t = _av.dot(_ad), R = r + aimPad(t); if (t < 0 || _av.lengthSq() - t * t > R * R) return false; _av.normalize(); return !aimBlockedD(_av, t - r); };   // Sichtprüfung Richtung Objektmitte
   const aimCyl = (x, z, y0, y1, r) => { aimRay(); const h2 = _ad.x * _ad.x + _ad.z * _ad.z; let t = h2 < 1e-6 ? 0 : ((x - _ao.x) * _ad.x + (z - _ao.z) * _ad.z) / h2; if (t < 0) return false;
-    const px = _ao.x + _ad.x * t - x, pz = _ao.z + _ad.z * t - z; if (px * px + pz * pz > r * r) return false; const y = _ao.y + _ad.y * t; if (y < y0 || y > y1) return false; return !aimBlocked(t - r); };
-  const aimHit = objs => { aimRay(); _ar.set(_ao, _ad); _ar.far = 8; const h = _ar.intersectObjects(objs, true)[0]; return h && !aimBlocked(h.distance) ? h.distance : 0; };
+    const pd = aimPad(t), R = r + pd, px = _ao.x + _ad.x * t - x, pz = _ao.z + _ad.z * t - z; if (px * px + pz * pz > R * R) return false; const y = _ao.y + _ad.y * t; if (y < y0 - pd || y > y1 + pd) return false;
+    _av.set(x - _ao.x, Math.min(y1, Math.max(y0, y)) - _ao.y, z - _ao.z); const L = _av.length(); _av.normalize(); return !aimBlockedD(_av, L - r); };
+  const AIM_OFF = [[0, 0]].concat([0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * Math.PI / 4) * AIM_A * 0.5, Math.sin(i * Math.PI / 4) * AIM_A * 0.5]), [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos((i + 0.5) * Math.PI / 4) * AIM_A, Math.sin((i + 0.5) * Math.PI / 4) * AIM_A]));   // Mitte + 2 Ringe
+  const aimHit = objs => { aimRay(); _aUp.set(0, 1, 0).applyQuaternion(cam.quaternion); _aRt.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    for (const [a, b] of AIM_OFF) { _aD2.copy(_ad).addScaledVector(_aRt, a).addScaledVector(_aUp, b).normalize(); _ar.set(_ao, _aD2); _ar.far = 8; const h = _ar.intersectObjects(objs, true)[0]; if (h && !aimBlockedD(_aD2, h.distance)) return h.distance; }
+    return 0; };
   const facing = (x, y, z) => aimCyl(x, z, y - 0.9, y + 0.6, 0.45);   // für Personen (Coin-Modul: Alex, y = Brusthöhe)
   RG.facing = facing; RG.aim = { sphere: aimSphere, cyl: aimCyl, hit: aimHit };
   // HD-Grafik (Pause-Menü): Handy standardmäßig aus, Rechner an. Steuert Sonnenschatten, Nachbearbeitung, Spiegel, Lichtstrahlen/Staub (später: Detailmodelle)
@@ -1286,7 +1294,7 @@ export function init(RG) {
   function pqTick(dt) {
     if ((pqChk += dt) > 0.12) {
       pqChk = 0; let aim = false;
-      if (monScr && RG.active && !RG.drive) { const o = cam.getWorldPosition(new V3()), d = cam.getWorldDirection(new V3()); pqRay.set(o, d); pqRay.far = 3.2; aim = pqRay.intersectObject(monScr, false).length > 0; }
+      if (monScr && RG.active && !RG.drive) { const o = cam.getWorldPosition(new V3()), d = cam.getWorldDirection(new V3()); const h = aimHit([monScr]); aim = h > 0 && h < 3.2; }   // 18.12.: mit Fadenkreuz-Toleranz
       RG.proqAim = aim; bPq.hidden = !aim; bPq.innerHTML = (monOn ? 'Bildschirm ausschalten' : 'Bildschirm einschalten') + (RG.touch ? '' : '<kbd>E</kbd>');
       if (monOn) { const p = RG.player.start, x = p.x, y = -p.z, r = (RG.DATA.rooms || []).find(r => r.id === 'EG-R1'); if (!r || p.y > 3 || x < r.x0 - 0.3 || x > r.x1 + 0.3 || y < r.y0 - 0.3 || y > r.y1 + 0.3) monToggle(false); }   // Regie verlassen -> aus
     }
@@ -3743,7 +3751,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const p = RG.player && RG.player.end; near = false;
       if (p && RG.active && !RG.drive && !RG.frozen && !open && !(RG.skate && RG.skate.SK.on)) {   // 13.12. 16:54: wie bei allem anderen nur im Visier und direkt davor (ca. 50 cm)
         const co = cam.getWorldPosition(new T.Vector3()), cd = cam.getWorldDirection(new T.Vector3());
-        for (const m of MBS) { const dh = Math.hypot(p.x - m.x, p.z - m.z), v = m.clone().sub(co), L = v.length(); if (dh < 1.0 && Math.abs(p.y - m.y) < 1.8 && L > 0.01 && v.dot(cd) / L > Math.cos(28 * Math.PI / 180)) { near = true; break; } } }
+        for (const m of MBS) { const dh = Math.hypot(p.x - m.x, p.z - m.z), v = m.clone().sub(co), L = v.length(); if (dh < 1.0 && Math.abs(p.y - m.y) < 1.8 && L > 0.01 && v.dot(cd) / L > Math.cos(34 * Math.PI / 180)) { near = true; break; } } }
       const other = !!document.querySelector('#rgPick:not([hidden]), #rgCar:not([hidden]), #rgTalk:not([hidden]), #rgSk:not([hidden]), #rgDoor:not([hidden]), #rgTv:not([hidden]), #rgGob:not([hidden])');
       if (near && performance.now() - lastLoad > 20000) { lastLoad = performance.now(); info = null; load(); }   // ungelesene Briefe frisch zählen
       bIn.hidden = !near || other || !!(info && info.me); bIn.innerHTML = '✉️ Brief einwerfen'   /* 13.12. 13:46: die 5 Studio-Leute schreiben keine Briefe, sie lesen */ + (RG.touch ? '' : '<kbd>E</kbd>');
