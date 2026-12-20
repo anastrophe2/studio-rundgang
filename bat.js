@@ -2251,7 +2251,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       thr = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (ip.y || 0) + (pi ? pi.y : 0)   /* 10.12.: Stick vor = anschieben, zurück = bremsen (Knopf „Anschieben“ entfällt) */ + bv(7) - bv(6);
       str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (ip.x || 0) + (pi ? pi.x : 0);
       thr = Math.max(-1, Math.min(1, thr)); str = Math.max(-1, Math.min(1, str));
-      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || bv(0) > 0.5 || bv(1) > 0.5);  /* 18.12.: ○ (Springen zu Fuß) ist auf dem Board auch Ollie, nicht mehr Absteigen */ F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
+      SK.stx = str; SK.sty = thr; J = !!(k.Space || ip.jump || bv(0) > 0.5);  /* 20.12.: Ollie nur ✕ (○ = Absteigen) */ F = !!(k.KeyF || mFlip || tFlip || bv(2) > 0.5); S = !!(k.KeyR || tShov); { const gq = !!(k.KeyG || bv(3) > 0.5 || SK.tGrind); if (gq && !SK.prevG) SK.gReq = SK.clk; SK.gHold = gq; SK.prevG = gq; SK.tGrind = false; }   // 11.12.: Grinden auf △ (Taste G)
     }
     if (!live) { SK.stx = 0; SK.sty = 0; }
     mFlip = tFlip = tShov = false;
@@ -2407,7 +2407,7 @@ float rgN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const tOn = SK.on && RG.touch; bPush.hidden = true; bFlip.hidden = !tOn; bShov.hidden = true; pushDown = false;
       const bj = document.getElementById('bJump'); if (bj && SK.on) bj.textContent = 'Ollie'; else if (bj && !RG.drive && bj.textContent === 'Ollie') bj.textContent = 'Springen';
     }
-    if (gp_()) { const B = gp_().buttons, b = !!(B[3] && B[3].pressed); if (b && !padSk && (SK.on ? skCanOff() : (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }   // 18.12.: Controller auf dem Board: △ = Absteigen (am Boden, keine Rail in der Nähe), sonst Grind; ○ = Ollie
+    if (gp_()) { const B = gp_().buttons, b = SK.on ? !!(B[1] && B[1].pressed) : !!(B[3] && B[3].pressed); if (b && !padSk && (SK.on || (skNear && bPick.hidden && bCar.hidden))) skKey(); padSk = !!b; }   // 20.12.: Controller auf dem Board: ○ = Absteigen, ✕ = Ollie, △ = nur Grind
   }
   RG.skate = { SK, mount: skMount, off: skOff, RAILS, NWALL, canOff: skCanOff };
   /* ---------- 03.12.: Fahrrad fahren (schwarzes Herrenrad an der Südfassade): treten, bremsen, lenken, Bunny Hop, Wheelie ---------- */
@@ -4091,11 +4091,11 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const press = (key, el, down) => { el.classList.toggle('on', down); const m = mode();
       if (key === 'r') { if (down && vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); return; }   // R1 = Werfen (wie am Controller)
       if (key === 't') { if (!down) return; const S = sk();
-        if (m === 'skate' && S) { if (RG.skate.canOff()) fire(E('rgSk'), 'touchstart'); else S.tGrind = true; return; }   // △ auf dem Board: am Boden Absteigen, in der Luft/an der Rail Grind
+        if (m === 'skate' && S) { S.tGrind = true; return; }   // 20.12.: △ auf dem Board = nur Grind
         actFire(first(LOW)); return; }
       if (key === 'x') { if (m === 'walk') { if (!down) return; const hi = first(HIGH); if (hi) fire(hi, 'touchstart'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart'); return; }   // ✕ zu Fuß: TV starten / Dosen, sonst Schlagen/Schießen
         hold('x', m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'), down); return; }
-      if (key === 'c') { if (m === 'walk') return hold('c', E('bJump'), down); if (m === 'car') return hold('c', E('bJump'), down); if (m === 'bike') return hold('c', E('bWhee'), down); if (m === 'skate') return hold('c', E('bJump'), down); return; }   // ○ = Springen / Handbremse / Wheelie / Ollie
+      if (key === 'c') { if (m === 'walk') return hold('c', E('bJump'), down); if (m === 'car') return hold('c', E('bJump'), down); if (m === 'bike') return hold('c', E('bWhee'), down); if (m === 'skate') { if (down) fire(E('rgSk'), 'touchstart'); return; } return; }   // ○ = Springen / Handbremse / Wheelie; auf dem Board Absteigen
       if (key === 'q') hold('q', m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'), down);
     };
     for (const [key, el] of [['t', bT], ['c', bC], ['x', bX], ['q', bQ], ['r', bR]]) {
@@ -4114,7 +4114,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       document.documentElement.classList.toggle('rgPS', !!RG.touch); document.documentElement.classList.remove('rgPSw'); box.hidden = !on;
       if (!on) return;
       const m = mode(), S = sk(), hb = E('bHit'), hi = first(HIGH), lo = first(LOW);
-      const L = m === 'skate' ? { x: 'Ollie', c: 'Ollie', q: 'Flip', t: RG.skate.canOff() ? 'Absteigen' : 'Grind', r: null }
+      const L = m === 'skate' ? { x: 'Ollie', c: 'Absteigen', q: 'Flip', t: 'Grind', r: null }
         : m === 'car' ? { x: 'Gas', q: 'Bremse', c: 'Hand\u00adbremse', t: label(E('rgCar')) || 'Aussteigen', r: null }
         : m === 'bike' ? { x: 'Treten', q: 'Bremse', c: 'Wheelie', t: label(E('rgBk')) || 'Absteigen', r: null }
         : { c: 'Springen', q: 'Rennen', x: hi ? label(hi) : vis(hb) ? label(hb) || 'Schlagen' : null, t: lo ? label(lo) : null, r: vis(E('bThrow')) ? 'Werfen' : null };
