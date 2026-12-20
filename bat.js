@@ -33,8 +33,8 @@ export function init(RG) {
     return 0; };
   const facing = (x, y, z) => aimCyl(x, z, y - 0.9, y + 0.6, 0.45);   // für Personen (Coin-Modul: Alex, y = Brusthöhe)
   RG.facing = facing; RG.aim = { sphere: aimSphere, cyl: aimCyl, hit: aimHit };
-  // HD-Grafik (Pause-Menü): Handy standardmäßig aus, Rechner an. Steuert Sonnenschatten, Nachbearbeitung, Spiegel, Lichtstrahlen/Staub (später: Detailmodelle)
-  let HD = (() => { try { const v = localStorage.getItem('rg_hd'); if (v !== null) return v === '1'; } catch (e) {} return !RG.touch; })();            // damit die Keule in der Hand mitgerendert wird
+  // HD-Grafik (Pause-Menü): seit 20.12. überall standardmäßig an (auch Handy). Einmalig alte Wahl zurücksetzen (rg_hdv 2), danach gilt die eigene Einstellung wieder.
+  let HD = (() => { try { if (localStorage.getItem('rg_hdv') !== '2') { localStorage.setItem('rg_hdv', '2'); localStorage.removeItem('rg_hd'); } const v = localStorage.getItem('rg_hd'); if (v !== null) return v === '1'; } catch (e) {} return true; })();            // damit die Keule in der Hand mitgerendert wird
   const cars = (RG.cars || []).filter(o => o.isMesh);
   const wins = (RG.windows || []).filter(o => o.isMesh);       // Gebäudefenster (einzeln geladen, eigene Kollision RG.winOct)
   const props = (RG.props || []).filter(o => o.isMesh);       // Kühlschrank, Klos, Waschbecken (einzeln, Kollision in RG.winOct)
