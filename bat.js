@@ -2675,7 +2675,7 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
   function stepTick(dt) {
     if (!RG.active || RG.drive || RG.frozen || !RG.onFloor || !RG.vel) { stepAcc = Math.min(stepAcc, 0.4); return; }
     const sp = Math.hypot(RG.vel.x, RG.vel.z); if (sp < 0.8) { stepAcc = 0.5; return; }
-    stepAcc += sp * dt; const stride = 0.7 + sp * 0.09;
+    stepAcc += sp * dt; const stride = (0.7 + sp * 0.09) * (sp < 3 ? 0.5 : 1);   // 23.12.: beim Gehen doppelt so viele Schritte
     if (stepAcc > stride) { stepAcc = 0; footstep(surfaceAt(), Math.min(1.3, 0.55 + sp * 0.1)); }
   }
   const REV = { 'EG-M1': [1.9, 0.33], 'OG-M1': [1.9, 0.33], 'EG-M2': [1.1, 0.2], 'OG-L': [2.6, 0.38], 'EG-L1': RG.RG_MAP ? [2.3, 0.34] : [0.3, 0.07], 'EG-L1b': RG.RG_MAP ? [2.3, 0.34] : [0.3, 0.07], 'EG-R3': [0.25, 0.06], 'OG-R4': [0.3, 0.07],
