@@ -1142,9 +1142,12 @@ export function init(RG) {
   const alexM0 = alexObj ? alexObj.matrix.clone() : null;   // Seite: matrixAutoUpdate aus, Matrix = Weltmatrix
   const ALEX_DESK = { x: 10.6, y: 3.24, yaw: 2.57 };   // vor dem Schreibtisch (Rückkante x 11,85), Blick nach Osten
   RG.alexPos = { x: 10.63, y: 4.5 };
+  // 23.12.: einfache Kollision für die Figur (Zylinder statt 34.000 Dreiecke im Welt-Octree -> Ruckler in ihrer Nähe)
+  const alexCol = new T.Mesh(new T.CylinderGeometry(0.27, 0.27, 1.8, 10)), alexBox = new T.Box3(); alexCol.name = 'Alex Kollision'; if (alexObj) statics.push(alexCol); RG.alexBox = alexBox;
   function setAlex(work) {
     RG.alexPos = work ? { x: ALEX_DESK.x, y: ALEX_DESK.y } : { x: 10.63, y: 4.5 };
     if (!alexObj) return;
+    alexCol.position.copy(work ? RG.b2t(RG.alexPos.x, RG.alexPos.y, 1.035) : RG.b2tN(10.61, 4.40, 1.035)); alexCol.updateMatrixWorld(true); alexBox.setFromObject(alexCol); rebuildWinOct();
     alexObj.matrixAutoUpdate = false;
     if (work) { const p0 = new V3().setFromMatrixPosition(alexM0), p = RG.b2t(ALEX_DESK.x, ALEX_DESK.y, 0);
       alexObj.matrix.copy(new T.Matrix4().makeTranslation(p.x, p0.y, p.z).multiply(new T.Matrix4().makeRotationY(ALEX_DESK.yaw)).multiply(new T.Matrix4().makeTranslation(-p0.x, -p0.y, -p0.z)).multiply(alexM0)); }
@@ -1370,6 +1373,7 @@ export function init(RG) {
   if (RG.RG_MAP) for (const rl of roomLights) { const zc = rl.room === 'OG-R3' ? (by => 6.52 + (by + 4.004) * 0.59 / 4.351) : rl.room === 'OG-R4' ? (by => 6.52 + (by + 4.004) * 0.59 / 4.281) : null; if (!zc) continue; const top = zc(-rl.L.position.z) - 0.005, p = rl.panel, dz = p ? top - 0.01 - p.position.y : top - 0.3 - rl.L.position.y; if (p && dz < 0) { p.position.y += dz; p.updateMatrix(); p.updateMatrixWorld(true); } if (dz < 0) rl.L.position.y += dz; }   // 03.12.: Regie 2 / Aufnahme 2 schräge Decke -> Paneele und Licht unter die Decke
   if (RG.RG_MAP) scene.traverse(o => { if (!(o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters && o.geometry.parameters.width === 0.6 && o.geometry.parameters.height === 0.02)) return;
     if (o.position.x < -1.13 && o.position.x > -14.0 && o.position.y < 3.9 && o.position.y > 3.14) { o.position.y = 3.51; o.updateMatrix(); o.updateMatrixWorld(true); } });   // 23.12.: Decke Elevate West jetzt Unterkante 3,525 (Träger umkoffert) -> Deckenleuchten darunter
+  if (RG.RG_MAP) { const r = rooms.find(r => r.id === 'EG-R1'); if (r) r.y1 = Math.max(r.y1, 5.349); }   // 23.12.: Nordwand Regie Alex 15 cm nach Norden -> Raumlicht reicht bis zur neuen Wand
   const base0 = { bg: scene.background ? scene.background.clone() : new T.Color(0xbfc9d1), hemi: hemi ? hemi.intensity : 0.8, amb: amb ? amb.intensity : 0.18, sun: sunL ? sunL.intensity : 0.35 };
   const WX = { code: 0, cloud: 0, temp: null, isDay: 1, ok: false, override: null };
   const wxDesc = c => c === 0 ? 'klar' : c <= 2 ? 'leicht bewölkt' : c === 3 ? 'bewölkt' : c <= 48 ? 'Nebel' : c <= 57 ? 'Nieselregen' : c <= 67 ? 'Regen' : c <= 77 ? 'Schnee' : c <= 82 ? 'Regenschauer' : c <= 86 ? 'Schneeschauer' : 'Gewitter';
@@ -3226,7 +3230,7 @@ if (uFog > 0.01) { vec3 an = abs(vLN); vec2 lq = an.x > 0.5 ? vLP.zy : (an.z > 0
     { id: 'Haupteingang', axis: 'y', span: RG.RG_MAP ? [1.6276, 2.5517] : [1.62, 2.80], hinge: 1, glass: false, entry: true, knob: true, h: RG.RG_MAP ? 2.23 : 2.30, z: 0.0, walls: [[-4.70, -4.66, 1]] },   // Scharniere Ost, öffnet nach innen (Norden), größer als die anderen
     /* 12.12. (v11f): Balkontüren Neuffer (Mooreiche, Glas, Griff silber) – Flügel im Blendrahmen aus dem Modell; Koordinaten = heutiges Modell (nw); Unterkante 2 cm über Parkett (Schwelle) */
     { id: 'Regie 1 → Schleuse (Nico Pos 2)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-4.857, -4.723, 1]] },
-    { id: 'Schleuse → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-5.553, -5.455, -1]] }   /* 16.12. (v11n): beide Schleusentüren nach Norden an Stütze 08, Nordkante 30 cm südlich der Stütze */,
+    { id: 'Schleuse → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-0.797, 0.063], h: 2.01, z: 0.145, hinge: 0, walls: [[-5.682, -5.584, -1]] }   /* 16.12. (v11n): beide Schleusentüren nach Norden an Stütze 08, Nordkante 30 cm südlich der Stütze */,
     { id: 'Lüftungsbox auf dem OG-Bad (v11l)', nw: true, balkon: true, axis: 'x', span: [4.60, 5.26], h: 0.96, z: 6.74, hinge: 0, walls: [[2.31, 2.425, 1]] },   // 13.12.: niedrige Balkontür, öffnet in die Box (Osten)
     { id: 'Eingang Regie 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [-1.078, -0.218], h: 2.01, z: 0.145, hinge: 0, walls: [[-1.278, -1.138, -1]] },
     { id: 'Soundlock → Aufnahme 1 (Nico Pos 3)', nw: true, balkon: true, axis: 'x', span: [2.663, 3.523], h: 2.01, z: 0.145, hinge: 0, walls: [[-2.27, -2.08, -1]] },
@@ -3658,12 +3662,12 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   }
   if (HD) lmInject();
   // Kamera-Effekte: Autofokus per Strahl aus der Bildmitte (im Fahrzeug/auf Rad/Board aufs Fahrzeug)
-  RG.camFx = { on: true, focus: 5 }; let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3();   // 03.12.: fest in HD
+  RG.camFx = { on: true, focus: 5 }; let focT = 0, focW = 5; const _fr = new T.Ray(), _fd = new T.Vector3(), _fa = new T.Vector3();   // 03.12.: fest in HD
   function camFocusTick(dt) {
     if (!RG.camFx.on || !HD) return;
     if ((focT += dt) > 0.1) { focT = 0;
       if (RG.drive) focW = Math.max(1.2, cam.position.distanceTo(RG.player.start));
-      else { cam.getWorldDirection(_fd); _fr.set(cam.position, _fd); const h = RG.octW && RG.octW.rayIntersect(_fr); focW = Math.max(0.6, Math.min(60, h ? h.distance : 60)); } }
+      else { cam.getWorldDirection(_fd); _fr.set(cam.position, _fd); const h = RG.octW && RG.octW.rayIntersect(_fr); const ha = RG.alexBox && !RG.alexBox.isEmpty() ? _fr.intersectBox(RG.alexBox, _fa) : null; focW = Math.max(0.6, Math.min(60, h ? h.distance : 60, ha ? ha.distanceTo(cam.position) : 60)); } }   // 23.12.: auch auf die Figur scharfstellen
     RG.camFx.focus += (focW - RG.camFx.focus) * Math.min(1, dt * 4);
   }
   // FPS-Anzeige (zum Vergleichen der Leistung)
