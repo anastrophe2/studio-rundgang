@@ -263,7 +263,9 @@ export function init(RG) {
   }
 
   /* ---------- Gebäudefenster ---------- */
+  let winOctHold = false, winOctWant = false;
   function rebuildWinOct() {
+    if (winOctHold) { winOctWant = true; return; }
     const g = new T.Group(); let n = 0;
     for (const w of wins.concat(props, RG.octW ? cars : [], statics)) if (w.visible) { const geo = (w.userData.colGeo || w.geometry).clone(); geo.applyMatrix4(w.matrixWorld); g.add(new T.Mesh(geo)); n++; }
     if (!n || !RG.Octree) { RG.winOct = null; return; }
@@ -549,6 +551,7 @@ export function init(RG) {
   const bThrow = document.createElement('div'); bThrow.className = 'tbtn'; bThrow.id = 'bThrow'; bThrow.textContent = 'Werfen'; bThrow.hidden = true;
   (document.getElementById('touch') || document.body).appendChild(bThrow);
   { const s2 = document.createElement('style'); s2.textContent = '#bThrow{right:calc(28px + env(safe-area-inset-right));bottom:calc(204px + env(safe-area-inset-bottom));background:rgba(255,196,46,.35);border-color:#ffc42e}'; document.head.appendChild(s2); }
+  let padY3 = false; const ACT_IDS = ['rgTalk', 'rgPick', 'rgCar', 'rgGob', 'rgSk', 'rgBk', 'rgDoor', 'rgTv', 'rgPq', 'rgIce', 'rgMailOpen', 'rgMail'], actVis = () => ACT_IDS.some(id => { const e = document.getElementById(id); return e && !e.hidden; });
   bThrow.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); throwItem(); }, { passive: false });
   const throwItem = () => { if (heldG()) doThrow(); else throwBat(); };
   addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) throwItem(); });
@@ -656,7 +659,8 @@ export function init(RG) {
     }
     const H = heldG();
     bThrow.hidden = !((has || H) && RG.active && RG.touch && !RG.drive); { const t = H && H.cfg.toss ? 'Weglegen' : 'Werfen'; if (bThrow.textContent !== t) bThrow.textContent = t; }
-    { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[5] && gp.buttons[5].pressed); if (y && !padY && !tvNear) throwItem(); padY = y; }
+    { const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), y = !!(gp && gp.buttons[5] && gp.buttons[5].pressed); if (y && !padY && !tvNear) throwItem(); padY = y;
+      const y3 = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (y3 && !padY3 && (has || H) && RG.active && !RG.drive && !actVis()) throwItem(); padY3 = y3; }   // 23.12.: △ = werfen, wenn gerade nichts anderes auf △ liegt
     if ((gChk += dt) > 0.12) {
       gChk = 0; const p = RG.player.start, feet = p.y - RG.R; let near = null;
       for (const g of GUITARS) {
@@ -670,7 +674,7 @@ export function init(RG) {
       }
       const talk = document.getElementById('rgTalk'), talkOn = talk && !talk.hidden;
       bPick.hidden = !near; bPick.classList.toggle('up', !!talkOn);
-      if (near) bPick.innerHTML = near.cfg.name + ((H || has) ? ' nehmen' : ' aufheben') + (RG.touch ? '' : '<kbd>' + (talkOn ? 'G' : 'E') + '</kbd>');
+      if (near) bPick.innerHTML = (near.cfg.noDmg ? near.cfg.name + ' aufheben' : 'Waffe aufnehmen') + (RG.touch ? '' : '<kbd>' + (talkOn ? 'G' : 'E') + '</kbd>');
     }
     const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
     if (gp) { const b = !!(gp.buttons[3] && gp.buttons[3].pressed), t = document.getElementById('rgTalk'); if (b && !padPick) { if (!t || t.hidden) pickUp(); else play('menu'); } padPick = b; }
@@ -1324,7 +1328,7 @@ export function init(RG) {
     c.fillStyle = '#05030c'; c.fillRect(0, 0, W, H);
     c.imageSmoothingEnabled = false; c.textBaseline = 'top'; c.textAlign = 'center';
     const hue = (now / 20) % 360; c.font = 'bold 16px monospace'; c.fillStyle = `hsl(${hue},100%,60%)`; c.fillText('HIGH SCORES', W / 2, 8);
-    c.fillStyle = '#ffc42e'; c.font = 'bold 8px monospace'; c.fillText('COIN-JAGD · TOP 10', W / 2, 27);
+    c.fillStyle = '#ffc42e'; c.font = 'bold 8px monospace'; c.fillText('VINYL GAME · TOP 10', W / 2, 27);
     c.font = 'bold 10px monospace'; c.textAlign = 'left';
     const cols = ['#ffd700', '#e0e0e0', '#cd7f32'];
     if (!tvScores) { c.fillStyle = '#8f8'; c.fillText('LADE ...', 130, 80); }
@@ -1334,7 +1338,7 @@ export function init(RG) {
       c.fillText(String(i + 1).padStart(2, ' ') + '.', 40, y); c.fillText(String(r.name).toUpperCase().slice(0, 18), 66, y);
       c.textAlign = 'right'; c.fillText(fmtMs(r.ms), 282, y); c.textAlign = 'left';
     });
-    if (Math.floor(now / 600) % 2) { c.textAlign = 'center'; c.fillStyle = '#ff3b6b'; c.font = 'bold 8px monospace'; c.fillText(RG.coinStart ? 'PRESS START' : 'INSERT COIN', W / 2, 168); }
+    if (Math.floor(now / 600) % 2) { c.textAlign = 'center'; c.fillStyle = '#ff3b6b'; c.font = 'bold 8px monospace'; c.fillText(RG.coinStart ? 'PRESS START' : 'INSERT VINYL', W / 2, 168); }
     c.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < H; y += 2) c.fillRect(0, y, W, 1);   // Scanlines
     tvTex.needsUpdate = true;
   }
@@ -2645,7 +2649,6 @@ void main(){ vec2 d = vUv - 0.5; vec2 ca = d * dot(d, d) * uCA * 0.010;
     R.render = (s, c) => {
       if (inside || !fx.on || s !== scene || c !== cam) return orig(s, c);
       inside = true; try { rp.camera = c; ao.camera = c; ssr.camera = c; const cf = RG.camFx; dof.enabled = !!(cf && cf.on && ao.enabled); grade.enabled = !!(cf && cf.on); if (dof.enabled) { dof.uniforms.uFocus.value = cf.focus; dof.uniforms.uNear.value = c.near; dof.uniforms.uFar.value = c.far; dof.uniforms.uRes.value.set(comp.renderTarget1.width, comp.renderTarget1.height); } comp.render(); } finally { inside = false; }
-      if (++frames === 120) { const fps = 120000 / (performance.now() - t0); if (fps < 32) { ao.enabled = false; } }   // zu langsam -> AO aus, Glühen bleibt
     };
     addEventListener('resize', () => comp.setSize(innerWidth, innerHeight));
     RG.fx = fx;
@@ -3628,6 +3631,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     if (sunL) sunL.castShadow = HD; SHL.lights.forEach(l => { l.castShadow = HD; }); if (!HD) SHL.release(); LBX.U.rgSunIn.value = HD ? 1 : 0; if (RG.fx) RG.fx.on = HD; else if (HD) loadFx();
     if (!HD) { for (const m of mirrors) m.visible = false; for (const s of shafts) s.m.visible = false; }
     try { R0.setPixelRatio(HD ? Math.min(devicePixelRatio, 1.5) : 1); R0.setSize(innerWidth, innerHeight); if (RG.fx && RG.fx.comp) { RG.fx.comp.setPixelRatio(Math.min(1.5, R0.getPixelRatio())); RG.fx.comp.setSize(innerWidth, innerHeight); } } catch (e) {}   // HD aus am Rechner: volle statt 1,5-fache Auflösung -> deutlich flüssiger
+    Object.assign(QL, { lv: 0, low: 0, before: 0, stop: false, n: 0, t: 0, skip: performance.now() + 4000 }); if (HD && RG.fx) { RG.fx.ao.enabled = true; RG.fx.bl.enabled = true; }
     hdCarLoad(); if (HD) { gobHdLoad(); lmInject(); } hdCarShow(true); gobHdShow(HD);   // 03.12.: Autos immer HD; vorberechnetes Licht fest in HD
     hdLoadUI(true, 0.45); await raf();
     try { if (R0.compileAsync) await R0.compileAsync(scene, cam); } catch (e) {}
@@ -3951,7 +3955,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       m.position.copy(o).addScaledVector(d, 0.8); m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, -1), d); scene.add(m);
       rockets.push({ m, o: m.position.clone(), d, s: 0, hit: cast(m.position.clone(), d, 400) }); G.rec = 2; const w = G.h.getObjectByName('war'); if (w) w.visible = false; G.reload = 2.5;
       if (ok()) { burst(0.6, 0.4, 'lowpass', 400, 0.7); const f = burst(0.5, 0.15, 'bandpass', 700, 0.8); f.frequency.exponentialRampToValueAtTime(2000, ac.currentTime + 0.4); } } });
-    const fbMat0 = new T.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, depthWrite: false }), smMat0 = new T.MeshStandardMaterial({ color: 0x2f2b28, transparent: true, opacity: 0.7, depthWrite: false, roughness: 1 });
+    const fbMat0 = new T.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, depthWrite: false }), smMat0 = new T.MeshBasicMaterial({ color: 0x1d1a18, transparent: true, opacity: 0.7, depthWrite: false });   // 23.12.: ohne Lichtberechnung, füllt oft das ganze Bild
     setTimeout(() => { try {   // 04.12.: Explosion vorab übersetzen (sonst Ruckler beim ersten Panzerfaust-Treffer)
       const w = new T.Group(); w.add(new T.Mesh(new T.SphereGeometry(1, 8, 6), fbMat0), new T.Mesh(new T.SphereGeometry(1, 8, 6), smMat0));
       const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(new Float32Array(3), 3)); w.add(new T.Points(pg, new T.PointsMaterial({ color: 0xffffff, size: 0.05, transparent: true, opacity: 1 }))); w.add(mkRocket());
@@ -3965,10 +3969,10 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
         let t = 0; const grow = () => { t += 1 / 60; const k = Math.min(1, t / 0.35); fb.scale.setScalar(0.3 + 3.2 * k); fb.material.opacity = 0.9 * (1 - k); fb.material.color.setHSL(0.08 - 0.05 * k, 1, 0.6 - 0.25 * k);
           sm.scale.setScalar(0.5 + 4.5 * Math.min(1, t / 1.6)); sm.position.y = pt.y + t * 1.2; sm.material.opacity = 0.7 * Math.max(0, 1 - t / 1.8);
           if (t < 1.8) requestAnimationFrame(grow); else { scene.remove(fb); scene.remove(sm); } }; grow(); }
-      const fl = new T.PointLight(0xffa040, 80, 24, 2); fl.position.copy(pt); scene.add(fl); let k = 1; const fade = () => { k -= 0.08; fl.intensity = 80 * Math.max(0, k); if (k > 0) requestAnimationFrame(fade); else scene.remove(fl); }; fade();
+      const fl = takeLight(0xffa040, 24); fl.position.copy(pt); let k = 1; const fade = () => { k -= 0.08; fl.intensity = 80 * Math.max(0, k); if (k > 0) requestAnimationFrame(fade); else freeLight(fl); }; fade();   // 23.12.: Licht aus der festen Reserve (neue Lampe = alle Shader neu übersetzen = Hänger bei jedem Treffer)
       for (const c of (RG.car && RG.car.list) || []) { const dd = Math.hypot(c.x - pt.x, c.z - pt.z); if (dd < 7.5 && Math.abs(c.y - pt.y) < 3) { const st = st8(c.name); if (!st.boom) { st.hits += 100; st.boom = true; explode(c.name, new T.Vector3(c.x - pt.x, 2, c.z - pt.z).normalize()); } } }
       for (const g of hitExtra) if (g.userData.flesh && g.userData.onHit) { const gp = g.getWorldPosition(new T.Vector3()); if (gp.distanceTo(pt) < 6) g.userData.onHit({ point: gp, object: g }, gp.clone().sub(pt).setY(0).normalize(), 100); }
-      for (const w of wins) if (w.visible) { const wp = new T.Box3().setFromObject(w).getCenter(new T.Vector3()); if (wp.distanceTo(pt) < 6) hitWindow({ object: w, point: wp, distance: wp.distanceTo(pt) }, 3); }
+      winOctHold = true; try { for (const w of wins) if (w.visible) { const wp = new T.Box3().setFromObject(w).getCenter(new T.Vector3()); if (wp.distanceTo(pt) < 6) hitWindow({ object: w, point: wp, distance: wp.distanceTo(pt) }, 3); } } finally { winOctHold = false; if (winOctWant) { winOctWant = false; rebuildWinOct(); } }   // Kollision nur einmal neu, nicht je Scheibe
       const pp = RG.player.start; if (pp.distanceTo(pt) < 4 && typeof hurt === 'function' && !RG.drive) hurt(Math.round(45 * (1 - pp.distanceTo(pt) / 4)) + 10);
     }
     // Portal-Gun: abwechselnd blaues und oranges Portal an Wand/Boden; durchlaufen = rüber zum anderen
@@ -4104,18 +4108,17 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
     const held = {};
     const hold = (key, t, down) => { if (down) { held[key] = t; fire(t, 'touchstart'); } else { fire(held[key] || t, 'touchend'); held[key] = null; } };
     const press = (key, el, down) => { el.classList.toggle('on', down); const m = mode();
-      if (key === 'r') { if (down && vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); return; }   // R1 = Werfen (wie am Controller)
       if (key === 't') { if (!down) return; const S = sk();
         if (m === 'skate' && S) { S.tGrind = true; return; }   // 20.12.: △ auf dem Board = nur Grind
-        actFire(first(LOW)); return; }
+        const a = first(LOW); if (a) actFire(a); else if (m === 'walk' && vis(E('bThrow'))) fire(E('bThrow'), 'touchstart'); return; }   // 23.12.: △ = Aktion, sonst Werfen
       if (key === 'x') { if (m === 'walk') { if (!down) return; const hi = first(HIGH); if (hi) fire(hi, 'touchstart'); else if (vis(E('bHit'))) fire(E('bHit'), 'touchstart'); return; }   // ✕ zu Fuß: TV starten / Dosen, sonst Schlagen/Schießen
         hold('x', m === 'car' ? E('bGas') : m === 'bike' ? E('bTret') : E('bJump'), down); return; }
       if (key === 'c') { if (m === 'walk') return hold('c', E('bJump'), down); if (m === 'car') return hold('c', E('bJump'), down); if (m === 'bike') return hold('c', E('bWhee'), down); if (m === 'skate') { if (down) fire(E('rgSk'), 'touchstart'); return; } return; }   // ○ = Springen / Handbremse / Wheelie; auf dem Board Absteigen
       if (key === 'q') hold('q', m === 'car' ? E('bBrk') : m === 'bike' ? E('bBrems') : m === 'skate' ? E('bFlip') : E('bRun'), down);
     };
     for (const [key, el] of [['t', bT], ['c', bC], ['x', bX], ['q', bQ], ['r', bR]]) {
-      el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); press(key, el, true); }, { passive: false });
-      for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); press(key, el, false); }, { passive: false });
+      el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); RG.evT = e.timeStamp; press(key, el, true); }, { passive: false });
+      for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); RG.evT = e.timeStamp; press(key, el, false); }, { passive: false });
     }
     if (RG.lookOn) RG.lookOn(bQ, () => mode() === 'walk' && !RG.drive);   // 23.12.: auf „Rennen“ halten und wischen = umschauen
     let tt = 0, padRun = false, padMail = false, padCan = false;
@@ -4133,7 +4136,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       const L = m === 'skate' ? { x: 'Ollie', c: 'Absteigen', q: 'Flip', t: 'Grind', r: null }
         : m === 'car' ? { x: 'Gas', q: 'Bremse', c: 'Hand\u00adbremse', t: label(E('rgCar')) || 'Aussteigen', r: null }
         : m === 'bike' ? { x: 'Treten', q: 'Bremse', c: 'Wheelie', t: label(E('rgBk')) || 'Absteigen', r: null }
-        : { c: 'Springen', q: 'Rennen', x: hi ? label(hi) : vis(hb) ? label(hb) || 'Schlagen' : null, t: lo ? label(lo) : null, r: vis(E('bThrow')) ? 'Werfen' : null };
+        : { c: 'Springen', q: E('bRun') && E('bRun').classList.contains('lock') ? 'Rennen fest' : 'Rennen', x: hi ? label(hi) : vis(hb) ? label(hb) || 'Schlagen' : null, t: lo ? label(lo) : vis(E('bThrow')) ? label(E('bThrow')) : null, r: null };
       for (const [b, k] of [[bT, 't'], [bC, 'c'], [bX, 'x'], [bQ, 'q'], [bR, 'r']]) { b.hidden = !L[k]; if (L[k] && b.innerHTML !== L[k]) { b.innerHTML = L[k]; const n = L[k].replace(/\u00ad/g, '').length; b.style.fontSize = n > 14 ? '8.5px' : n > 7 ? '9.5px' : ''; } }
       bT.classList.toggle('act', m === 'walk' && !!lo); bX.classList.toggle('act', m === 'walk' && !!hi);
       bQ.classList.toggle('run', m === 'walk' && !!E('bRun') && E('bRun').classList.contains('on'));
@@ -4160,7 +4163,26 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       placed.push(box());
     }
   }
-  function extraTick(dt) { PS.tick(dt); ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); bkTick(dt); realTick(dt); lmTick(dt); camFocusTick(dt); fpsTick(dt); }
+  // 23.12.: HD passt sich laufend der Leistung an (ersetzt die einmalige Messung beim Start). Läuft es 2 × 2,5 s unter 48 FPS: Stufe 1 = Umgebungsverdeckung + Tiefenunschärfe aus,
+  // 2 = Auflösung 1,15, 3 = Auflösung 1,0 + Glühen aus. Bringt eine Stufe nichts (z. B. Stromsparmodus mit festen 30 FPS), wird sie zurückgenommen und nicht weiter reduziert.
+  const QL = { lv: 0, n: 0, t: 0, last: 0, low: 0, before: 0, skip: 0, stop: false, fps: 0 }; RG.quality = QL;
+  function qualSet(lv) {
+    const f = RG.fx; if (!f) return; QL.lv = lv; f.ao.enabled = lv < 1; f.bl.enabled = lv < 3;
+    const base = Math.min(devicePixelRatio, 1.5), pr = lv >= 3 ? 1 : lv >= 2 ? Math.min(base, 1.15) : base;
+    if (Math.abs(R0.getPixelRatio() - pr) > 0.01) { R0.setPixelRatio(pr); R0.setSize(innerWidth, innerHeight); f.comp.setPixelRatio(pr); f.comp.setSize(innerWidth, innerHeight); }
+    QL.skip = performance.now() + 1500; QL.n = QL.t = 0;
+  }
+  function qualTick() {
+    const n = performance.now(), d = n - QL.last; QL.last = n;
+    if (QL.stop || !HD || !RG.fx || !RG.fx.on || !RG.active || document.hidden || n < QL.skip) { QL.n = QL.t = 0; return; }
+    if (d > 350) { if ((QL.hic = (QL.hic || 0) + 1) < 4) return; } else QL.hic = 0;   // einzelne Hänger (Laden, Übersetzen) zählen nicht
+    QL.n++; QL.t += d; if (QL.t < 2500) return;
+    const fps = QL.fps = 1000 * QL.n / QL.t; QL.n = QL.t = 0;
+    if (QL.before) { const b = QL.before; QL.before = 0; if (fps < b * 1.08) { qualSet(QL.lv - 1); QL.stop = true; return; } }
+    if (fps >= 48) { QL.low = 0; return; }
+    if (++QL.low >= 2 && QL.lv < 3) { QL.low = 0; QL.before = fps; qualSet(QL.lv + 1); }
+  }
+  function extraTick(dt) { qualTick(); PS.tick(dt); ventTick(); fallTick(); boltTick(dt); canTick(dt); canUiTick(dt); skTick(dt); bkTick(dt); realTick(dt); lmTick(dt); camFocusTick(dt); fpsTick(dt); }
   /* ---------- Schleife ---------- */
   const batPos = RG.b2t(BAT.x, BAT.y, BAT.z), tmp = new T.Vector3();
   let last = performance.now();
