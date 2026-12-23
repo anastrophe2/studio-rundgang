@@ -3609,8 +3609,19 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       el.style.cssText = 'position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(15,14,13,.82);color:#ece8e2'; document.body.appendChild(el); }
     el.hidden = !on; if (f != null) el.querySelector('.b').style.width = Math.round(f * 100) + '%';
   }
+  // 23.12.: Am Handy wird nicht im laufenden Spiel umgestellt (alte HD-Puffer + neue Shader gleichzeitig -> Grafikspeicher voll, WebGL-Kontext verloren),
+  // sondern gespeichert, der Grafikspeicher freigegeben und neu geladen; danach steht man wieder an derselben Stelle.
+  let hdReload = false; addEventListener('webglcontextlost', e => { if (hdReload) e.stopImmediatePropagation(); }, true);
+  function hdRestart(v) {
+    try { localStorage.setItem('rg_hdv', '2'); localStorage.setItem('rg_hd', v ? '1' : '0'); localStorage.setItem('rgbc2', 'OK'); const p = RG.player.start, q = cam.rotation; sessionStorage.setItem('rg_back', JSON.stringify({ t: Date.now(), p: [p.x, p.y, p.z], r: [q.x, q.y] })); } catch (e) {}
+    setTimeout(() => { hdReload = true; try { if (RG.setActive) RG.setActive(false); R0.setAnimationLoop(null); R0.forceContextLoss(); } catch (e) {} setTimeout(() => location.reload(), 150); }, 80);
+  }
+  { let b = null; try { b = JSON.parse(sessionStorage.getItem('rg_back') || 'null'); sessionStorage.removeItem('rg_back'); } catch (e) {}
+    if (b && Date.now() - b.t < 120e3 && b.p.every(Number.isFinite)) { const t0 = performance.now(), iv = setInterval(() => { if (!RG.active) { if (performance.now() - t0 > 90e3) clearInterval(iv); return; } clearInterval(iv);
+      RG.player.start.set(b.p[0], b.p[1] + 0.05, b.p[2]); RG.player.end.set(b.p[0], b.p[1] + 0.05 + RG.H - 2 * RG.R, b.p[2]); RG.vel.set(0, 0, 0); cam.rotation.set(b.r[0], b.r[1], 0); }, 60); } }
   async function setHD(v) {
     if (hdBusy) return; hdBusy = true; hdLoadUI(true, 0.08);
+    if (RG.touch) { hdRestart(!!v); return; }
     const raf = () => new Promise(r => requestAnimationFrame(() => r()));
     await raf(); await raf(); hdLoadUI(true, 0.25);
     HD = !!v; try { localStorage.setItem('rg_hd', HD ? '1' : '0'); } catch (e) {}
@@ -4106,6 +4117,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
       el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); press(key, el, true); }, { passive: false });
       for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); press(key, el, false); }, { passive: false });
     }
+    if (RG.lookOn) RG.lookOn(bQ, () => mode() === 'walk' && !RG.drive);   // 23.12.: auf „Rennen“ halten und wischen = umschauen
     let tt = 0, padRun = false, padMail = false, padCan = false;
     return { tick(dt) {
       // Controller: □ = Rennen (zu Fuß), über die Shift-Taste der Seite
