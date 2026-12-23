@@ -33,8 +33,8 @@ export function init(RG) {
     return 0; };
   const facing = (x, y, z) => aimCyl(x, z, y - 0.9, y + 0.6, 0.45);   // für Personen (Coin-Modul: Alex, y = Brusthöhe)
   RG.facing = facing; RG.aim = { sphere: aimSphere, cyl: aimCyl, hit: aimHit };
-  // HD-Grafik (Pause-Menü): seit 20.12. überall standardmäßig an (auch Handy). Einmalig alte Wahl zurücksetzen (rg_hdv 2), danach gilt die eigene Einstellung wieder.
-  let HD = (() => { try { if (localStorage.getItem('rg_hdv') !== '2') { localStorage.setItem('rg_hdv', '2'); localStorage.removeItem('rg_hd'); } const v = localStorage.getItem('rg_hd'); if (v !== null) return v === '1'; } catch (e) {} return true; })();            // damit die Keule in der Hand mitgerendert wird
+  // HD-Grafik (Pause-Menü): am Rechner standardmäßig an, am Handy seit 23.12. aus. Einmalig alte Handy-Wahl zurücksetzen (rg_hdv 3), danach gilt die eigene Einstellung.
+  let HD = (() => { try { if (localStorage.getItem('rg_hdv') !== '3') { localStorage.setItem('rg_hdv', '3'); if (RG.touch) localStorage.removeItem('rg_hd'); } const v = localStorage.getItem('rg_hd'); if (v !== null) return v === '1'; } catch (e) {} return !RG.touch; })();   /* 23.12.: HD am Handy standardmäßig aus, am Rechner an */            // damit die Keule in der Hand mitgerendert wird
   const cars = (RG.cars || []).filter(o => o.isMesh);
   const wins = (RG.windows || []).filter(o => o.isMesh);       // Gebäudefenster (einzeln geladen, eigene Kollision RG.winOct)
   const props = (RG.props || []).filter(o => o.isMesh);       // Kühlschrank, Klos, Waschbecken (einzeln, Kollision in RG.winOct)
@@ -3616,7 +3616,7 @@ float sofH(vec3 p){ vec2 q = p.xz + p.y * vec2(0.7, -0.4); float a = 1.0 - abs(2
   // sondern gespeichert, der Grafikspeicher freigegeben und neu geladen; danach steht man wieder an derselben Stelle.
   let hdReload = false; addEventListener('webglcontextlost', e => { if (hdReload) e.stopImmediatePropagation(); }, true);
   function hdRestart(v) {
-    try { localStorage.setItem('rg_hdv', '2'); localStorage.setItem('rg_hd', v ? '1' : '0'); localStorage.setItem('rgbc2', 'OK'); const p = RG.player.start, q = cam.rotation; sessionStorage.setItem('rg_back', JSON.stringify({ t: Date.now(), p: [p.x, p.y, p.z], r: [q.x, q.y] })); } catch (e) {}
+    try { localStorage.setItem('rg_hdv', '3'); localStorage.setItem('rg_hd', v ? '1' : '0'); localStorage.setItem('rgbc2', 'OK'); const p = RG.player.start, q = cam.rotation; sessionStorage.setItem('rg_back', JSON.stringify({ t: Date.now(), p: [p.x, p.y, p.z], r: [q.x, q.y] })); } catch (e) {}
     setTimeout(() => { hdReload = true; try { if (RG.setActive) RG.setActive(false); R0.setAnimationLoop(null); R0.forceContextLoss(); } catch (e) {} setTimeout(() => location.reload(), 150); }, 80);
   }
   { let b = null; try { b = JSON.parse(sessionStorage.getItem('rg_back') || 'null'); sessionStorage.removeItem('rg_back'); } catch (e) {}
